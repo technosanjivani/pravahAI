@@ -3283,6 +3283,65 @@ def api_delete_lead(lead_id):
     return jsonify({"deleted": True})
 
 
+# ==================================================================
+# BULK DELETE LEADS  (owner only) — by status / date range / segment
+# ==================================================================
+
+def _bulk_delete_query(data):
+    """Builds the lead query from the bulk-delete filters. Returns
+    (query, has_filter). At least one filter is required to delete."""
+    query = {"owner_id": current_user_id()}
+    segment_id = (data.get("segment_id") or "").strip()
+    status = (data.get("status") or "").strip().lower()
+
+    if segment_id == "__none__":
+        query["segment_id"] = {"$in": ["", None]}
+    elif segment_id:
+        query["segment_id"] = segment_id
+    if status in LEAD_STATUSES:
+        query["status"] = status
+
+    query = _apply_leads_date_filter(query, data)   # reads date_preset / date_from / date_to
+    has_filter = bool(segment_id or status in LEAD_STATUSES or "created_at" in query)
+    return query, has_filter
+
+
+@app.route("/api/leads/bulk-delete/preview", methods=["POST"])
+@login_required
+@owner_required
+def api_bulk_delete_preview():
+    data = request.get_json(silent=True) or {}
+    query, has_filter = _bulk_delete_query(data)
+    if not has_filter:
+        return jsonify({"count": 0, "has_filter": False})
+    return jsonify({"count": leads_col.count_documents(query), "has_filter": True})
+
+
+@app.route("/api/leads/bulk-delete", methods=["POST"])
+@login_required
+@owner_required
+def api_bulk_delete_leads():
+    data = request.get_json(silent=True) or {}
+    query, has_filter = _bulk_delete_query(data)
+    if not has_filter:
+        return jsonify({"error": "Pick at least one filter (date range, segment or status) before deleting."}), 400
+
+    owner_id = current_user_id()
+    docs = list(leads_col.find(query, {"_id": 1}))
+    if not docs:
+        return jsonify({"deleted": 0})
+
+    oids = [d["_id"] for d in docs]
+    str_ids = [str(o) for o in oids]
+
+    result = leads_col.delete_many({"_id": {"$in": oids}, "owner_id": owner_id})
+    # clean up data that belonged only to these leads
+    messages_col.delete_many({"owner_id": owner_id, "lead_id": {"$in": str_ids}})
+    scheduled_calls_col.delete_many({"owner_id": owner_id, "lead_id": {"$in": str_ids}, "status": "pending"})
+
+    return jsonify({"deleted": result.deleted_count})
+
+
 TARGET_LEAD_FIELDS = {"name", "business_name", "email", "phone", "website", "description"}
 
 
@@ -3579,6 +3638,205 @@ def api_lead_messages(lead_id):
     if not lead: return jsonify({"error": "Lead not found"}), 404
     msgs = list(messages_col.find({"owner_id": current_user_id(), "lead_id": lead_id}).sort("created_at", 1))
     return jsonify({"messages": [serialize_message(m) for m in msgs]})
+
+#for lead detailes page
+# ==================================================================
+# LEAD WORKSPACE (single-lead dashboard)  — detail / update / followups
+# ==================================================================
+
+LEAD_STAGES = ["new_lead", "contacted", "interested", "qualified", "proposal", "follow_up", "closed"]
+lead_notes_col = db["pravah-lead-notes"]
+
+
+def _iso(v):
+    return v.isoformat() if v else None
+
+
+def _scoped_lead_query(oid):
+    q = {"_id": oid, "owner_id": current_user_id()}
+    if not is_owner():
+        q["assigned_to"] = current_actor_id()
+    return q
+
+
+def _effective_stage(lead, has_activity):
+    s = lead.get("stage")
+    if s in LEAD_STAGES:
+        return s
+    if has_activity:
+        return "interested" if lead.get("status") in ("warm", "hot") else "contacted"
+    return "new_lead"
+
+
+@app.route("/api/leads/<lead_id>/detail", methods=["GET"])
+@login_required
+def api_lead_detail(lead_id):
+    try: oid = ObjectId(lead_id)
+    except InvalidId: return jsonify({"error": "Invalid lead id"}), 400
+    lead = leads_col.find_one(_scoped_lead_query(oid))
+    if not lead:
+        return jsonify({"error": "Lead not found"}), 404
+
+    owner_id = current_user_id()
+    now = datetime.utcnow()
+    week_ago = now - timedelta(days=7)
+
+    # ---- calls ----
+    calls = list(db["pravah-calls"].find({"owner_id": owner_id, "lead_id": lead_id}).sort("created_at", -1).limit(200))
+    total_secs = sum(float(c.get("duration_secs", 0) or 0) for c in calls)
+    answered = [c for c in calls if float(c.get("duration_secs", 0) or 0) > 0]
+    avg_secs = (total_secs / len(answered)) if answered else 0
+    calls_7d = sum(1 for c in calls if c.get("created_at") and c["created_at"] >= week_ago)
+    calls_out = [{
+        "_id": str(c["_id"]),
+        "created_at": _iso(c.get("created_at")),
+        "status": c.get("status", ""),
+        "duration_secs": float(c.get("duration_secs", 0) or 0),
+        "agent_name": c.get("agent_name", ""),
+        "summary": c.get("summary", ""),
+        "outcome": c.get("outcome", ""),
+        "recording_url": c.get("recording_url", ""),
+        "transcript": c.get("transcript", []) or [],
+    } for c in calls]
+
+    # ---- whatsapp (widget chat excluded) ----
+    msgs = list(messages_col.find({
+        "owner_id": owner_id, "lead_id": lead_id, "channel": {"$ne": "widget"},
+    }).sort("created_at", 1))
+    wa_7d = sum(1 for m in msgs if m.get("created_at") and m["created_at"] >= week_ago)
+
+    # ---- emails (from campaign executions) ----
+    email_rows = list(executions_col.find({
+        "owner_id": owner_id, "lead_id": lead_id, "channel": {"$regex": "^email"},
+    }).sort("executed_at", -1).limit(100))
+    emails_out = [{
+        "channel": e.get("channel", ""), "status": e.get("status", ""),
+        "error": e.get("error", ""), "executed_at": _iso(e.get("executed_at")),
+    } for e in email_rows]
+    emails_7d = sum(1 for e in email_rows if e.get("status") == "sent" and e.get("executed_at") and e["executed_at"] >= week_ago)
+    emails_sent = sum(1 for e in email_rows if e.get("status") == "sent")
+
+    # ---- follow-ups (manual + AI-call + meetings) ----
+    followups = []
+    for f in (lead.get("followups") or []):
+        followups.append({"id": f.get("id"), "at": _iso(f.get("at")), "type": f.get("type", "call"),
+                          "note": f.get("note", ""), "done": bool(f.get("done")), "source": "manual"})
+    for c in calls:
+        if c.get("followup_required") and c.get("followup_at"):
+            followups.append({"id": "call:" + str(c["_id"]), "at": _iso(c.get("followup_at")), "type": "call",
+                              "note": "Auto follow-up suggested by AI call", "done": bool(c.get("followup_done")), "source": "ai"})
+    for m in meetings_col.find({"owner_id": owner_id, "lead_id": lead_id, "status": "scheduled"}):
+        followups.append({"id": "meeting:" + str(m["_id"]), "at": _iso(m.get("scheduled_at")), "type": "meeting",
+                          "note": m.get("description") or "Scheduled meeting", "done": False, "source": "meeting"})
+    followups.sort(key=lambda x: x["at"] or "")
+
+    notes = list(lead_notes_col.find({"owner_id": owner_id, "lead_id": lead_id}).sort("created_at", -1).limit(30))
+    notes_out = [{"text": n.get("text", ""), "kind": n.get("kind", "note"), "by": n.get("by", ""),
+                  "created_at": _iso(n.get("created_at"))} for n in notes]
+
+    has_activity = bool(calls or msgs or email_rows)
+    return jsonify({
+        "lead": serialize_lead(lead),
+        "stage": _effective_stage(lead, has_activity),
+        "stats": {
+            "total_calls": len(calls), "calls_7d": calls_7d,
+            "total_duration_secs": total_secs, "avg_duration_secs": avg_secs,
+            "whatsapp_total": len(msgs), "whatsapp_7d": wa_7d,
+            "emails_total": emails_sent, "emails_7d": emails_7d,
+        },
+        "calls": calls_out,
+        "messages": [serialize_message(m) for m in msgs],
+        "emails": emails_out,
+        "followups": followups,
+        "notes": notes_out,
+        "channels": {"whatsapp": bool(lead.get("phone")), "email": bool(lead.get("email"))},
+    })
+
+
+@app.route("/api/leads/<lead_id>/update-status", methods=["POST"])
+@login_required
+def api_lead_update_status_with_note(lead_id):
+    """One-click manual update: status and/or stage and/or a short note."""
+    try: oid = ObjectId(lead_id)
+    except InvalidId: return jsonify({"error": "Invalid lead id"}), 400
+    data = request.get_json(silent=True) or {}
+    status = (data.get("status") or "").strip().lower()
+    stage = (data.get("stage") or "").strip().lower()
+    note = (data.get("note") or "").strip()
+
+    if status and status not in LEAD_STATUSES:
+        return jsonify({"error": "Invalid status"}), 400
+    if stage and stage not in LEAD_STAGES:
+        return jsonify({"error": "Invalid stage"}), 400
+    if not (status or stage or note):
+        return jsonify({"error": "Pick a status/stage or write a note"}), 400
+
+    query = _scoped_lead_query(oid)
+    lead = leads_col.find_one(query)
+    if not lead:
+        return jsonify({"error": "Lead not found"}), 404
+
+    old_status = lead.get("status", "pending")
+    update = {"updated_at": datetime.utcnow()}
+    changes = []
+    if status and status != old_status:
+        update["status"] = status
+        changes.append(f"Status: {old_status} → {status}")
+    if stage and stage != lead.get("stage"):
+        update["stage"] = stage
+        changes.append(f"Stage → {stage.replace('_', ' ')}")
+    leads_col.update_one(query, {"$set": update})
+
+    text = " · ".join(changes + ([note] if note else []))
+    if text:
+        lead_notes_col.insert_one({
+            "owner_id": current_user_id(), "lead_id": lead_id, "text": text,
+            "kind": "status_change" if changes else "note",
+            "by": session.get("username", ""), "created_at": datetime.utcnow(),
+        })
+
+    if "status" in update:
+        fresh = leads_col.find_one({"_id": oid})
+        fire_status_trigger(current_user_id(), fresh, old_status, update["status"])
+    return jsonify({"updated": True})
+
+
+@app.route("/api/leads/<lead_id>/followups", methods=["POST"])
+@login_required
+def api_add_lead_followup(lead_id):
+    try: oid = ObjectId(lead_id)
+    except InvalidId: return jsonify({"error": "Invalid lead id"}), 400
+    data = request.get_json(silent=True) or {}
+    at = parse_iso_utc(data.get("scheduled_at", ""))
+    if not at:
+        return jsonify({"error": "A valid date/time is required"}), 400
+    ftype = data.get("type") if data.get("type") in ("call", "whatsapp", "email") else "call"
+    entry = {"id": secrets.token_hex(6), "at": at, "type": ftype,
+             "note": (data.get("note") or "").strip(), "done": False}
+    result = leads_col.update_one(_scoped_lead_query(oid), {"$push": {"followups": entry}})
+    if result.matched_count == 0:
+        return jsonify({"error": "Lead not found"}), 404
+    return jsonify({"added": True})
+
+
+@app.route("/api/leads/<lead_id>/followups/<fid>/done", methods=["POST"])
+@login_required
+def api_done_lead_followup(lead_id, fid):
+    try: oid = ObjectId(lead_id)
+    except InvalidId: return jsonify({"error": "Invalid lead id"}), 400
+    query = _scoped_lead_query(oid)
+    if not leads_col.find_one(query, {"_id": 1}):
+        return jsonify({"error": "Lead not found"}), 404
+    if fid.startswith("call:"):
+        try:
+            db["pravah-calls"].update_one({"_id": ObjectId(fid[5:]), "owner_id": current_user_id()},
+                                          {"$set": {"followup_done": True}})
+        except InvalidId:
+            pass
+    else:
+        leads_col.update_one({**query, "followups.id": fid}, {"$set": {"followups.$.done": True}})
+    return jsonify({"done": True})
+
 
 
 @app.route("/api/leads/<lead_id>/send-whatsapp", methods=["POST"])
@@ -6559,6 +6817,85 @@ def request_call_from_eva_voicelink(call_id, to_number, did_number, voicelink_cr
     except Exception as e:
         return {"success": False, "error": str(e)}
 
+# ==================================================================
+# TEST CALLS -> REAL LEADS
+# ==================================================================
+
+def find_or_create_lead_by_phone(owner_id, phone, name="", source="test_call"):
+    """Returns the owner's existing lead with this phone number (compared on
+    the last 10 digits, so '+91 98765 43210' == '9876543210'), or creates a
+    new lead for it. Deliberately does NOT fire trigger campaigns / auto-call /
+    push, so a demo call can never cause a second call or a campaign send."""
+    target = normalize_phone(phone)
+    if target:
+        for l in leads_col.find({"owner_id": owner_id, "phone": {"$nin": ["", None]}}):
+            if normalize_phone(l.get("phone", "")) == target:
+                return l
+    now = datetime.utcnow()
+    doc = {
+        "owner_id": owner_id, "name": (name or "").strip() or "Test Lead",
+        "business_name": "", "email": "", "phone": (phone or "").strip(),
+        "website": "", "description": "", "source": source, "status": "pending",
+        "assigned_to": None, "ai_task_prompt": "", "segment_id": "",
+        "created_at": now, "updated_at": now,
+    }
+    inserted = leads_col.insert_one(doc)
+    return leads_col.find_one({"_id": inserted.inserted_id})
+
+
+def _orphan_call_groups(owner_id):
+    """Calls whose lead_id no longer points at a real lead (old test calls),
+    grouped by the lead name that was typed at the time."""
+    valid = {str(l["_id"]) for l in leads_col.find({"owner_id": owner_id}, {"_id": 1})}
+    groups = {}
+    for c in db["pravah-calls"].find({"owner_id": owner_id}, {"lead_id": 1, "lead_name": 1, "created_at": 1}):
+        if c.get("lead_id") in valid:
+            continue
+        key = c.get("lead_name") or "Test Lead"
+        g = groups.setdefault(key, {"lead_name": key, "count": 0, "last_at": None, "ids": []})
+        g["count"] += 1
+        g["ids"].append(c["_id"])
+        if c.get("created_at") and (not g["last_at"] or c["created_at"] > g["last_at"]):
+            g["last_at"] = c["created_at"]
+    return groups
+
+
+@app.route("/api/calls/orphans", methods=["GET"])
+@login_required
+@owner_required
+def api_orphan_calls():
+    groups = _orphan_call_groups(current_user_id())
+    return jsonify({"groups": [{
+        "lead_name": g["lead_name"], "count": g["count"],
+        "last_at": g["last_at"].isoformat() if g["last_at"] else None,
+    } for g in groups.values()]})
+
+
+@app.route("/api/calls/link-orphans", methods=["POST"])
+@login_required
+@owner_required
+def api_link_orphan_calls():
+    """Body: {"links": [{"lead_name": "Rahul", "phone": "+91 98765 43210"}, ...]}
+    Finds-or-creates a lead for each phone and re-points that group's old
+    test calls to it."""
+    data = request.get_json(silent=True) or {}
+    owner_id = current_user_id()
+    groups = _orphan_call_groups(owner_id)
+    linked, leads_touched = 0, 0
+    for link in (data.get("links") or []):
+        name = (link.get("lead_name") or "").strip()
+        phone = (link.get("phone") or "").strip()
+        g = groups.get(name)
+        if not g or len(normalize_phone(phone)) < 6:
+            continue
+        lead = find_or_create_lead_by_phone(owner_id, phone, name)
+        db["pravah-calls"].update_many(
+            {"_id": {"$in": g["ids"]}, "owner_id": owner_id},
+            {"$set": {"lead_id": str(lead["_id"]), "lead_name": lead.get("name", name)}},
+        )
+        linked += len(g["ids"])
+        leads_touched += 1
+    return jsonify({"linked_calls": linked, "leads": leads_touched})
 
 def place_outbound_call(owner_id, lead, agent, voip, campaigns_col, calls_col, campaign_id=None):
     raw_phone = lead.get("phone", "")
@@ -7209,10 +7546,8 @@ def init_eva(app, db, users_col, leads_col):
         if get_remaining_minutes(user) <= 0:
             return jsonify({"error": "You are out of Eva minutes"}), 400
 
-        test_lead = {
-            "_id": ObjectId(), "name": name, "business_name": "", "email": "",
-            "phone": phone, "website": "", "description": "",
-        }
+        # Real lead: reuses the lead with this number if one exists, else creates it
+        test_lead = find_or_create_lead_by_phone(current_user_id(), phone, name, source="test_call")
         result = place_outbound_call(current_user_id(), test_lead, agent, voip, campaigns_col, calls_col, campaign_id=None)
         if not result.get("success"):
             return jsonify({"error": result.get("error", "Could not place call")}), 400

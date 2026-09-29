@@ -678,6 +678,100 @@ table.logs-table td:first-child { color: var(--text-h); font-weight: 500; }
 .wlog-body pre { margin:0 0 8px; font-size:11px; line-height:1.5; color:#dbe9fc; white-space:pre-wrap; word-break:break-word; font-family:'Space Grotesk',monospace; }
 .wlog-body .wlog-section-label { font-size:10px; text-transform:uppercase; letter-spacing:.06em; color:#93a3c2; margin-bottom:3px; display:block; }
 
+/* ═════════ COLLAPSIBLE SIDEBAR ═════════ */
+#sidebar { transition: width .28s ease; }
+.collapse-btn { display:flex; align-items:center; justify-content:center; width:36px; height:36px; border-radius:var(--radius-sm);
+  background:var(--bg-hover); border:1px solid var(--border); cursor:pointer; color:var(--text-h); flex-shrink:0; transition: background .2s, transform .2s; }
+.collapse-btn:hover { background:#dbe9fc; }
+.collapse-btn svg { width:18px; height:18px; transition: transform .28s; }
+body.nav-collapsed .collapse-btn svg { transform: rotate(180deg); }
+@media (min-width: 901px) {
+  body.nav-collapsed { --sidebar-w: 76px; }
+  body.nav-collapsed .logo-text,
+  body.nav-collapsed .nav-label,
+  body.nav-collapsed .role-badge,
+  body.nav-collapsed .user-name,
+  body.nav-collapsed .user-email,
+  body.nav-collapsed .logout-link { display: none; }
+  body.nav-collapsed .sidebar-logo { padding: 14px 0; }
+  body.nav-collapsed .logo-wrap { justify-content: center; }
+  body.nav-collapsed .nav-item { font-size: 0; justify-content: center; padding: 12px 0; gap: 0; }
+  body.nav-collapsed .nav-item:hover { padding-left: 0; }
+  body.nav-collapsed .user-row { justify-content: center; }
+  body.nav-collapsed .nav-section { padding: 12px 8px 0; }
+}
+@media (max-width: 900px) { .collapse-btn { display: none; } }
+
+/* ═════════ LEAD WORKSPACE ═════════ */
+.ld-grid { display:grid; grid-template-columns:minmax(0,1fr) 300px; gap:18px; align-items:start; }
+.ld-noLead .ld-grid { grid-template-columns: 1fr; }
+.ld-noLead .ld-needs-lead { display:none !important; }
+@media (max-width: 1250px) { .ld-grid { grid-template-columns: 1fr; } }
+.ld-card { background:var(--bg-card); border:1px solid var(--border); border-radius:var(--radius); padding:18px; box-shadow:var(--shadow-sm); margin-bottom:16px; }
+.ld-card h4 { font-family:'Space Grotesk',sans-serif; font-size:14px; font-weight:700; margin-bottom:12px; display:flex; align-items:center; justify-content:space-between; gap:8px; color:var(--text-h); }
+.ld-link { font-size:11.5px; color:var(--accent-1); font-weight:600; cursor:pointer; font-family:'Inter',sans-serif; }
+.ld-back { font-size:12.5px; color:var(--text-b); cursor:pointer; display:inline-flex; gap:6px; margin-bottom:12px; font-weight:600; }
+.ld-back:hover { color:var(--accent-1); }
+.ld-head { display:flex; align-items:center; gap:16px; flex-wrap:wrap; }
+.ld-avatar-lg { width:64px; height:64px; border-radius:50%; background:var(--accent-grad); color:#fff; font-size:26px; font-weight:700; display:flex; align-items:center; justify-content:center; box-shadow:0 8px 20px rgba(37,99,235,.3); flex-shrink:0; }
+.ld-name { font-family:'Space Grotesk',sans-serif; font-size:24px; font-weight:700; color:var(--text-h); }
+.ld-contact { display:flex; gap:16px; flex-wrap:wrap; font-size:12.5px; color:var(--text-b); margin-top:6px; }
+.ld-actions { display:flex; gap:8px; flex-wrap:wrap; margin-left:auto; }
+.btn-wa { background:linear-gradient(135deg,#22c55e,#16a34a); color:#fff; border:none; box-shadow:0 4px 12px rgba(22,163,74,.3); }
+.ld-pill { font-size:11px; font-weight:700; padding:3px 10px; border-radius:99px; }
+.ld-pill.pending { background:rgba(92,107,138,.12); color:var(--text-b); }
+.ld-pill.cold { background:rgba(37,99,235,.10); color:var(--accent-1); }
+.ld-pill.warm { background:rgba(245,158,11,.16); color:#b45309; }
+.ld-pill.hot { background:rgba(220,38,38,.10); color:var(--red); }
+.ld-stats { display:grid; grid-template-columns:repeat(5,1fr); gap:12px; margin-bottom:16px; }
+@media (max-width: 1100px) { .ld-stats { grid-template-columns:repeat(2,1fr); } }
+.ld-stat { background:var(--bg-card); border:1px solid var(--border); border-radius:var(--radius); padding:14px; box-shadow:var(--shadow-sm); display:flex; gap:12px; align-items:flex-start; }
+.ld-stat-ic { width:36px; height:36px; border-radius:10px; background:rgba(37,99,235,.1); display:flex; align-items:center; justify-content:center; font-size:16px; flex-shrink:0; }
+.ld-stat-l { font-size:11.5px; color:var(--text-b); font-weight:600; }
+.ld-stat-v { font-family:'Space Grotesk',sans-serif; font-size:22px; font-weight:700; color:var(--text-h); margin:2px 0; }
+.ld-stat-s { font-size:11px; color:var(--text-dim); }
+.ld-tabs { display:flex; gap:2px; border-bottom:1px solid var(--border); overflow-x:auto; margin-bottom:16px; scrollbar-width:none; }
+.ld-tab { padding:11px 14px; font-size:13px; font-weight:600; color:var(--text-b); cursor:pointer; border-bottom:2px solid transparent; white-space:nowrap; transition:color .2s; }
+.ld-tab:hover { color:var(--accent-1); }
+.ld-tab.active { color:var(--accent-1); border-bottom-color:var(--accent-1); }
+.ld-pane { display:none; }
+.ld-pane.active { display:block; animation: fadeInUp .35s ease; }
+.ld-two { display:grid; grid-template-columns:1fr 1fr; gap:16px; }
+@media (max-width: 1000px) { .ld-two { grid-template-columns:1fr; } }
+.ld-kv { display:grid; grid-template-columns:110px 1fr; gap:8px; padding:8px 0; font-size:13px; border-bottom:1px solid var(--border); }
+.ld-kv:last-child { border-bottom:none; }
+.ld-kv span:first-child { color:var(--text-b); }
+.ld-kv span:last-child { color:var(--text-h); font-weight:500; word-break:break-word; }
+.ld-stages { display:flex; margin:18px 0 22px; }
+.ld-stage { flex:1; text-align:center; position:relative; font-size:11px; color:var(--text-dim); }
+.ld-stage::before { content:''; position:absolute; top:13px; left:-50%; width:100%; height:2px; background:#dbe6fb; z-index:0; }
+.ld-stage:first-child::before { display:none; }
+.ld-stage.done::before, .ld-stage.current::before { background:var(--accent-1); }
+.ld-dot { width:28px; height:28px; border-radius:50%; margin:0 auto 6px; background:#e4ecfb; color:#fff; font-size:12px; display:flex; align-items:center; justify-content:center; position:relative; z-index:1; }
+.ld-stage.done .ld-dot { background:var(--accent-1); }
+.ld-stage.current .ld-dot { background:#f59e0b; box-shadow:0 0 0 5px rgba(245,158,11,.2); }
+.ld-stage.current, .ld-stage.done { color:var(--text-h); font-weight:600; }
+.ld-fu-due { display:flex; align-items:center; gap:12px; background:var(--bg-hover); border:1px solid var(--border); border-radius:var(--radius-sm); padding:12px 14px; }
+.ld-mini-table { width:100%; border-collapse:collapse; font-size:12.5px; }
+.ld-mini-table th { text-align:left; font-size:11px; text-transform:uppercase; letter-spacing:.05em; color:var(--text-b); padding:8px 6px; background:var(--bg-hover); }
+.ld-mini-table td { padding:9px 6px; border-top:1px solid var(--border); color:var(--text-b); }
+.ld-play { display:inline-flex; width:28px; height:28px; align-items:center; justify-content:center; border-radius:8px; background:rgba(37,99,235,.1); color:var(--accent-1); text-decoration:none; font-size:11px; }
+.ld-item { display:flex; align-items:flex-start; gap:10px; padding:10px 0; border-bottom:1px solid var(--border); font-size:12.5px; }
+.ld-item:last-child { border-bottom:none; }
+.ld-item-ic { width:30px; height:30px; border-radius:9px; background:rgba(37,99,235,.1); display:flex; align-items:center; justify-content:center; flex-shrink:0; }
+.ld-item-title { font-weight:600; color:var(--text-h); }
+.ld-item-sub { font-size:11.5px; color:var(--text-b); margin-top:2px; }
+.ld-rail .ld-card { padding:16px; margin-bottom:14px; }
+.ld-chan { display:flex; align-items:center; gap:10px; padding:9px 10px; border:1px solid var(--border); border-radius:var(--radius-sm); margin-bottom:8px; font-size:13px; font-weight:600; }
+.ld-chan .on { margin-left:auto; font-size:10px; font-weight:700; padding:2px 8px; border-radius:99px; background:rgba(8,145,178,.12); color:var(--green); }
+.ld-chan .off { margin-left:auto; font-size:10px; font-weight:700; padding:2px 8px; border-radius:99px; background:rgba(92,107,138,.14); color:var(--text-b); }
+.ld-lead-row { display:flex; align-items:center; gap:10px; padding:10px 12px; border-bottom:1px solid var(--border); cursor:pointer; transition:background .15s; }
+.ld-lead-row:hover { background:var(--bg-hover); }
+.ld-lead-row.active { background:rgba(37,99,235,.08); border-left:3px solid var(--accent-1); }
+.ld-filter-panel { display:none; background:var(--bg-hover); border:1px solid var(--border); border-radius:var(--radius-sm); padding:14px; margin-bottom:12px; }
+.ld-filter-panel.open { display:block; }
+.ld-filter-grid { display:grid; grid-template-columns:repeat(3,1fr); gap:10px; }
+@media (max-width: 700px) { .ld-filter-grid { grid-template-columns:1fr; } }
 </style>
 </head>
 <body>
@@ -723,8 +817,8 @@ table.logs-table td:first-child { color: var(--text-h); font-weight: 500; }
     </a>
 
     <div class="nav-label">Automation</div>
-<a class="nav-item" href="#" onclick="showPage('whatsapp-bot', this)" id="nav-whatsapp-bot">
-  <span class="nav-icon"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="8" width="18" height="12" rx="2"/><path d="M12 8V4"/><circle cx="12" cy="3" r="1.2"/><path d="M8 13.5h.01M16 13.5h.01"/><path d="M9 17h6"/></svg></span> WhatsApp Bot
+<a class="nav-item" href="#" onclick="showPage('lead-detail', this)" id="nav-lead-detail">
+  <span class="nav-icon"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21v-1a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v1"/><path d="M17 3l2 2 3-3"/></svg></span> Lead Workspace
 </a>
 
 <div class="nav-label">EvaAI</div>
@@ -766,6 +860,9 @@ table.logs-table td:first-child { color: var(--text-h); font-weight: 500; }
 <!-- MAIN -->
 <div id="main">
   <header id="topbar">
+        <button class="collapse-btn" onclick="toggleNav()" title="Collapse / expand menu">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
+    </button>
     <button class="ham-btn" onclick="openSidebar()">
       <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><line x1="4" y1="7" x2="20" y2="7"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="17" x2="20" y2="17"/></svg>
     </button>
@@ -842,6 +939,8 @@ table.logs-table td:first-child { color: var(--text-h); font-weight: 500; }
         <button class="btn btn-ghost" onclick="openSegmentsModal()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20.59 13.41L11 3.83A2 2 0 0 0 9.5 3H4a1 1 0 0 0-1 1v5.5a2 2 0 0 0 .59 1.41l9.58 9.58a2 2 0 0 0 2.83 0l5.59-5.59a2 2 0 0 0 0-2.83z"/><circle cx="7.5" cy="7.5" r="1.4"/></svg> Segments</button>
         <button class="btn btn-ghost" onclick="openLeadsFilterModal()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/></svg> Filter</button>
         <button class="btn btn-ghost btn-sm" onclick="exportFilteredLeads()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg> Export My Leads</button>
+        <button class="btn btn-danger btn-sm" onclick="openBulkDeleteModal()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6M14 11v6"/></svg> Bulk Delete</button>
+        
         <div class="spacer"></div>
         <span class="filter-badge" id="leads-filter-badge"></span>
       </div>
@@ -945,51 +1044,178 @@ table.logs-table td:first-child { color: var(--text-h); font-weight: 500; }
     </div>
 
 
-   <!-- ═══ PAGE: WHATSAPP BOT ═══ -->
-<div class="page" id="page-whatsapp-bot">
-  <div class="page-header reveal">
-    <div class="page-header-top">
-      <span class="page-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="8" width="18" height="12" rx="2"/><path d="M12 8V4"/><circle cx="12" cy="3" r="1.2"/><path d="M8 13.5h.01M16 13.5h.01"/><path d="M9 17h6"/></svg></span>
-      <div><h1>WhatsApp Bot</h1><p>Auto-reply to leads with AI. When a message arrives through your active provider, the bot (if enabled) drafts a reply using your system prompt and sends it back via Wirebase/Evolution. A message only appears in the inbox after it's actually sent.</p></div>
-    </div>
-  </div>
+<!-- ═══ PAGE: LEAD WORKSPACE ═══ -->
+<div class="page" id="page-lead-detail">
+ <div id="ld-wrap" class="ld-noLead">
+  <div class="ld-grid">
 
-  <div class="settings-card reveal" style="margin-bottom:16px;">
-    <div class="settings-card-title"><span class="sic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.13.96.36 1.9.68 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.91.32 1.85.55 2.81.68A2 2 0 0 1 22 16.92z"/></svg></span> One Agent, Every Channel</div>
-    <div class="settings-card-sub" id="bot-agent-status">This account's WhatsApp auto-reply is now controlled from your single Eva agent — its system prompt, tone and "Book Meeting" task apply to WhatsApp, Voice, Web Widget and Email alike.</div>
-    <div class="settings-actions">
-      <a class="btn btn-primary btn-sm" href="/eva">⚙️ Open Agent — Channels &amp; Tasks</a>
-    </div>
-  </div>
+   <!-- ── MAIN COLUMN ── -->
+   <div class="ld-main">
+     <div class="ld-back ld-needs-lead" onclick="ldBack()">← Back to Leads</div>
 
+     <div class="ld-card ld-needs-lead">
+       <div class="ld-head">
+         <div class="ld-avatar-lg" id="ld-avatar">?</div>
+         <div style="flex:1;min-width:220px;">
+           <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;"><span class="ld-name" id="ld-name">—</span><span id="ld-status-pill"></span></div>
+           <div class="ld-contact" id="ld-contact"></div>
+         </div>
+         <div class="ld-actions">
+           <button class="btn btn-primary" onclick="ldCall()">📞 Call</button>
+           <button class="btn btn-wa" onclick="ldOpenWhatsApp()">💬 WhatsApp</button>
+           <button class="btn btn-ghost" onclick="document.getElementById('ld-status-select').focus()">⟳ Update Status</button>
+         </div>
+       </div>
+     </div>
 
+     <div class="ld-stats ld-needs-lead" id="ld-stats"></div>
 
-  <div class="page-header" style="margin-bottom:12px;">
-    <h1 style="font-size:18px;">Inbox</h1>
-    <p>All incoming & outgoing WhatsApp messages, across every lead.</p>
+     <div class="ld-tabs" id="ld-tabs">
+       <div class="ld-tab ld-needs-lead active" data-tab="overview" onclick="ldSwitchTab('overview')">Overview</div>
+       <div class="ld-tab ld-needs-lead" data-tab="transcription" onclick="ldSwitchTab('transcription')">Call Transcription</div>
+       <div class="ld-tab ld-needs-lead" data-tab="calls" onclick="ldSwitchTab('calls')">Call Logs</div>
+       <div class="ld-tab ld-needs-lead" data-tab="recordings" onclick="ldSwitchTab('recordings')">Call Recordings</div>
+       <div class="ld-tab ld-needs-lead" data-tab="whatsapp" onclick="ldSwitchTab('whatsapp')">WhatsApp Chats</div>
+       <div class="ld-tab ld-needs-lead" data-tab="email" onclick="ldSwitchTab('email')">Email</div>
+       <div class="ld-tab ld-needs-lead" data-tab="followups" onclick="ldSwitchTab('followups')">Followups</div>
+       <div class="ld-tab" data-tab="leads" onclick="ldSwitchTab('leads')">👥 Leads &amp; Filters</div>
+     </div>
+
+     <!-- Overview -->
+     <div class="ld-pane active" id="ld-pane-overview">
+       <div class="ld-card"><div class="ld-two">
+         <div><h4>Lead Summary</h4><div id="ld-summary"></div></div>
+         <div><h4>Stage Progress</h4><div class="ld-stages" id="ld-stages"></div><div id="ld-fu-due"></div></div>
+       </div></div>
+       <div class="ld-two">
+         <div class="ld-card"><h4>Recent Call Activity <a class="ld-link" onclick="ldSwitchTab('calls')">View All</a></h4><div id="ld-recent-calls" style="overflow-x:auto;"></div></div>
+         <div class="ld-card"><h4>Latest Call Transcription <a class="ld-link" onclick="ldSwitchTab('transcription')">View All</a></h4><div id="ld-latest-tr"></div></div>
+       </div>
+     </div>
+
+     <!-- Transcription -->
+     <div class="ld-pane" id="ld-pane-transcription">
+       <div class="ld-card">
+         <h4>Call Transcription</h4>
+         <select class="form-input" id="ld-tr-select" onchange="ldShowTranscript(this.value)" style="margin-bottom:12px;"></select>
+         <div id="ld-tr-body"></div>
+       </div>
+     </div>
+
+     <!-- Call logs -->
+     <div class="ld-pane" id="ld-pane-calls">
+       <div class="ld-card"><h4>Call Logs</h4><div id="ld-calls-table" style="overflow-x:auto;"></div></div>
+     </div>
+
+     <!-- Recordings -->
+     <div class="ld-pane" id="ld-pane-recordings">
+       <div class="ld-card"><h4>Call Recordings</h4><div id="ld-recordings"></div></div>
+     </div>
+
+     <!-- WhatsApp -->
+     <div class="ld-pane" id="ld-pane-whatsapp">
+       <div class="ld-card">
+         <h4>What our AI &amp; team said on WhatsApp
+           <span style="display:flex;align-items:center;gap:8px;font-size:11px;font-weight:500;color:var(--text-b);font-family:'Inter',sans-serif;">AI Auto-Reply
+             <label class="switch" style="width:34px;height:20px;"><input type="checkbox" id="ld-ai-toggle" onchange="ldToggleAI(this.checked)" /><span class="switch-track"><span class="switch-thumb" style="width:14px;height:14px;"></span></span></label>
+           </span>
+         </h4>
+         <div class="chat-thread" id="ld-wa-thread" style="max-height:380px;"></div>
+         <div style="display:flex;gap:8px;margin-top:12px;">
+           <input class="form-input" id="ld-wa-input" placeholder="Type a manual WhatsApp message…" onkeydown="if(event.key==='Enter') ldSendWhatsApp()" />
+           <button class="btn btn-wa btn-sm" onclick="ldSendWhatsApp()">Send</button>
+         </div>
+       </div>
+     </div>
+
+     <!-- Email -->
+     <div class="ld-pane" id="ld-pane-email">
+       <div class="ld-card"><h4>Emails sent to this lead</h4><div id="ld-emails"></div></div>
+     </div>
+
+     <!-- Followups -->
+     <div class="ld-pane" id="ld-pane-followups">
+       <div class="ld-card"><h4>All Followups <button class="btn btn-primary btn-sm" onclick="ldOpenReminder()">＋ Set Reminder</button></h4><div id="ld-followups-all"></div></div>
+     </div>
+
+     <!-- Leads & Filters (sub-tab) -->
+     <div class="ld-pane" id="ld-pane-leads">
+       <div class="ld-card">
+         <h4>Leads
+           <span style="display:flex;gap:8px;align-items:center;">
+             <input class="form-input" id="ld-search" placeholder="Search…" style="width:170px;padding:6px 10px;" oninput="clearTimeout(window._ldS);window._ldS=setTimeout(ldLoadLeadList,300)" />
+             <button class="btn btn-ghost btn-sm" onclick="document.getElementById('ld-filter-panel').classList.toggle('open')">⚲ Filter <span id="ld-filter-count"></span></button>
+           </span>
+         </h4>
+         <div class="ld-filter-panel" id="ld-filter-panel">
+           <div class="ld-filter-grid">
+             <div class="form-row" style="margin:0;"><label>Time</label>
+               <select class="form-input" id="ld-f-time"><option value="">All Time</option><option value="today">Today</option><option value="week">This Week</option><option value="month">This Month</option></select></div>
+             <div class="form-row" style="margin:0;"><label>Status</label>
+               <select class="form-input" id="ld-f-status"><option value="">All Status</option><option value="pending">Pending</option><option value="cold">Cold</option><option value="warm">Warm</option><option value="hot">Hot</option></select></div>
+             <div class="form-row" style="margin:0;"><label>Segment</label>
+               <select class="form-input" id="ld-f-segment"><option value="">All Segments</option></select></div>
+           </div>
+           <div style="display:flex;gap:8px;margin-top:12px;justify-content:flex-end;">
+             <button class="btn btn-ghost btn-sm" onclick="ldClearFilters()">Clear</button>
+             <button class="btn btn-primary btn-sm" onclick="ldLoadLeadList();document.getElementById('ld-filter-panel').classList.remove('open')">Apply Filters</button>
+           </div>
+         </div>
+         <div style="font-size:11.5px;color:var(--text-dim);margin-bottom:8px;" id="ld-leads-count"></div>
+         <div style="border:1px solid var(--border);border-radius:var(--radius-sm);max-height:520px;overflow-y:auto;" id="ld-leads-list"></div>
+       </div>
+     </div>
+   </div>
+
+   <!-- ── RIGHT RAIL ── -->
+   <aside class="ld-rail ld-needs-lead">
+     <div class="ld-card">
+       <h4>Communication Channels</h4>
+       <div id="ld-channels"></div>
+     </div>
+
+     <div class="ld-card">
+       <h4>Current Status</h4>
+       <div id="ld-cur-status"></div>
+     </div>
+
+     <div class="ld-card">
+       <h4>Update Status Manually</h4>
+       <div class="form-row"><select class="form-input" id="ld-status-select">
+         <option value="">Status (no change)</option>
+         <option value="pending">🕓 Pending</option><option value="cold">❄️ Cold</option>
+         <option value="warm">🌤 Warm</option><option value="hot">🔥 Hot</option></select></div>
+       <div class="form-row"><select class="form-input" id="ld-stage-select">
+         <option value="">Stage (no change)</option>
+         <option value="new_lead">New Lead</option><option value="contacted">Contacted</option>
+         <option value="interested">Interested</option><option value="qualified">Qualified</option>
+         <option value="proposal">Proposal</option><option value="follow_up">Follow Up</option>
+         <option value="closed">Closed</option></select></div>
+       <div class="form-row"><textarea class="form-input" id="ld-note-input" rows="3" placeholder="Add a short note (optional)" style="resize:vertical;"></textarea></div>
+       <button class="btn btn-primary" style="width:100%;justify-content:center;" id="ld-update-btn" onclick="ldSubmitStatus()">Update Status</button>
+     </div>
+
+     <div class="ld-card">
+       <h4>Quick Actions</h4>
+       <div style="display:flex;gap:8px;">
+         <button class="btn btn-primary btn-sm" style="flex:1;justify-content:center;" onclick="ldCall()">📞 Make Call</button>
+         <button class="btn btn-wa btn-sm" style="flex:1;justify-content:center;" onclick="ldOpenWhatsApp()">💬 Send WhatsApp</button>
+       </div>
+     </div>
+
+     <div class="ld-card">
+       <h4>Followups <a class="ld-link" onclick="ldSwitchTab('followups')">View All</a></h4>
+       <div id="ld-rail-followups"></div>
+     </div>
+
+     <div class="ld-card">
+       <h4>Notes</h4>
+       <div id="ld-rail-notes"></div>
+     </div>
+   </aside>
+
   </div>
-  <div class="inbox-wrap">
-    <div class="inbox-list" id="inbox-list">
-      <div style="padding:20px;text-align:center;color:var(--text-dim);font-size:12.5px;">Loading…</div>
-    </div>
-    <div class="inbox-thread-wrap">
-      <div class="inbox-thread-header" id="inbox-thread-header" style="display:flex;align-items:center;gap:12px;">
-        <span id="inbox-thread-title">Select a conversation</span>
-        <div id="inbox-ai-toggle-wrap" style="margin-left:auto;display:flex;align-items:center;gap:8px;font-size:11px;font-weight:500;color:var(--text-b);">
-          <span>AI Auto-Reply</span>
-          <label class="switch" style="width:34px;height:20px;">
-            <input type="checkbox" id="inbox-ai-toggle" onchange="toggleInboxLeadAI(this.checked)" />
-            <span class="switch-track"><span class="switch-thumb" style="width:14px;height:14px;"></span></span>
-          </label>
-        </div>
-      </div>
-      <div class="inbox-thread-body" id="inbox-thread-body"></div>
-      <div class="inbox-thread-footer">
-        <input class="form-input" id="inbox-reply-input" placeholder="Type a reply…" onkeydown="if(event.key==='Enter') sendInboxReply()" />
-        <button class="btn btn-primary btn-sm" onclick="sendInboxReply()">Send</button>
-      </div>
-    </div>
-  </div>
+ </div>
 </div>
 
     <!-- ═══ PAGE: TEAM ═══ -->
@@ -1408,6 +1634,59 @@ table.logs-table td:first-child { color: var(--text-h); font-weight: 500; }
   </div>
 </div>
 
+
+<!-- Bulk Delete Leads -->
+<div class="modal-overlay" id="bulk-delete-modal">
+  <div class="modal-box">
+    <div class="modal-title">🗑 Bulk Delete Leads</div>
+    <div class="modal-sub">Choose what to delete. Leads matching <b>all</b> the filters you pick will be removed permanently, along with their WhatsApp messages. This can't be undone.</div>
+
+    <div class="form-row">
+      <label>Date Added</label>
+      <div class="segmented" id="bd-date-segmented" style="margin-bottom:8px;flex-wrap:wrap;">
+        <div class="segmented-opt active" data-val="" onclick="setBdPreset('')">Any time</div>
+        <div class="segmented-opt" data-val="today" onclick="setBdPreset('today')">Today</div>
+        <div class="segmented-opt" data-val="week" onclick="setBdPreset('week')">This Week</div>
+        <div class="segmented-opt" data-val="month" onclick="setBdPreset('month')">This Month</div>
+        <div class="segmented-opt" data-val="custom" onclick="setBdPreset('custom')">Custom</div>
+      </div>
+      <div class="filter-row" id="bd-custom-range" style="display:none;">
+        <div class="form-row"><label style="font-size:11px;">From</label><input class="form-input" type="date" id="bd-date-from" onchange="bdPreview()"></div>
+        <div class="form-row"><label style="font-size:11px;">To</label><input class="form-input" type="date" id="bd-date-to" onchange="bdPreview()"></div>
+      </div>
+    </div>
+
+    <div class="form-row">
+      <label>Segment</label>
+      <select class="form-input" id="bd-segment" onchange="bdPreview()"><option value="">Any segment</option></select>
+    </div>
+    <div class="form-row">
+      <label>Status</label>
+      <select class="form-input" id="bd-status" onchange="bdPreview()">
+        <option value="">Any status</option>
+        <option value="pending">🕓 Pending</option>
+        <option value="cold">❄️ Cold</option>
+        <option value="warm">🌤 Warm</option>
+        <option value="hot">🔥 Hot</option>
+      </select>
+    </div>
+
+    <div id="bd-count-box" style="padding:12px 14px;border-radius:var(--radius-sm);background:var(--bg-hover);border:1px solid var(--border);font-size:13px;font-weight:600;color:var(--text-h);margin:6px 0 12px;">
+      Pick at least one filter to see how many leads will be deleted.
+    </div>
+
+    <div class="form-row">
+      <label>Type <b>DELETE</b> to confirm</label>
+      <input class="form-input" id="bd-confirm-text" placeholder="DELETE" oninput="bdValidate()" autocomplete="off">
+    </div>
+
+    <div class="modal-actions">
+      <button class="btn btn-ghost" onclick="closeModal('bulk-delete-modal')">Cancel</button>
+      <button class="btn btn-danger" id="bd-confirm-btn" onclick="confirmBulkDelete()" disabled>🗑 Delete Leads</button>
+    </div>
+  </div>
+</div>
+
 <!-- Manage Segments -->
 <div class="modal-overlay" id="segments-modal">
   <div class="modal-box">
@@ -1716,6 +1995,22 @@ table.logs-table td:first-child { color: var(--text-h); font-weight: 500; }
       <a class="btn btn-ghost" id="plan-blocked-call" href="tel:">📞 Call</a>
       <a class="btn btn-primary" id="plan-blocked-whatsapp" href="#" target="_blank">💬 WhatsApp</a>
       <button class="btn btn-ghost" onclick="closeModal('plan-blocked-modal')">Close</button>
+    </div>
+  </div>
+</div>
+
+<!-- Set Follow-up Reminder -->
+<div class="modal-overlay" id="ld-reminder-modal">
+  <div class="modal-box">
+    <div class="modal-title">⏰ Set Follow-up Reminder</div>
+    <div class="modal-sub">Adds a follow-up to this lead's timeline.</div>
+    <div class="form-row"><label>Date &amp; Time</label><input class="form-input" type="datetime-local" id="ld-rem-dt"></div>
+    <div class="form-row"><label>Type</label>
+      <select class="form-input" id="ld-rem-type"><option value="call">📞 Call</option><option value="whatsapp">💬 WhatsApp</option><option value="email">📧 Email</option></select></div>
+    <div class="form-row"><label>Note <span style="color:var(--text-dim);font-size:11px;">(optional)</span></label><input class="form-input" id="ld-rem-note" placeholder="e.g. Share pricing sheet"></div>
+    <div class="modal-actions">
+      <button class="btn btn-ghost" onclick="closeModal('ld-reminder-modal')">Cancel</button>
+      <button class="btn btn-primary" onclick="ldSubmitReminder()">Save Reminder</button>
     </div>
   </div>
 </div>
@@ -2680,7 +2975,7 @@ async function loadMe() {
     if (myRole !== "owner") {
       document.getElementById("nav-team").style.display = "none";
       document.getElementById("nav-settings").style.display = "none";
-      document.getElementById("nav-whatsapp-bot").style.display = "none";
+
       document.getElementById("nav-meetings").style.display = "none";
       document.getElementById("sidebar-role-label").textContent = "Team Member";
     }
@@ -2713,8 +3008,7 @@ function showPage(name, navEl) {
   if (name === 'inventory') loadInventory();
   if (name === 'sitevisits') { loadSiteVisits(); loadSiteVisitsBadge(); }
   if (name === 'meetings') loadMeetingsPage();
-  if (name === 'whatsapp-bot') { loadWhatsappBot(); loadInbox(); loadWebhookLogs(); startWlogPolling(); }
-  else { stopWlogPolling(); }
+  if (name === 'lead-detail') ldOnEnter();
   initRevealAnimations();
 }
 
@@ -3378,7 +3672,7 @@ function rowHtml(lead, idx) {
       <div class="lead-cell">
         <div class="lead-avatar">${esc(initial)}</div>
         <div class="lead-cell-text">
-          <div class="lead-cell-name" onclick="openEditLeadModal('${lead._id}')">${esc(lead.name || "Untitled")}</div>
+          <div class="lead-cell-name" onclick="openLeadDetail('${lead._id}')">${esc(lead.name || "Untitled")}</div>
           <div class="lead-cell-sub">${esc(sub)}</div>
         </div>
       </div>
@@ -4655,6 +4949,413 @@ function renderWbapiQr(qr) {
     box.appendChild(img);
   } else {
     new QRCode(box, { text: qr, width: 220, height: 220 });   // raw WhatsApp QR string
+  }
+}
+
+/* ════════════════════════════════════════════════
+   SIDEBAR COLLAPSE
+════════════════════════════════════════════════ */
+if (localStorage.getItem('navCollapsed') === '1') document.body.classList.add('nav-collapsed');
+function toggleNav() {
+  const c = document.body.classList.toggle('nav-collapsed');
+  localStorage.setItem('navCollapsed', c ? '1' : '0');
+}
+
+/* ════════════════════════════════════════════════
+   LEAD WORKSPACE
+════════════════════════════════════════════════ */
+let ldLeadId = null, ldData = null;
+const LD_STAGES = [["new_lead","New Lead"],["contacted","Contacted"],["interested","Interested"],["qualified","Qualified"],["proposal","Proposal"],["follow_up","Follow Up"],["closed","Closed"]];
+const LD_STATUS_LABEL = {pending:"Pending", cold:"Cold", warm:"Warm", hot:"Hot"};
+const LD_FU_ICON = {call:"📞", whatsapp:"💬", email:"📧", meeting:"📅"};
+
+function ldSet(id, html) { const el = document.getElementById(id); if (el) el.innerHTML = html; }
+function ldEmpty(t) { return `<div class="empty-state" style="padding:24px 10px;font-size:12.5px;">${t}</div>`; }
+function ldDt(iso) { if (!iso) return null; return new Date(iso.endsWith("Z") ? iso : iso + "Z"); }
+function ldFmt(iso) { const d = ldDt(iso); return d ? d.toLocaleString([], {year:"numeric", month:"short", day:"2-digit", hour:"2-digit", minute:"2-digit"}) : "—"; }
+function ldDur(secs) {
+  secs = Math.round(secs || 0);
+  const m = Math.floor(secs / 60), s = secs % 60, h = Math.floor(m / 60);
+  return h ? `${h}h ${m % 60}m` : (m ? `${m}m ${String(s).padStart(2,"0")}s` : `${s}s`);
+}
+function ldStageLabel(key, status) {
+  if (key === "interested" && status && status !== "pending") return LD_STATUS_LABEL[status];
+  return (LD_STAGES.find(s => s[0] === key) || [key, key])[1];
+}
+function ldStatusPill(s) { return `<span class="ld-pill ${s}">${LD_STATUS_LABEL[s] || s}</span>`; }
+
+function ldOnEnter() {
+  document.getElementById("ld-wrap").classList.toggle("ld-noLead", !ldLeadId);
+  if (!ldLeadId) ldSwitchTab("leads");
+  else if (!ldData) ldLoad();
+  else ldLoadLeadList();
+}
+
+async function openLeadDetail(id) {
+  ldLeadId = id; ldData = null;
+  showPage("lead-detail", document.getElementById("nav-lead-detail"));
+  document.getElementById("ld-wrap").classList.remove("ld-noLead");
+  await ldLoad();
+  ldSwitchTab("overview");
+}
+
+function ldBack() {
+  const nav = [...document.querySelectorAll(".nav-item")].find(n => n.textContent.trim().startsWith("My Leads"));
+  showPage("leads", nav);
+}
+
+async function ldLoad() {
+  try {
+    const res = await fetch(`/api/leads/${ldLeadId}/detail`);
+    const d = await res.json();
+    if (!res.ok) throw new Error(d.error || "Could not load lead");
+    ldData = d;
+    ldRender();
+    ldLoadLeadList();
+  } catch (err) { showToast(err.message, "error"); }
+}
+
+function ldSwitchTab(tab) {
+  document.querySelectorAll("#ld-tabs .ld-tab").forEach(t => t.classList.toggle("active", t.dataset.tab === tab));
+  document.querySelectorAll(".ld-pane").forEach(p => p.classList.toggle("active", p.id === "ld-pane-" + tab));
+  if (tab === "leads") ldLoadLeadList();
+  if (tab === "whatsapp") { const b = document.getElementById("ld-wa-thread"); if (b) b.scrollTop = b.scrollHeight; }
+}
+
+function ldTranscriptHtml(c, leadName) {
+  if (!c || !(c.transcript || []).length) return ldEmpty("No transcript yet.");
+  return `<div class="chat-thread" style="max-height:340px;">` + c.transcript.map(t => {
+    const isLead = t.role === "lead" || t.role === "user";
+    return `<div class="chat-bubble ${isLead ? "in" : "out"}"><b style="font-size:10.5px;">${isLead ? esc(leadName) : "AI"}</b><br>${esc(t.text)}</div>`;
+  }).join("") + `</div>`;
+}
+
+function ldRender() {
+  const d = ldData, L = d.lead, s = d.stats;
+  const seg = segments.find(x => x._id === L.segment_id);
+
+  // header
+  ldSet("ld-avatar", esc(((L.name || "?").trim()[0] || "?").toUpperCase()));
+  ldSet("ld-name", esc(L.name || "Untitled"));
+  ldSet("ld-status-pill", ldStatusPill(L.status));
+  ldSet("ld-contact", [
+    L.phone ? `<span>📞 ${esc(L.phone)}</span>` : "",
+    L.email ? `<span>✉️ ${esc(L.email)}</span>` : "",
+    L.business_name ? `<span>🏢 ${esc(L.business_name)}</span>` : "",
+    L.website ? `<span>🌐 ${esc(L.website)}</span>` : "",
+  ].join(""));
+
+  // stats
+  const stats = [
+    ["📞", "Total Calls", s.total_calls, `${s.calls_7d} in last 7 days`],
+    ["⏱", "Total Call Duration", ldDur(s.total_duration_secs), `avg ${ldDur(s.avg_duration_secs)}`],
+    ["💬", "WhatsApp Messages", s.whatsapp_total, `${s.whatsapp_7d} in last 7 days`],
+    ["📧", "Emails Sent", s.emails_total, `${s.emails_7d} in last 7 days`],
+    ["🎯", "Current Stage", ldStageLabel(d.stage, L.status), ldStatusPill(L.status)],
+  ];
+  ldSet("ld-stats", stats.map(x => `<div class="ld-stat"><div class="ld-stat-ic">${x[0]}</div><div><div class="ld-stat-l">${x[1]}</div><div class="ld-stat-v">${x[2]}</div><div class="ld-stat-s">${x[3]}</div></div></div>`).join(""));
+
+  // summary
+  const rows = [
+    ["Lead Name", L.name], ["Phone", L.phone], ["Email", L.email], ["Business", L.business_name],
+    ["Website", L.website], ["Segment", seg ? seg.name : "—"], ["Source", L.source],
+    ["Created On", ldFmt(L.created_at)], ["AI Task", L.ai_task_prompt], ["Description", L.description],
+  ].filter(r => r[1]);
+  ldSet("ld-summary", rows.map(r => `<div class="ld-kv"><span>${r[0]}</span><span>${esc(r[1])}</span></div>`).join(""));
+
+  // stage progress
+  const idx = Math.max(0, LD_STAGES.findIndex(x => x[0] === d.stage));
+  ldSet("ld-stages", LD_STAGES.map((st, i) => {
+    const cls = i < idx ? "done" : (i === idx ? "current" : "");
+    return `<div class="ld-stage ${cls}"><div class="ld-dot">${i < idx ? "✓" : (i === idx ? "●" : "")}</div>${ldStageLabel(st[0], L.status)}</div>`;
+  }).join(""));
+
+  // next follow-up card
+  const upcoming = d.followups.filter(f => !f.done && ldDt(f.at) && ldDt(f.at) >= new Date(Date.now() - 3600000));
+  const next = upcoming[0];
+  ldSet("ld-fu-due", `<div class="ld-fu-due">
+      <div style="font-size:22px;">⏰</div>
+      <div style="flex:1;"><div style="font-size:11.5px;color:var(--text-b);">Follow Up Due</div>
+        <div style="font-weight:700;color:var(--text-h);">${next ? ldFmt(next.at) : "Nothing scheduled"}</div></div>
+      <button class="btn btn-ghost btn-sm" onclick="ldOpenReminder()">Set Reminder</button></div>`);
+
+  // recent calls
+  const calls = d.calls;
+  ldSet("ld-recent-calls", calls.length ? ldCallsTable(calls.slice(0, 5)) : ldEmpty("No calls yet."));
+  const withTr = calls.find(c => (c.transcript || []).length);
+  ldSet("ld-latest-tr", ldTranscriptHtml(withTr, L.name) +
+    (withTr && withTr.recording_url ? `<audio controls src="${esc(withTr.recording_url)}" style="width:100%;margin-top:10px;"></audio>` : ""));
+
+  // transcription tab
+  const trCalls = calls.filter(c => (c.transcript || []).length);
+  document.getElementById("ld-tr-select").innerHTML = trCalls.length
+    ? trCalls.map(c => `<option value="${c._id}">${ldFmt(c.created_at)} · ${ldDur(c.duration_secs)}</option>`).join("")
+    : `<option value="">No transcripts</option>`;
+  ldShowTranscript(trCalls[0] ? trCalls[0]._id : "");
+
+  // call logs tab
+  ldSet("ld-calls-table", calls.length ? ldCallsTable(calls, true) : ldEmpty("No calls yet."));
+
+  // recordings tab
+  const recs = calls.filter(c => c.recording_url);
+  ldSet("ld-recordings", recs.length ? recs.map(c => `
+    <div class="ld-item"><div class="ld-item-ic">🎙</div><div style="flex:1;">
+      <div class="ld-item-title">${ldFmt(c.created_at)} · ${ldDur(c.duration_secs)}</div>
+      <div class="ld-item-sub">${esc(c.summary || "")}</div>
+      <audio controls src="${esc(c.recording_url)}" style="width:100%;margin-top:8px;"></audio></div></div>`).join("") : ldEmpty("No recordings yet."));
+
+  // whatsapp tab
+  ldSet("ld-wa-thread", d.messages.length ? d.messages.map(m => `
+    <div class="chat-bubble ${m.direction}">${esc(m.text)}<div class="chat-time">${m.direction === "out" ? "AI / You · " : ""}${ldFmt(m.created_at)}</div></div>`).join("") : ldEmpty("No WhatsApp messages yet."));
+  document.getElementById("ld-ai-toggle").checked = !L.ai_disabled;
+
+  // email tab
+  ldSet("ld-emails", d.emails.length ? d.emails.map(e => `
+    <div class="ld-item"><div class="ld-item-ic">${e.channel === "email_resend" ? "✉️" : "📧"}</div><div style="flex:1;">
+      <div class="ld-item-title">${e.channel === "email_resend" ? "Resend" : "Gmail"} <span class="log-status log-${e.status}">${e.status}</span></div>
+      <div class="ld-item-sub">${ldFmt(e.executed_at)}${e.error ? ` · <span style="color:var(--red);">${esc(e.error)}</span>` : ""}</div></div></div>`).join("") : ldEmpty("No emails sent to this lead yet."));
+
+  // followups
+  const fuItem = f => `
+    <div class="ld-item"><div class="ld-item-ic">${LD_FU_ICON[f.type] || "•"}</div><div style="flex:1;">
+      <div class="ld-item-title">${ldFmt(f.at)}</div>
+      <div class="ld-item-sub">${esc(f.note || (f.type + " follow-up"))}${f.source === "ai" ? " · 🤖 AI" : ""}</div></div>
+      ${f.done ? `<span class="log-status log-sent">Done</span>` : (f.source !== "meeting" ? `<button class="btn btn-ghost btn-sm" onclick="ldFollowupDone('${f.id}')">✓ Done</button>` : "")}</div>`;
+  ldSet("ld-followups-all", d.followups.length ? d.followups.map(fuItem).join("") : ldEmpty("No follow-ups yet."));
+
+  // right rail
+  ldSet("ld-channels", `
+    <div class="ld-chan">💬 WhatsApp <span class="${d.channels.whatsapp ? "on" : "off"}">${d.channels.whatsapp ? "Active" : "No number"}</span></div>
+    <div class="ld-chan">📧 Email <span class="${d.channels.email ? "on" : "off"}">${d.channels.email ? "Active" : "No email"}</span></div>`);
+  ldSet("ld-cur-status", `<div style="display:flex;align-items:center;gap:8px;">${ldStatusPill(L.status)}
+      <span style="font-size:12.5px;color:var(--text-h);font-weight:600;">${ldStageLabel(d.stage, L.status)}</span></div>
+      <div style="font-size:11px;color:var(--text-dim);margin-top:8px;">Last updated: ${ldFmt(L.updated_at)}</div>`);
+  ldSet("ld-rail-followups", upcoming.length ? upcoming.slice(0, 3).map(fuItem).join("") : ldEmpty("No upcoming follow-ups."));
+  ldSet("ld-rail-notes", d.notes.length ? d.notes.slice(0, 4).map(n => `
+    <div class="ld-item"><div class="ld-item-ic">${n.kind === "status_change" ? "⟳" : "📝"}</div><div style="flex:1;">
+      <div class="ld-item-title" style="font-weight:500;">${esc(n.text)}</div>
+      <div class="ld-item-sub">${esc(n.by || "")} · ${ldFmt(n.created_at)}</div></div></div>`).join("") : ldEmpty("No notes yet."));
+}
+
+function ldCallsTable(calls, full) {
+  return `<table class="ld-mini-table"><thead><tr><th>Date &amp; Time</th><th>Duration</th><th>Status</th>${full ? "<th>Summary</th>" : ""}<th>Action</th></tr></thead><tbody>` +
+    calls.map(c => `<tr><td>${ldFmt(c.created_at)}</td><td>${ldDur(c.duration_secs)}</td>
+      <td><span class="log-status ${c.status === "completed" ? "log-sent" : (c.status === "failed" ? "log-failed" : "log-pending")}">${esc(c.status)}</span></td>
+      ${full ? `<td style="max-width:260px;">${esc(c.summary || "—")}</td>` : ""}
+      <td>${c.recording_url ? `<a class="ld-play" href="${esc(c.recording_url)}" target="_blank">▶</a>` : "—"}</td></tr>`).join("") + `</tbody></table>`;
+}
+
+function ldShowTranscript(callId) {
+  const c = ldData ? ldData.calls.find(x => x._id === callId) : null;
+  ldSet("ld-tr-body", ldTranscriptHtml(c, ldData ? ldData.lead.name : "Lead") +
+    (c && c.summary ? `<div style="margin-top:12px;font-size:12.5px;color:var(--text-b);"><b style="color:var(--text-h);">AI Summary:</b> ${esc(c.summary)}</div>` : ""));
+}
+
+/* ── actions ── */
+function ldCall() { if (ldLeadId) quickCallLead(ldLeadId); }
+function ldOpenWhatsApp() { ldSwitchTab("whatsapp"); setTimeout(() => document.getElementById("ld-wa-input").focus(), 50); }
+
+async function ldSendWhatsApp() {
+  const input = document.getElementById("ld-wa-input");
+  const msg = input.value.trim();
+  if (!msg || !ldLeadId) return;
+  try {
+    const res = await fetch(`/api/leads/${ldLeadId}/send-whatsapp`, {method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify({message: msg})});
+    const data = await res.json();
+    if (res.status === 402 && data.plan_blocked) { showPlanBlockedModal(data); return; }
+    if (!res.ok) throw new Error(data.error || "Send failed");
+    input.value = "";
+    showToast("Message sent ✓", "success");
+    await ldLoad(); ldSwitchTab("whatsapp");
+  } catch (err) { showToast(err.message, "error"); }
+}
+
+async function ldToggleAI(enabled) {
+  try {
+    const res = await fetch(`/api/leads/${ldLeadId}/ai-toggle`, {method:"PATCH", headers:{"Content-Type":"application/json"}, body: JSON.stringify({ai_disabled: !enabled})});
+    if (!res.ok) throw new Error("Could not update AI setting");
+    showToast(enabled ? "AI auto-reply enabled ✓" : "AI auto-reply muted 🔕", "success");
+  } catch (err) { document.getElementById("ld-ai-toggle").checked = !enabled; showToast(err.message, "error"); }
+}
+
+async function ldSubmitStatus() {
+  const status = document.getElementById("ld-status-select").value;
+  const stage = document.getElementById("ld-stage-select").value;
+  const note = document.getElementById("ld-note-input").value.trim();
+  if (!status && !stage && !note) { showToast("Pick a status/stage or write a note.", "error"); return; }
+  const btn = document.getElementById("ld-update-btn");
+  btn.disabled = true;
+  try {
+    const res = await fetch(`/api/leads/${ldLeadId}/update-status`, {method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify({status, stage, note})});
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || "Update failed");
+    ["ld-status-select","ld-stage-select","ld-note-input"].forEach(id => document.getElementById(id).value = "");
+    showToast("Lead updated ✓", "success");
+    await ldLoad(); loadLeads();
+  } catch (err) { showToast(err.message, "error"); }
+  finally { btn.disabled = false; }
+}
+
+function ldOpenReminder() {
+  const dt = new Date(Date.now() + 24 * 3600000);
+  document.getElementById("ld-rem-dt").value = new Date(dt.getTime() - dt.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+  document.getElementById("ld-rem-note").value = "";
+  document.getElementById("ld-reminder-modal").classList.add("open");
+}
+async function ldSubmitReminder() {
+  const v = document.getElementById("ld-rem-dt").value;
+  if (!v) { showToast("Pick a date and time", "error"); return; }
+  try {
+    const res = await fetch(`/api/leads/${ldLeadId}/followups`, {method:"POST", headers:{"Content-Type":"application/json"},
+      body: JSON.stringify({scheduled_at: new Date(v).toISOString(), type: document.getElementById("ld-rem-type").value, note: document.getElementById("ld-rem-note").value.trim()})});
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || "Could not save reminder");
+    closeModal("ld-reminder-modal"); showToast("Reminder saved ✓", "success"); ldLoad();
+  } catch (err) { showToast(err.message, "error"); }
+}
+async function ldFollowupDone(fid) {
+  try {
+    const res = await fetch(`/api/leads/${ldLeadId}/followups/${encodeURIComponent(fid)}/done`, {method:"POST"});
+    if (!res.ok) throw new Error("Could not update follow-up");
+    ldLoad();
+  } catch (err) { showToast(err.message, "error"); }
+}
+
+/* ── Leads & Filters sub-tab ── */
+async function ldLoadLeadList() {
+  const segSel = document.getElementById("ld-f-segment");
+  if (segSel && segSel.options.length - 1 !== segments.length) {
+    const cur = segSel.value;
+    segSel.innerHTML = `<option value="">All Segments</option>` + segments.map(s => `<option value="${s._id}">${esc(s.name)}</option>`).join("");
+    segSel.value = cur;
+  }
+  const time = document.getElementById("ld-f-time").value;
+  const status = document.getElementById("ld-f-status").value;
+  const segment = segSel.value;
+  const q = document.getElementById("ld-search").value.trim();
+  const active = [time, status, segment].filter(Boolean).length;
+  ldSet("ld-filter-count", active ? `(${active})` : "");
+
+  const p = new URLSearchParams();
+  if (time) p.set("date_preset", time);
+  if (status) p.set("status", status);
+  if (segment) p.set("segment_id", segment);
+  if (q) p.set("q", q);
+  try {
+    const res = await fetch(`/api/leads?${p.toString()}`);
+    const data = await res.json();
+    const list = data.leads || [];
+    ldSet("ld-leads-count", `${list.length} lead${list.length === 1 ? "" : "s"}`);
+    ldSet("ld-leads-list", list.length ? list.map(l => `
+      <div class="ld-lead-row ${l._id === ldLeadId ? "active" : ""}" onclick="openLeadDetail('${l._id}')">
+        <div class="lead-avatar" style="width:34px;height:34px;font-size:12px;">${esc(((l.name || "?").trim()[0] || "?").toUpperCase())}</div>
+        <div style="min-width:0;flex:1;"><div style="font-size:13px;font-weight:600;color:var(--text-h);">${esc(l.name)}</div>
+          <div style="font-size:11px;color:var(--text-b);">${esc(l.phone || l.business_name || "")}</div></div>
+        ${ldStatusPill(l.status || "pending")}</div>`).join("") : ldEmpty("No leads match these filters."));
+  } catch { /* silent */ }
+}
+function ldClearFilters() {
+  ["ld-f-time","ld-f-status","ld-f-segment"].forEach(id => document.getElementById(id).value = "");
+  ldLoadLeadList();
+}
+
+
+/* ════════════════════════════════════════════════
+   BULK DELETE LEADS
+════════════════════════════════════════════════ */
+let bdPreset = "";
+let bdCount = 0;
+let bdHasFilter = false;
+let bdPreviewTimer = null;
+
+function openBulkDeleteModal() {
+  bdPreset = "";
+  document.getElementById("bd-segment").innerHTML =
+    `<option value="">Any segment</option><option value="__none__">— No Segment —</option>` +
+    segments.map(s => `<option value="${s._id}">${esc(s.name)} (${s.lead_count})</option>`).join("");
+  document.getElementById("bd-status").value = "";
+  document.getElementById("bd-date-from").value = "";
+  document.getElementById("bd-date-to").value = "";
+  document.getElementById("bd-confirm-text").value = "";
+  setBdPreset("");
+  document.getElementById("bulk-delete-modal").classList.add("open");
+}
+
+function setBdPreset(val) {
+  bdPreset = val;
+  document.querySelectorAll('#bd-date-segmented .segmented-opt').forEach(el => el.classList.toggle('active', el.dataset.val === val));
+  document.getElementById("bd-custom-range").style.display = val === "custom" ? "flex" : "none";
+  bdPreview();
+}
+
+function bdPayload() {
+  return {
+    date_preset: bdPreset,
+    date_from: bdPreset === "custom" ? document.getElementById("bd-date-from").value : "",
+    date_to:   bdPreset === "custom" ? document.getElementById("bd-date-to").value : "",
+    segment_id: document.getElementById("bd-segment").value,
+    status: document.getElementById("bd-status").value,
+  };
+}
+
+function bdPreview() {
+  clearTimeout(bdPreviewTimer);
+  bdPreviewTimer = setTimeout(async () => {
+    const box = document.getElementById("bd-count-box");
+    const p = bdPayload();
+    const hasCustomDate = bdPreset === "custom" && (p.date_from || p.date_to);
+    const hasPresetDate = bdPreset && bdPreset !== "custom";
+    if (!p.segment_id && !p.status && !hasCustomDate && !hasPresetDate) {
+      bdCount = 0; bdHasFilter = false;
+      box.style.color = "var(--text-h)";
+      box.textContent = "Pick at least one filter to see how many leads will be deleted.";
+      bdValidate();
+      return;
+    }
+    box.textContent = "Counting…";
+    try {
+      const res = await fetch("/api/leads/bulk-delete/preview", {
+        method: "POST", headers: {"Content-Type":"application/json"}, body: JSON.stringify(p)
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Could not count leads");
+      bdCount = data.count || 0;
+      bdHasFilter = !!data.has_filter;
+      box.style.color = bdCount ? "var(--red)" : "var(--text-b)";
+      box.textContent = bdCount
+        ? `⚠️ ${bdCount} lead${bdCount === 1 ? "" : "s"} will be permanently deleted.`
+        : "No leads match these filters.";
+    } catch (err) {
+      bdCount = 0; box.textContent = err.message;
+    }
+    bdValidate();
+  }, 250);
+}
+
+function bdValidate() {
+  const typed = document.getElementById("bd-confirm-text").value.trim();
+  document.getElementById("bd-confirm-btn").disabled = !(bdHasFilter && bdCount > 0 && typed === "DELETE");
+}
+
+async function confirmBulkDelete() {
+  const btn = document.getElementById("bd-confirm-btn");
+  btn.disabled = true; btn.textContent = "Deleting…";
+  try {
+    const res = await fetch("/api/leads/bulk-delete", {
+      method: "POST", headers: {"Content-Type":"application/json"}, body: JSON.stringify(bdPayload())
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || "Delete failed");
+    closeModal("bulk-delete-modal");
+    showToast(`Deleted ${data.deleted} lead${data.deleted === 1 ? "" : "s"} ✓`, "success");
+    await loadSegments();
+    await loadLeads();
+    allLeadsCache = [];
+  } catch (err) {
+    showToast(err.message, "error");
+  } finally {
+    btn.textContent = "🗑 Delete Leads";
+    bdValidate();
   }
 }
 
