@@ -908,6 +908,11 @@ tbody tr:hover{background:rgba(37,99,235,.03); cursor:pointer;}
       <b style="font-size:11px; color:var(--text-b); text-transform:uppercase; letter-spacing:.05em;">AI summary</b>
       <p id="callModalSummary" style="margin:7px 0 0; font-size:13.5px; color:var(--text-h); line-height:1.55;"></p>
     </div>
+    <div id="callModalRecordingWrap" style="display:none; margin-bottom:16px;">
+      <b style="font-size:11px; color:var(--text-b); text-transform:uppercase; letter-spacing:.05em;">Call recording</b>
+      <audio id="callModalAudio" controls preload="none" style="width:100%; margin-top:8px;"></audio>
+      <a id="callModalRecordingLink" href="#" target="_blank" rel="noopener" class="hint" style="display:inline-block; margin-top:4px; color:var(--accent-1); font-weight:600; text-decoration:none;">⬇ Open / download recording</a>
+    </div>
     <b style="font-size:11px; color:var(--text-b); text-transform:uppercase; letter-spacing:.05em;">Transcript</b>
     <div id="callModalTranscript" style="margin-top:8px; max-height:320px; overflow:auto;"></div>
   </div>
@@ -1009,7 +1014,13 @@ function toast(msg){
 }
 
 function openModal(id){ document.getElementById(id).classList.add('active'); }
-function closeModal(id){ document.getElementById(id).classList.remove('active'); }
+function closeModal(id){
+  document.getElementById(id).classList.remove('active');
+  if (id === 'callModal') {
+    const a = document.getElementById('callModalAudio');
+    if (a) a.pause();
+  }
+}
 
 async function api(path, opts={}){
   const res = await fetch(path, {
@@ -1561,7 +1572,7 @@ async function loadCalls(campaignId){
       <td>${escapeHtml(c.agent_name || '—')}</td>
       <td><span class="status-pill status-${c.status}">${c.status}</span></td>
       <td>${escapeHtml(c.outcome || '—')}</td>
-      <td>${c.duration_secs ? Math.round(c.duration_secs) + 's' : '—'}</td>
+      <td>${c.duration_secs ? Math.round(c.duration_secs) + 's' : '—'}${c.recording_url ? ' 🎧' : ''}</td>
       <td>${c.followup_required ? (c.followup_done ? 'sent' : 'scheduled') : '—'}</td>
       <td>${c.created_at ? new Date(c.created_at).toLocaleString() : '—'}</td>`;
     body.appendChild(tr);
@@ -1573,6 +1584,21 @@ function showCallDetail(c){
   document.getElementById('callModalMeta').textContent =
     `${c.status} · ${c.outcome || 'no outcome yet'} · ${c.duration_secs ? Math.round(c.duration_secs)+'s' : '—'}`;
   document.getElementById('callModalSummary').textContent = c.summary || 'No summary yet.';
+
+  const recWrap = document.getElementById('callModalRecordingWrap');
+  const recAudio = document.getElementById('callModalAudio');
+  const recLink = document.getElementById('callModalRecordingLink');
+  recAudio.pause();
+  if (c.recording_url){
+    recAudio.src = c.recording_url;
+    recLink.href = c.recording_url;
+    recWrap.style.display = 'block';
+  } else {
+    recAudio.removeAttribute('src');
+    recAudio.load();
+    recWrap.style.display = 'none';
+  }
+
   const t = document.getElementById('callModalTranscript');
   t.innerHTML = (c.transcript || []).map(line => `
     <div class="transcript-line ${line.role === 'lead' ? 'lead' : ''}">

@@ -6763,6 +6763,7 @@ def init_eva(app, db, users_col, leads_col):
             "status": c.get("status", "queued"), "call_sid": c.get("call_sid", ""),
             "duration_secs": c.get("duration_secs", 0), "minutes_used": c.get("minutes_used", 0),
             "transcript": c.get("transcript", []), "summary": c.get("summary", ""), "outcome": c.get("outcome", ""),
+            "recording_url": c.get("recording_url", ""),
             "followup_required": c.get("followup_required", False),
             "followup_at": c.get("followup_at").isoformat() if c.get("followup_at") else None,
             "followup_done": c.get("followup_done", False),
@@ -7248,9 +7249,14 @@ def init_eva(app, db, users_col, leads_col):
             "send_whatsapp": False, "whatsapp_message": "",
         }
  
+        recording_url = (data.get("recording_url") or "").strip()
+        if not recording_url.lower().startswith(("http://", "https://")):
+            recording_url = ""
+
         update = {
             "status": status, "hangup_reason": data.get("hangup_reason", status),
             "duration_secs": duration_secs, "minutes_used": minutes_used, "transcript": transcript,
+            "recording_url": recording_url,
             "summary": summary["summary"], "outcome": summary["outcome"],
             "followup_required": summary["followup_required"], "followup_done": False,
             "ended_at": datetime.utcnow(),
