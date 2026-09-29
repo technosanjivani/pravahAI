@@ -60,6 +60,9 @@ import razorpay
 import hmac
 import hashlib
 
+import base64
+import wave
+
 CLOUDINARY_CLOUD_NAME = os.getenv("CLOUDINARY_CLOUD_NAME", "")
 CLOUDINARY_API_KEY    = os.getenv("CLOUDINARY_API_KEY", "")
 CLOUDINARY_API_SECRET = os.getenv("CLOUDINARY_API_SECRET", "")
@@ -208,6 +211,7 @@ def serialize_caller_id(c):
 
 load_dotenv()
 
+
 # ----------------------------------
 # Flask App
 # ----------------------------------
@@ -231,6 +235,117 @@ app.config["PERMANENT_SESSION_LIFETIME"] = timedelta(
 app.config["MAX_CONTENT_LENGTH"] = 100 * 1024 * 1024
 
 FLASK_DEBUG = os.getenv("FLASK_DEBUG", "0") == "1"
+
+# ----------------------------------
+# Eva IVR — Sarvam TTS + Cloudinary helpers
+# ----------------------------------
+
+
+SARVAM_API_KEY        = os.getenv("SARVAM_API_KEY", "")
+SARVAM_TTS_MODEL      = os.getenv("SARVAM_TTS_MODEL", "bulbul:v3")
+SARVAM_TTS_URL        = "https://api.sarvam.ai/text-to-speech"
+IVR_VOICE_MALE        = os.getenv("IVR_VOICE_MALE", "shubh")
+IVR_VOICE_FEMALE      = os.getenv("IVR_VOICE_FEMALE", "priya")
+IVR_DEFAULT_LANG      = os.getenv("IVR_TTS_LANG", "en-IN")
+IVR_TTS_SAMPLE_RATE   = int(os.getenv("IVR_TTS_SAMPLE_RATE", "22050"))
+IVR_TTS_TEMPERATURE   = float(os.getenv("IVR_TTS_TEMPERATURE", "0.6"))
+IVR_MAX_TEXT_CHARS    = int(os.getenv("IVR_MAX_TEXT_CHARS", "1500"))
+IVR_WAIT_SECS         = float(os.getenv("IVR_WAIT_SECS", "5"))
+IVR_MAX_UPLOAD_BYTES  = 15 * 1024 * 1024
+
+
+def sarvam_ivr_tts(text: str, gender: str, speed: float) -> dict:
+    """Generates IVR audio with Sarvam bulbul v3. Returns {"success", "audio" (WAV bytes)} or {"success": False, "error"}."""
+    if not SARVAM_API_KEY:
+        return {"success": False, "error": "SARVAM_API_KEY is not set in Pravah's .env"}
+    speaker = IVR_VOICE_MALE if gender == "male" else IVR_VOICE_FEMALE
+    lang = "hi-IN" if re.search(r"[\u0900-\u097F]", text) else IVR_DEFAULT_LANG
+    pace = max(0.5, min(2.0, float(speed or 1.0)))
+    try:
+        resp = requests.post(
+            SARVAM_TTS_URL,
+            headers={"API-Subscription-Key": SARVAM_API_KEY, "Content-Type": "application/json"},
+            json={
+                "inputs": [text],
+                "target_language_code": lang,
+                "speaker": speaker,
+                "pace": pace,
+                "temperature": IVR_TTS_TEMPERATURE,
+                "speech_sample_rate": IVR_TTS_SAMPLE_RATE,
+                "enable_preprocessing": True,
+                "model": SARVAM_TTS_MODEL,
+            },
+            timeout=60,
+        )
+        if resp.status_code >= 400:
+            return {"success": False, "error": f"Sarvam TTS failed ({resp.status_code}): {resp.text[:300]}"}
+        wav_bytes = base64.b64decode(resp.json()["audios"][0])
+        return {"success": True, "audio": wav_bytes}
+    except Exception as e:
+        return {"success": False, "error": f"Sarvam TTS error: {e}"}
+
+
+def _ensure_cloudinary_ready() -> bool:
+    if not cloudinary.config().cloud_name and os.getenv("CLOUDINARY_CLOUD_NAME"):
+        cloudinary.config(
+            cloud_name=os.getenv("CLOUDINARY_CLOUD_NAME"),
+            api_key=os.getenv("CLOUDINARY_API_KEY", ""),
+            api_secret=os.getenv("CLOUDINARY_API_SECRET", ""),
+            secure=True,
+        )
+    return bool(cloudinary.config().cloud_name)
+
+
+def upload_ivr_audio_to_cloudinary(audio_bytes: bytes, owner_id: str, agent_id: str) -> dict:
+    """Uploads WAV bytes (Cloudinary stores audio under resource_type 'video')."""
+    if not _ensure_cloudinary_ready():
+        return {"success": False, "error": "Cloudinary is not configured on the server"}
+    try:
+        f = io.BytesIO(audio_bytes)
+        f.name = "ivr.wav"
+        result = cloudinary.uploader.upload(
+            f, resource_type="video", folder=f"pravaah-ivr/{owner_id}",
+            public_id=f"{agent_id}_{secrets.token_hex(4)}", overwrite=True,
+        )
+        return {"success": True, "url": result.get("secure_url", ""), "public_id": result.get("public_id", "")}
+    except Exception as e:
+        return {"success": False, "error": f"Cloudinary upload failed: {e}"}
+
+
+def delete_ivr_audio_from_cloudinary(public_id: str):
+    if not public_id or not _ensure_cloudinary_ready():
+        return
+    try:
+        cloudinary.uploader.destroy(public_id, resource_type="video", invalidate=True)
+    except Exception as e:
+        print(f"[IVR] could not delete old audio {public_id}: {e}", flush=True)
+
+
+def build_ivr_summary(data: dict) -> dict:
+    """Result of an IVR call, computed by Eva (no LLM needed).
+    Any reply except a clear 'no' -> warm. No reply / 'no' -> cold."""
+    answered = bool(data.get("ivr_answered"))
+    reply = (data.get("ivr_reply") or "").strip()
+    lead_status = data.get("ivr_lead_status")
+    if lead_status not in ("hot", "warm", "cold"):
+        lead_status = "warm" if answered else "cold"
+
+    if not answered:
+        outcome, score = "no_response", 5
+        summary = "IVR message was played. The lead did not reply."
+    elif lead_status == "cold":
+        outcome, score = "not_interested", 10
+        summary = f'IVR message was played. Lead replied: "{reply}" (not interested).'
+    else:
+        outcome, score = "interested", 60
+        summary = f'IVR message was played. Lead replied: "{reply}".'
+    return {
+        "summary": summary, "outcome": outcome, "lead_status": lead_status, "ai_score": score,
+        "followup_required": False, "followup_hours": 24,
+        "send_whatsapp": False, "whatsapp_message": "",
+    }
+
+
 
 # ----------------------------------
 # Rate limiting
@@ -4482,7 +4597,7 @@ def api_reschedule_meeting(meeting_id):
             lead_ctx = {"_id": ObjectId(), "name": old.get("lead_name", ""), "phone": old.get("lead_phone", "")}
             result = place_outbound_call(
                 current_user_id(), lead_ctx, reschedule_agent, voip,
-                call_campaigns_col_, calls_col_, campaign_id=None,
+                call_campaigns_col_, calls_col_, campaign_id=None, call_mode="ai",
             )
             call_note = "Eva is calling the lead about the new time." if result.get("success") else result.get("error")
     except Exception as e:
@@ -6747,16 +6862,19 @@ def request_call_from_eva_vanisetu(call_id, to_number, caller_id, agent, lead, o
         return {"success": False, "error": str(e)}
 
 
-def request_call_from_eva_voicelink(call_id, to_number, did_number, voicelink_creds, agent, lead, owner_id=None):
+
+def request_call_from_eva_voicelink(call_id, to_number, did_number, voicelink_creds, agent, lead, owner_id=None,
+                                    call_mode="ai", ivr=None):
     """VoiceLink counterpart of request_call_from_eva_vanisetu() — hits Eva's
     /api/calls/voicelink endpoint. Eva owns the actual VoiceLink login +
-    add_lead call, plus the websocket_url VoiceLink streams audio to."""
+    add_lead call, plus the websocket_url VoiceLink streams audio to.
+    call_mode="ivr" makes Eva simply play ivr["audio_url"] instead of running the AI agent."""
     if not EVA_API_BASE_URL:
         return {"success": False, "error": "EVA_API_BASE_URL not set in PravaahAI's .env"}
     if not PRAVAAH_PUBLIC_BASE_URL:
         return {"success": False, "error": "PRAVAAH_PUBLIC_BASE_URL not set in PravaahAI's .env"}
 
-    meeting_ctx = get_meeting_context(owner_id) if owner_id else None
+    meeting_ctx = get_meeting_context(owner_id) if (owner_id and call_mode != "ivr") else None
     agent_system_prompt = agent.get("system_prompt", "")
     if meeting_ctx:
         agent_system_prompt += (
@@ -6780,14 +6898,11 @@ def request_call_from_eva_voicelink(call_id, to_number, did_number, voicelink_cr
                 "voicelink_login_username": voicelink_creds.get("login_username"),
                 "voicelink_login_password": voicelink_creds.get("login_password"),
                 "custom_parameters": json.dumps({"call_id": call_id}),
+                "call_mode": call_mode,
+                "ivr": ivr or None,
                 "agent": {
                     "name": agent.get("name", ""),
                     "system_prompt": agent_system_prompt,
-                    # BUGFIX: gender/language/speaker were previously dropped
-                    # here (unlike the Twilio and VaniSetu dispatch functions
-                    # above), so every VoiceLink call silently ignored the
-                    # agent's configured voice gender and language and fell
-                    # back to Eva's defaults regardless of dashboard settings.
                     "gender": agent.get("gender", "female"),
                     "language": agent.get("language", "auto"),
                     "speaker": agent.get("speaker", ""),
@@ -6897,24 +7012,49 @@ def api_link_orphan_calls():
         leads_touched += 1
     return jsonify({"linked_calls": linked, "leads": leads_touched})
 
-def place_outbound_call(owner_id, lead, agent, voip, campaigns_col, calls_col, campaign_id=None):
+
+def place_outbound_call(owner_id, lead, agent, voip, campaigns_col, calls_col, campaign_id=None, call_mode=None):
     raw_phone = lead.get("phone", "")
     to_number_e164 = _e164(raw_phone)
     if not to_number_e164:
         return {"success": False, "error": "Missing phone number"}
 
+    # call_mode: "ai" | "ivr" | None (None = follow the agent's IVR toggle, so IVR
+    # applies to campaigns / call-now / auto-call / flow-builder calls too)
+    if call_mode not in ("ai", "ivr"):
+        call_mode = "ivr" if (agent.get("ivr_enabled") and agent.get("ivr_audio_url")) else "ai"
+
     call_doc = {
         "owner_id": owner_id, "campaign_id": campaign_id,
         "lead_id": str(lead["_id"]), "lead_name": lead.get("name", ""),
         "agent_id": str(agent["_id"]), "agent_name": agent.get("name", ""),
+        "call_mode": call_mode,
         "status": "initiating", "call_sid": None, "created_at": datetime.utcnow(),
     }
     inserted = calls_col.insert_one(call_doc)
     call_id = str(inserted.inserted_id)
 
+    def _fail(msg):
+        calls_col.update_one({"_id": inserted.inserted_id}, {"$set": {
+            "status": "failed", "hangup_reason": msg, "ended_at": datetime.utcnow(),
+        }})
+        return {"success": False, "error": msg, "call_id": call_id}
+
     # ONE account-wide toggle (Calling Settings) decides which provider
     # EVERY agent dials through — not a per-agent fallback chain anymore.
     active_provider = (voip or {}).get("active_provider", "vanisetu")
+
+    ivr_payload = None
+    if call_mode == "ivr":
+        if active_provider != "voicelink":
+            return _fail("IVR calls currently work only with VoiceLink — set VoiceLink as the active provider in Calling Settings")
+        if not agent.get("ivr_audio_url"):
+            return _fail("This agent has no IVR recording yet (Eva IVR section)")
+        ivr_payload = {
+            "audio_url": agent["ivr_audio_url"],
+            "wait_secs": IVR_WAIT_SECS,
+            "text": agent.get("ivr_text", ""),
+        }
 
     if active_provider == "voicelink":
         caller_row = caller_ids_col.find_one({
@@ -6922,31 +7062,20 @@ def place_outbound_call(owner_id, lead, agent, voip, campaigns_col, calls_col, c
             "provider": "voicelink", "direction": {"$in": ["outbound", "both"]},
         })
         if not caller_row:
-            calls_col.update_one({"_id": inserted.inserted_id}, {"$set": {
-                "status": "failed", "hangup_reason": "No VoiceLink caller ID assigned to this agent",
-                "ended_at": datetime.utcnow(),
-            }})
-            return {"success": False, "error": "No VoiceLink caller ID assigned to this agent", "call_id": call_id}
+            return _fail("No VoiceLink caller ID assigned to this agent")
 
         voicelink_creds = voicelink_col.find_one({"owner_id": owner_id}) or {}
         if not (voicelink_creds.get("login_username") and voicelink_creds.get("login_password")):
-            calls_col.update_one({"_id": inserted.inserted_id}, {"$set": {
-                "status": "failed", "hangup_reason": "VoiceLink is not configured in Settings",
-                "ended_at": datetime.utcnow(),
-            }})
-            return {"success": False, "error": "VoiceLink is not configured in Settings", "call_id": call_id}
+            return _fail("VoiceLink is not configured in Settings")
 
         to_number_voicelink = _voicelink_dial_number(raw_phone)
         if not to_number_voicelink:
-            calls_col.update_one({"_id": inserted.inserted_id}, {"$set": {
-                "status": "failed", "hangup_reason": "Invalid phone number",
-                "ended_at": datetime.utcnow(),
-            }})
-            return {"success": False, "error": "Invalid phone number", "call_id": call_id}
+            return _fail("Invalid phone number")
 
         result = request_call_from_eva_voicelink(
             call_id=call_id, to_number=to_number_voicelink, did_number=caller_row["number"],
             voicelink_creds=voicelink_creds, agent=agent, lead=lead, owner_id=owner_id,
+            call_mode=call_mode, ivr=ivr_payload,
         )
 
     elif active_provider == "twilio":
@@ -7080,9 +7209,16 @@ def init_eva(app, db, users_col, leads_col):
             "office_hours_days": a.get("office_hours_days") or ["monday","tuesday","wednesday","thursday","friday","saturday"],
             "channels": channels,
             "tasks": tasks,
+            # ---- Eva IVR ----
+            "ivr_enabled": bool(a.get("ivr_enabled", False)),
+            "ivr_audio_url": a.get("ivr_audio_url", ""),
+            "ivr_source": a.get("ivr_source", ""),          # "tts" | "recorded"
+            "ivr_text": a.get("ivr_text", ""),
+            "ivr_gender": a.get("ivr_gender", "female"),
+            "ivr_speed": a.get("ivr_speed", 1.0),
             "created_at": a.get("created_at").isoformat() if a.get("created_at") else None,
         }
- 
+    
     def serialize_campaign(c):
         return {
             "_id": str(c["_id"]), "name": c.get("name", ""), "agent_id": c.get("agent_id", ""),
@@ -7097,6 +7233,7 @@ def init_eva(app, db, users_col, leads_col):
         return {
             "_id": str(c["_id"]), "campaign_id": c.get("campaign_id", ""), "lead_id": c.get("lead_id", ""),
             "lead_name": c.get("lead_name", ""), "agent_name": c.get("agent_name", ""),
+            "call_mode": c.get("call_mode", "ai"),
             "status": c.get("status", "queued"), "call_sid": c.get("call_sid", ""),
             "duration_secs": c.get("duration_secs", 0), "minutes_used": c.get("minutes_used", 0),
             "transcript": c.get("transcript", []), "summary": c.get("summary", ""), "outcome": c.get("outcome", ""),
@@ -7107,7 +7244,6 @@ def init_eva(app, db, users_col, leads_col):
             "created_at": c.get("created_at").isoformat() if c.get("created_at") else None,
             "ended_at": c.get("ended_at").isoformat() if c.get("ended_at") else None,
         }
- 
     # ---------------- dashboard page ----------------
     @app.route("/eva")
     @login_required
@@ -7250,6 +7386,113 @@ def init_eva(app, db, users_col, leads_col):
         if not result.get("success"):
             return jsonify({"error": result.get("error", "AI reply failed")}), 400
         return jsonify({"reply": result["message"]})
+
+
+    # ---------------- Eva IVR (per-agent audio) ----------------
+    def _ivr_get_agent(agent_id):
+        try:
+            oid = ObjectId(agent_id)
+        except InvalidId:
+            return None, None
+        return oid, agents_col.find_one({"_id": oid, "owner_id": current_user_id()})
+
+    def _ivr_store_audio(oid, agent, audio_bytes, extra_fields):
+        """Uploads the new audio, saves its URL on the agent, THEN removes the
+        previous audio from Cloudinary (so a failed regenerate never loses the old one)."""
+        up = upload_ivr_audio_to_cloudinary(audio_bytes, current_user_id(), str(oid))
+        if not up.get("success"):
+            return None, up.get("error", "Upload failed")
+        old_public_id = agent.get("ivr_public_id", "")
+        fields = {
+            "ivr_audio_url": up["url"], "ivr_public_id": up["public_id"],
+            "updated_at": datetime.utcnow(),
+        }
+        fields.update(extra_fields)
+        agents_col.update_one({"_id": oid, "owner_id": current_user_id()}, {"$set": fields})
+        if old_public_id and old_public_id != up["public_id"]:
+            delete_ivr_audio_from_cloudinary(old_public_id)
+        return agents_col.find_one({"_id": oid}), None
+
+    @app.route("/api/agents/<agent_id>/ivr/generate", methods=["POST"])
+    @login_required
+    def api_ivr_generate(agent_id):
+        oid, agent = _ivr_get_agent(agent_id)
+        if not agent:
+            return jsonify({"error": "Agent not found"}), 404
+        data = request.get_json(silent=True) or {}
+        text = (data.get("text") or "").strip()
+        gender = data.get("gender") if data.get("gender") in ("male", "female") else "female"
+        try:
+            speed = max(0.5, min(2.0, float(data.get("speed", 1.0))))
+        except (TypeError, ValueError):
+            speed = 1.0
+        if not text:
+            return jsonify({"error": "Enter the text for the IVR message"}), 400
+        if len(text) > IVR_MAX_TEXT_CHARS:
+            return jsonify({"error": f"Text is too long (max {IVR_MAX_TEXT_CHARS} characters)"}), 400
+
+        tts = sarvam_ivr_tts(text, gender, speed)
+        if not tts.get("success"):
+            return jsonify({"error": tts.get("error", "TTS failed")}), 400
+
+        saved, err = _ivr_store_audio(oid, agent, tts["audio"], {
+            "ivr_source": "tts", "ivr_text": text, "ivr_gender": gender, "ivr_speed": speed,
+        })
+        if err:
+            return jsonify({"error": err}), 400
+        return jsonify({"agent": serialize_agent(saved)})
+
+    @app.route("/api/agents/<agent_id>/ivr/upload", methods=["POST"])
+    @login_required
+    def api_ivr_upload(agent_id):
+        """Saves the owner's own recorded voice (the dashboard sends a WAV)."""
+        oid, agent = _ivr_get_agent(agent_id)
+        if not agent:
+            return jsonify({"error": "Agent not found"}), 404
+        f = request.files.get("file")
+        if not f:
+            return jsonify({"error": "No recording received"}), 400
+        audio_bytes = f.read()
+        if not audio_bytes or len(audio_bytes) > IVR_MAX_UPLOAD_BYTES:
+            return jsonify({"error": "Recording is empty or too large"}), 400
+        try:
+            with wave.open(io.BytesIO(audio_bytes), "rb") as wf:
+                if wf.getnframes() <= 0:
+                    raise ValueError("empty")
+        except Exception:
+            return jsonify({"error": "Recording must be a valid WAV file"}), 400
+
+        saved, err = _ivr_store_audio(oid, agent, audio_bytes, {"ivr_source": "recorded"})
+        if err:
+            return jsonify({"error": err}), 400
+        return jsonify({"agent": serialize_agent(saved)})
+
+    @app.route("/api/agents/<agent_id>/ivr/settings", methods=["POST"])
+    @login_required
+    def api_ivr_settings(agent_id):
+        oid, agent = _ivr_get_agent(agent_id)
+        if not agent:
+            return jsonify({"error": "Agent not found"}), 404
+        data = request.get_json(silent=True) or {}
+        enabled = bool(data.get("ivr_enabled"))
+        if enabled and not agent.get("ivr_audio_url"):
+            return jsonify({"error": "Generate or record an IVR audio first"}), 400
+        agents_col.update_one({"_id": oid, "owner_id": current_user_id()},
+                              {"$set": {"ivr_enabled": enabled, "updated_at": datetime.utcnow()}})
+        return jsonify({"agent": serialize_agent(agents_col.find_one({"_id": oid}))})
+
+    @app.route("/api/agents/<agent_id>/ivr", methods=["DELETE"])
+    @login_required
+    def api_ivr_delete(agent_id):
+        oid, agent = _ivr_get_agent(agent_id)
+        if not agent:
+            return jsonify({"error": "Agent not found"}), 404
+        delete_ivr_audio_from_cloudinary(agent.get("ivr_public_id", ""))
+        agents_col.update_one({"_id": oid, "owner_id": current_user_id()}, {
+            "$set": {"ivr_enabled": False, "updated_at": datetime.utcnow()},
+            "$unset": {"ivr_audio_url": "", "ivr_public_id": "", "ivr_source": ""},
+        })
+        return jsonify({"agent": serialize_agent(agents_col.find_one({"_id": oid}))})
 
     # ---------------- VOIP creds ----------------
     @app.route("/api/voip", methods=["GET"])
@@ -7521,11 +7764,13 @@ def init_eva(app, db, users_col, leads_col):
     @require_active_plan
     def api_test_call():
         """Ad-hoc test call: no lead needs to exist in the DB — just an
-        agent, a name, and a phone number, typed straight from the dashboard."""
+        agent, a name, and a phone number, typed straight from the dashboard.
+        call_type: "ai" (live AI conversation) or "ivr" (play the agent's IVR recording)."""
         data = request.get_json(silent=True) or {}
         agent_id = data.get("agent_id")
         phone = (data.get("phone") or "").strip()
         name = (data.get("name") or "").strip() or "Test Lead"
+        call_mode = "ivr" if (data.get("call_type") or "ai").lower() == "ivr" else "ai"
 
         if not agent_id or not phone:
             return jsonify({"error": "agent_id and phone are required"}), 400
@@ -7536,6 +7781,8 @@ def init_eva(app, db, users_col, leads_col):
             return jsonify({"error": "Invalid agent id"}), 400
         if not agent:
             return jsonify({"error": "Agent not found"}), 400
+        if call_mode == "ivr" and not agent.get("ivr_audio_url"):
+            return jsonify({"error": "This agent has no IVR recording — create one in the Eva IVR section first"}), 400
 
         voip = voip_col.find_one({"owner_id": current_user_id()})
         has_twilio = bool(voip and voip.get("account_sid") and voip.get("auth_token") and voip.get("from_number"))
@@ -7548,11 +7795,13 @@ def init_eva(app, db, users_col, leads_col):
 
         # Real lead: reuses the lead with this number if one exists, else creates it
         test_lead = find_or_create_lead_by_phone(current_user_id(), phone, name, source="test_call")
-        result = place_outbound_call(current_user_id(), test_lead, agent, voip, campaigns_col, calls_col, campaign_id=None)
+        result = place_outbound_call(
+            current_user_id(), test_lead, agent, voip, campaigns_col, calls_col,
+            campaign_id=None, call_mode=call_mode,
+        )
         if not result.get("success"):
             return jsonify({"error": result.get("error", "Could not place call")}), 400
         return jsonify({"call_id": result["call_id"]})
-
     
     # ---------------- webhook FROM Eva ----------------
     @app.route("/api/eva-webhook/call-result", methods=["POST"])
@@ -7575,14 +7824,22 @@ def init_eva(app, db, users_col, leads_col):
         transcript = data.get("transcript", [])
         duration_secs = float(data.get("duration_secs", 0) or 0)
         minutes_used = round(duration_secs / 60.0, 3)
+        is_ivr = (data.get("call_mode") == "ivr")
  
         lead = leads_col.find_one({"_id": ObjectId(call_doc["lead_id"])}) or {"name": call_doc.get("lead_name", "")}
         agent = agents_col.find_one({"_id": ObjectId(call_doc["agent_id"])}) if call_doc.get("agent_id") else None
-        summary = summarize_call(transcript, lead, agent) if status == "completed" else {
-            "summary": "", "outcome": "no_response", "lead_status": lead.get("status", "cold"),
-            "ai_score": 0, "followup_required": False, "followup_hours": 24,
-            "send_whatsapp": False, "whatsapp_message": "",
-        }
+
+        if is_ivr:
+            # IVR: Eva already decided (reply -> warm, no reply / "no" -> cold). No LLM summary needed.
+            summary = build_ivr_summary(data)
+        elif status == "completed":
+            summary = summarize_call(transcript, lead, agent)
+        else:
+            summary = {
+                "summary": "", "outcome": "no_response", "lead_status": lead.get("status", "cold"),
+                "ai_score": 0, "followup_required": False, "followup_hours": 24,
+                "send_whatsapp": False, "whatsapp_message": "",
+            }
  
         recording_url = (data.get("recording_url") or "").strip()
         if not recording_url.lower().startswith(("http://", "https://")):
@@ -7596,6 +7853,8 @@ def init_eva(app, db, users_col, leads_col):
             "followup_required": summary["followup_required"], "followup_done": False,
             "ended_at": datetime.utcnow(),
         }
+        if is_ivr:
+            update["call_mode"] = "ivr"
         if summary["followup_required"]:
             update["followup_at"] = datetime.utcnow() + timedelta(hours=summary["followup_hours"])
  
@@ -7638,8 +7897,7 @@ def init_eva(app, db, users_col, leads_col):
             except Exception:
                 pass
  
-        return jsonify({"received": True})
- 
+        return jsonify({"received": True}) 
  
  #new apis 
      

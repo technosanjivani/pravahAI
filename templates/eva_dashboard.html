@@ -365,6 +365,14 @@ tbody tr:hover{background:rgba(37,99,235,.03); cursor:pointer;}
   .donut-wrap{justify-content:flex-start;}
   .minutes-pill span{display:none;}
 }
+
+/* ---------------- Eva IVR ---------------- */
+.ivr-grid{display:grid; grid-template-columns:1fr 1fr; gap:16px; margin-top:16px;}
+@media (max-width:900px){ .ivr-grid{grid-template-columns:1fr;} }
+.ivr-current{background:var(--bg-hover); border:1px solid var(--border); border-radius:var(--radius-sm); padding:14px 16px; margin-top:6px;}
+.ivr-current audio, .ivr-rec-preview audio{width:100%; margin-top:8px;}
+.rec-dot{display:inline-block; width:10px; height:10px; border-radius:50%; background:var(--red); margin-right:6px; animation:recPulse 1s infinite;}
+@keyframes recPulse{0%,100%{opacity:1;} 50%{opacity:.25;}}
 </style>
 </head>
 <body>
@@ -407,6 +415,11 @@ tbody tr:hover{background:rgba(37,99,235,.03); cursor:pointer;}
       <button class="nav-link" data-tab="agents">
         <span class="nav-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="8" width="16" height="12" rx="3"/><path d="M12 8V4"/><circle cx="12" cy="3" r="1"/><circle cx="9" cy="14" r="1.2"/><circle cx="15" cy="14" r="1.2"/><path d="M4 13H2M22 13h-2"/></svg></span>
         Voice Agents
+      </button>
+
+      <button class="nav-link" data-tab="ivr">
+        <span class="nav-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><path d="M12 19v4M8 23h8"/></svg></span>
+        Eva IVR
       </button>
 
       <button class="nav-link" data-tab="testcall">
@@ -714,15 +727,104 @@ tbody tr:hover{background:rgba(37,99,235,.03); cursor:pointer;}
 
 
 
+  <!-- ===================== EVA IVR ===================== -->
+  <div class="tab-panel" id="panel-ivr">
+    <div class="row">
+      <div>
+        <h2>Eva <span style="color:var(--accent-1);">IVR</span></h2>
+        <div class="sub">Play a fixed voice message instead of a live AI conversation. Eva plays it, waits ~5 seconds for the reply, then hangs up. Any reply = Warm, no reply / "no" = Cold. Works on VoiceLink.</div>
+      </div>
+    </div>
+
+    <div class="panel-block">
+      <div class="two-col">
+        <div class="field">
+          <label>Agent</label>
+          <select id="ivrAgent" onchange="onIvrAgentChange()"></select>
+          <div class="hint">The IVR audio is saved on this agent (same agent used by caller IDs / campaigns).</div>
+        </div>
+        <div class="field">
+          <label>IVR mode for this agent</label>
+          <label class="day-chip"><input type="checkbox" id="ivrEnabled" onchange="saveIvrEnabled()"> Use IVR for ALL calls from this agent</label>
+          <div class="hint">ON = every call this agent places (campaigns, call now, auto-call, flows) plays the IVR audio. OFF = normal AI calls. Test Call can override this per call.</div>
+        </div>
+      </div>
+
+      <div class="ivr-current" id="ivrCurrentWrap" style="display:none;">
+        <b style="font-size:11px; color:var(--text-b); text-transform:uppercase; letter-spacing:.05em;">Current IVR audio</b>
+        <span class="hint" id="ivrSourceLabel" style="margin-left:8px;"></span>
+        <audio id="ivrAudio" controls preload="none"></audio>
+        <div style="margin-top:10px;">
+          <button class="btn btn-danger" onclick="ivrDelete()">🗑 Remove audio</button>
+        </div>
+      </div>
+      <div class="hint" id="ivrNoAudio" style="margin-top:8px;">No IVR audio yet — generate one with AI voice or record your own below.</div>
+    </div>
+
+    <div class="ivr-grid">
+      <!-- 1) AI voice -->
+      <div class="panel-block" style="margin-bottom:0;">
+        <h3>1 · Generate with AI voice</h3>
+        <div class="field">
+          <label>IVR text</label>
+          <textarea id="ivrText" style="min-height:130px;" placeholder="Namaste! This is a quick call from ABC Realty. Are you still looking for a 2BHK? Please say yes or no."></textarea>
+          <div class="hint">Same audio is played to every lead (merge tags like {{name}} are not supported).</div>
+        </div>
+        <div class="two-col">
+          <div class="field">
+            <label>Voice</label>
+            <select id="ivrGender">
+              <option value="female">Female</option>
+              <option value="male">Male</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>Speed <b id="ivrSpeedVal" style="color:var(--accent-1);">1.00×</b></label>
+            <input type="range" id="ivrSpeed" min="0.5" max="1.5" step="0.05" value="1" oninput="updateIvrSpeedLabel()" style="padding:0;">
+          </div>
+        </div>
+        <button class="btn btn-primary" id="ivrGenBtn" onclick="ivrGenerate()">🎙 Generate audio</button>
+        <div class="hint" style="margin-top:8px;">Regenerating replaces (and deletes) the current audio.</div>
+      </div>
+
+      <!-- 2) own recording -->
+      <div class="panel-block" style="margin-bottom:0;">
+        <h3>2 · Record your own voice</h3>
+        <div class="hint" style="margin-bottom:12px;">Don't want the AI voice? Record the message yourself. Speak clearly, max 60 seconds. You can listen before saving.</div>
+        <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
+          <button class="btn btn-coral" id="ivrRecStartBtn" onclick="ivrStartRec()">⏺ Start recording</button>
+          <button class="btn btn-ghost" id="ivrRecStopBtn" onclick="ivrStopRec()" style="display:none;">⏹ Stop</button>
+          <span class="hint" id="ivrRecTimer"></span>
+        </div>
+        <div class="ivr-rec-preview" id="ivrRecPreviewWrap" style="display:none; margin-top:14px;">
+          <b style="font-size:11px; color:var(--text-b); text-transform:uppercase; letter-spacing:.05em;">Preview your recording</b>
+          <audio id="ivrRecAudio" controls></audio>
+          <div style="display:flex; gap:10px; margin-top:10px;">
+            <button class="btn btn-primary" id="ivrRecSaveBtn" onclick="ivrSaveRecording()">💾 Save as IVR audio</button>
+            <button class="btn btn-ghost" onclick="ivrResetRecording()">Discard</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- ===================== TEST CALL ===================== -->
   <div class="tab-panel" id="panel-testcall">
     <div class="row">
       <div>
         <h2>Test call</h2>
-        <div class="sub">Have Eva call a single number right now, using any agent — no lead needed.</div>
+        <div class="sub">Have Eva call a single number right now — as a live AI call or as an IVR call. No lead needed.</div>
       </div>
     </div>
     <form class="panel-form" id="testCallForm" onsubmit="sendTestCall(event)" style="max-width:520px;">
+      <div class="field">
+        <label>Call type</label>
+        <select id="testCallType" onchange="renderTestCallAgents()">
+          <option value="ai">AI call (live conversation)</option>
+          <option value="ivr">IVR call (play recording, wait for reply)</option>
+        </select>
+        <div class="hint" id="testCallTypeHint">Eva talks to the person live using the selected agent.</div>
+      </div>
       <div class="field">
         <label>Agent</label>
         <select id="testCallAgent"></select>
@@ -1229,9 +1331,8 @@ async function loadAgents(){
   const d = await api('/api/agents');
   AGENTS = d.agents;
   renderAgentList();
-
-  const testSel = document.getElementById('testCallAgent');
-  testSel.innerHTML = AGENTS.map(a => `<option value="${a._id}">${escapeHtml(a.name)}</option>`).join('') || '<option disabled>Create an agent first</option>';
+  renderTestCallAgents();
+  renderIvrAgentSelect();
 
   if (EDITING_AGENT_ID && !AGENTS.find(a => a._id === EDITING_AGENT_ID)) {
     EDITING_AGENT_ID = null;
@@ -1240,7 +1341,6 @@ async function loadAgents(){
     selectAgent(AGENTS[0]._id);
   }
 }
-
 
 function agentChannelSummary(a){
   const c = a.channels || {};
@@ -1530,24 +1630,249 @@ async function launchCampaign(id, target){
   }catch(e){ toast(e.message); }
 }
 
+// ---------------- test call (AI / IVR) ----------------
+function renderTestCallAgents(){
+  const typeEl = document.getElementById('testCallType');
+  const sel = document.getElementById('testCallAgent');
+  if (!typeEl || !sel) return;
+  const type = typeEl.value;
+  const list = type === 'ivr' ? AGENTS.filter(a => a.ivr_audio_url) : AGENTS;
+  sel.innerHTML = list.map(a => `<option value="${a._id}">${escapeHtml(a.name)}${a.ivr_audio_url && type==='ivr' ? ' 🔊' : ''}</option>`).join('')
+    || `<option value="" disabled selected>${type === 'ivr' ? 'No agent has an IVR recording yet' : 'Create an agent first'}</option>`;
+  document.getElementById('testCallTypeHint').textContent = type === 'ivr'
+    ? 'Eva plays the agent\'s IVR recording, waits ~5s for a reply, then hangs up. Only agents with an IVR recording are listed. VoiceLink only.'
+    : 'Eva talks to the person live using the selected agent.';
+}
+
 async function sendTestCall(e){
   e.preventDefault();
+  const call_type = document.getElementById('testCallType').value;
   const agent_id = document.getElementById('testCallAgent').value;
   const name = document.getElementById('testCallName').value.trim();
   const phone = document.getElementById('testCallPhone').value.trim();
-  if(!agent_id){ toast('Create a voice agent first'); return; }
+  if(!agent_id){ toast(call_type === 'ivr' ? 'Pick an agent that has an IVR recording' : 'Create a voice agent first'); return; }
   if(!phone){ toast('Phone number is required'); return; }
   const statusEl = document.getElementById('testCallStatus');
   statusEl.textContent = 'Calling…';
   try{
-    await api('/api/test-call', {method:'POST', body: JSON.stringify({agent_id, name, phone})});
+    await api('/api/test-call', {method:'POST', body: JSON.stringify({agent_id, name, phone, call_type})});
     statusEl.textContent = 'Call placed ✓ — check Call Logs';
-    toast('Call placed');
+    toast(call_type === 'ivr' ? 'IVR call placed' : 'Call placed');
     setTimeout(() => statusEl.textContent = '', 4000);
   }catch(err){
     statusEl.textContent = '';
     toast(err.message);
   }
+}
+
+// ---------------- Eva IVR ----------------
+let IVR_AGENT_ID = null;
+const IVR_REC = {mr:null, stream:null, chunks:[], blob:null, tick:null, autoStop:null, startedAt:0};
+
+function ivrAgent(){ return AGENTS.find(a => a._id === IVR_AGENT_ID) || null; }
+
+function renderIvrAgentSelect(){
+  const sel = document.getElementById('ivrAgent');
+  if (!sel) return;
+  const prev = IVR_AGENT_ID || sel.value;
+  sel.innerHTML = AGENTS.map(a => `<option value="${a._id}">${escapeHtml(a.name)}</option>`).join('')
+    || '<option value="" disabled selected>Create an agent first</option>';
+  const keep = AGENTS.find(a => a._id === prev);
+  if (keep) sel.value = prev;
+  const changed = (sel.value || null) !== IVR_AGENT_ID;
+  IVR_AGENT_ID = sel.value || null;
+  if (changed) onIvrAgentChange(); else renderIvrCurrent();
+}
+
+function onIvrAgentChange(){
+  IVR_AGENT_ID = document.getElementById('ivrAgent').value || null;
+  const a = ivrAgent();
+  document.getElementById('ivrText').value = a ? (a.ivr_text || '') : '';
+  document.getElementById('ivrGender').value = (a && a.ivr_gender) ? a.ivr_gender : 'female';
+  document.getElementById('ivrSpeed').value = (a && a.ivr_speed) ? a.ivr_speed : 1;
+  updateIvrSpeedLabel();
+  ivrResetRecording();
+  renderIvrCurrent();
+}
+
+function updateIvrSpeedLabel(){
+  document.getElementById('ivrSpeedVal').textContent = parseFloat(document.getElementById('ivrSpeed').value).toFixed(2) + '×';
+}
+
+function renderIvrAgentReplace(agent){
+  const i = AGENTS.findIndex(a => a._id === agent._id);
+  if (i >= 0) AGENTS[i] = agent;
+  renderAgentList();
+  renderTestCallAgents();
+  renderIvrCurrent();
+}
+
+function renderIvrCurrent(){
+  const a = ivrAgent();
+  const has = !!(a && a.ivr_audio_url);
+  const wrap = document.getElementById('ivrCurrentWrap');
+  const audio = document.getElementById('ivrAudio');
+  wrap.style.display = has ? 'block' : 'none';
+  document.getElementById('ivrNoAudio').style.display = has ? 'none' : 'block';
+  if (has){
+    if (audio.dataset.url !== a.ivr_audio_url){
+      audio.pause();
+      audio.src = a.ivr_audio_url;
+      audio.dataset.url = a.ivr_audio_url;
+    }
+    document.getElementById('ivrSourceLabel').textContent = a.ivr_source === 'recorded' ? '· your own recording' : '· AI voice (Sarvam)';
+  } else {
+    audio.pause();
+    audio.removeAttribute('src');
+    audio.dataset.url = '';
+    audio.load();
+  }
+  const chk = document.getElementById('ivrEnabled');
+  chk.checked = !!(a && a.ivr_enabled && has);
+  chk.disabled = !has;
+  document.getElementById('ivrGenBtn').textContent = has ? '🔄 Regenerate audio' : '🎙 Generate audio';
+}
+
+async function ivrGenerate(){
+  const a = ivrAgent();
+  if (!a){ toast('Create an agent first'); return; }
+  const text = document.getElementById('ivrText').value.trim();
+  if (!text){ toast('Enter the IVR text first'); return; }
+  const btn = document.getElementById('ivrGenBtn');
+  btn.disabled = true; btn.textContent = 'Generating…';
+  try{
+    const d = await api(`/api/agents/${a._id}/ivr/generate`, {method:'POST', body: JSON.stringify({
+      text,
+      gender: document.getElementById('ivrGender').value,
+      speed: parseFloat(document.getElementById('ivrSpeed').value),
+    })});
+    renderIvrAgentReplace(d.agent);
+    toast('IVR audio generated & saved');
+  }catch(e){ toast(e.message); }
+  finally{ btn.disabled = false; renderIvrCurrent(); }
+}
+
+async function saveIvrEnabled(){
+  const a = ivrAgent();
+  if (!a) return;
+  const chk = document.getElementById('ivrEnabled');
+  try{
+    const d = await api(`/api/agents/${a._id}/ivr/settings`, {method:'POST', body: JSON.stringify({ivr_enabled: chk.checked})});
+    renderIvrAgentReplace(d.agent);
+    toast(chk.checked ? 'IVR mode ON for this agent' : 'IVR mode OFF — normal AI calls');
+  }catch(e){ toast(e.message); renderIvrCurrent(); }
+}
+
+async function ivrDelete(){
+  const a = ivrAgent();
+  if (!a || !confirm('Remove the IVR audio for this agent?')) return;
+  try{
+    const d = await api(`/api/agents/${a._id}/ivr`, {method:'DELETE'});
+    renderIvrAgentReplace(d.agent);
+    toast('IVR audio removed');
+  }catch(e){ toast(e.message); }
+}
+
+// ----- recording (converted to 16kHz mono WAV in the browser) -----
+function ivrResetRecording(){
+  if (IVR_REC.mr && IVR_REC.mr.state === 'recording'){ try{ IVR_REC.mr.onstop = null; IVR_REC.mr.stop(); }catch(e){} }
+  if (IVR_REC.stream){ IVR_REC.stream.getTracks().forEach(t => t.stop()); }
+  clearInterval(IVR_REC.tick); clearTimeout(IVR_REC.autoStop);
+  IVR_REC.mr = null; IVR_REC.stream = null; IVR_REC.chunks = []; IVR_REC.blob = null;
+  const audio = document.getElementById('ivrRecAudio');
+  if (audio){ audio.pause(); audio.removeAttribute('src'); }
+  const wrap = document.getElementById('ivrRecPreviewWrap'); if (wrap) wrap.style.display = 'none';
+  const start = document.getElementById('ivrRecStartBtn'); if (start) start.style.display = '';
+  const stop = document.getElementById('ivrRecStopBtn'); if (stop) stop.style.display = 'none';
+  const timer = document.getElementById('ivrRecTimer'); if (timer) timer.textContent = '';
+}
+
+async function ivrStartRec(){
+  if (!ivrAgent()){ toast('Create an agent first'); return; }
+  if (!navigator.mediaDevices || !window.MediaRecorder){ toast('Recording is not supported in this browser'); return; }
+  try{
+    ivrResetRecording();
+    const stream = await navigator.mediaDevices.getUserMedia({audio:true});
+    IVR_REC.stream = stream;
+    IVR_REC.chunks = [];
+    const mr = new MediaRecorder(stream);
+    IVR_REC.mr = mr;
+    mr.ondataavailable = ev => { if (ev.data && ev.data.size) IVR_REC.chunks.push(ev.data); };
+    mr.onstop = async () => {
+      stream.getTracks().forEach(t => t.stop());
+      clearInterval(IVR_REC.tick); clearTimeout(IVR_REC.autoStop);
+      try{
+        const raw = new Blob(IVR_REC.chunks, {type: mr.mimeType || 'audio/webm'});
+        IVR_REC.blob = await blobToWav16k(raw);
+        const audio = document.getElementById('ivrRecAudio');
+        audio.src = URL.createObjectURL(IVR_REC.blob);
+        document.getElementById('ivrRecPreviewWrap').style.display = 'block';
+      }catch(err){ toast('Could not process the recording: ' + err.message); }
+      document.getElementById('ivrRecStartBtn').style.display = '';
+      document.getElementById('ivrRecStopBtn').style.display = 'none';
+    };
+    mr.start();
+    IVR_REC.startedAt = Date.now();
+    document.getElementById('ivrRecStartBtn').style.display = 'none';
+    document.getElementById('ivrRecStopBtn').style.display = '';
+    IVR_REC.tick = setInterval(() => {
+      const s = Math.floor((Date.now() - IVR_REC.startedAt) / 1000);
+      document.getElementById('ivrRecTimer').innerHTML = `<span class="rec-dot"></span>Recording ${s}s / 60s`;
+    }, 250);
+    IVR_REC.autoStop = setTimeout(ivrStopRec, 60000);
+  }catch(e){ toast('Microphone access denied or unavailable'); }
+}
+
+function ivrStopRec(){
+  if (IVR_REC.mr && IVR_REC.mr.state === 'recording') IVR_REC.mr.stop();
+  document.getElementById('ivrRecTimer').textContent = 'Processing…';
+}
+
+async function blobToWav16k(blob){
+  const buf = await blob.arrayBuffer();
+  const ctx = new (window.AudioContext || window.webkitAudioContext)();
+  const decoded = await ctx.decodeAudioData(buf);
+  ctx.close();
+  const rate = 16000;
+  const offline = new OfflineAudioContext(1, Math.max(1, Math.ceil(decoded.duration * rate)), rate);
+  const src = offline.createBufferSource();
+  src.buffer = decoded; src.connect(offline.destination); src.start();
+  const rendered = await offline.startRendering();
+  return encodeWav16(rendered.getChannelData(0), rate);
+}
+
+function encodeWav16(samples, rate){
+  const buffer = new ArrayBuffer(44 + samples.length * 2);
+  const v = new DataView(buffer);
+  const w = (o, s) => { for (let i = 0; i < s.length; i++) v.setUint8(o + i, s.charCodeAt(i)); };
+  w(0, 'RIFF'); v.setUint32(4, 36 + samples.length * 2, true); w(8, 'WAVE'); w(12, 'fmt ');
+  v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+  v.setUint32(24, rate, true); v.setUint32(28, rate * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true);
+  w(36, 'data'); v.setUint32(40, samples.length * 2, true);
+  let off = 44;
+  for (let i = 0; i < samples.length; i++, off += 2){
+    const s = Math.max(-1, Math.min(1, samples[i]));
+    v.setInt16(off, s < 0 ? s * 0x8000 : s * 0x7FFF, true);
+  }
+  return new Blob([v], {type: 'audio/wav'});
+}
+
+async function ivrSaveRecording(){
+  const a = ivrAgent();
+  if (!a || !IVR_REC.blob){ toast('Record something first'); return; }
+  const btn = document.getElementById('ivrRecSaveBtn');
+  btn.disabled = true; btn.textContent = 'Saving…';
+  try{
+    const fd = new FormData();
+    fd.append('file', IVR_REC.blob, 'ivr.wav');
+    const res = await fetch(`/api/agents/${a._id}/ivr/upload`, {method:'POST', body: fd});
+    const d = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(d.error || 'Upload failed');
+    renderIvrAgentReplace(d.agent);
+    ivrResetRecording();
+    toast('Recording saved as IVR audio');
+  }catch(e){ toast(e.message); }
+  finally{ btn.disabled = false; btn.textContent = '💾 Save as IVR audio'; }
 }
 
 async function viewCampaignLogs(id){
@@ -1567,9 +1892,10 @@ async function loadCalls(campaignId){
   CALLS.forEach(c => {
     const tr = document.createElement('tr');
     tr.onclick = () => showCallDetail(c);
+    const ivrTag = c.call_mode === 'ivr' ? ' <span class="status-pill status-scheduled" style="margin-left:4px;">IVR</span>' : '';
     tr.innerHTML = `
       <td>${escapeHtml(c.lead_name || '—')}</td>
-      <td>${escapeHtml(c.agent_name || '—')}</td>
+      <td>${escapeHtml(c.agent_name || '—')}${ivrTag}</td>
       <td><span class="status-pill status-${c.status}">${c.status}</span></td>
       <td>${escapeHtml(c.outcome || '—')}</td>
       <td>${c.duration_secs ? Math.round(c.duration_secs) + 's' : '—'}${c.recording_url ? ' 🎧' : ''}</td>
@@ -1578,6 +1904,7 @@ async function loadCalls(campaignId){
     body.appendChild(tr);
   });
 }
+
 
 function showCallDetail(c){
   document.getElementById('callModalTitle').textContent = `${c.lead_name || 'Lead'} — ${c.agent_name || ''}`;
