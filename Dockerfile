@@ -32,4 +32,4 @@ USER app
 
 EXPOSE 6875
 
-CMD ["sh", "-c", "gunicorn --bind 0.0.0.0:${PORT:-6875} app:app"]
+CMD ["sh", "-c", "gunicorn -w 1 --threads 8 --timeout 120 --bind 0.0.0.0:${PORT:-6875} app:app"]
