@@ -6383,16 +6383,17 @@ def api_wbapi_connect():
 def api_wbapi_qr():
     user, creds, instance_id = _wbapi_owner_and_instance()
     if not instance_id:
-        return jsonify({"error": "Click Connect WhatsApp first"}), 400
+        return jsonify({"qr": "", "error": "Click Connect WhatsApp first"}), 400
     res = wbapi.get_qr(instance_id)
     if not res["success"]:
+        log("WBAPI-QR", f"owner {current_user_id()}: {res.get('error')} | raw={str(res.get('raw'))[:300]}")
         return jsonify({"qr": "", "error": res["error"]})
     data = res["data"]
     qr = wbapi.extract_qr(data)
-    out = {"qr": qr}
-    if not qr and isinstance(data, dict):
-        out["debug_keys"] = list(data.keys())   # helps if the QR key name differs
-    return jsonify(out)
+    if not qr:
+        log("WBAPI-QR", f"no QR field in response: {str(data)[:300]}")
+        return jsonify({"qr": "", "error": "QR not ready yet", "debug": str(data)[:300]})
+    return jsonify({"qr": qr})
 
 
 @app.route("/api/wirebase-api/status", methods=["GET"])

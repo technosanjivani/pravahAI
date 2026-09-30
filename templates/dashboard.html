@@ -4297,27 +4297,29 @@ async function saveProfile() {
 
 async function loadIntegrations() {
   if (myRole !== "owner") return;
+  const setVal = (id, v) => { const el = document.getElementById(id); if (el) el.value = v; };
+  const safeStatus = (id, st, label) => { if (document.getElementById(id)) setStatus(id, st, label); };
   try {
     const res  = await fetch("/api/integrations");
     const data = await res.json();
-    document.getElementById("s-evo-instance").value = data.evo_instance || "";
-    document.getElementById("s-gmail-addr").value   = data.gmail_address || "";
-    document.getElementById("s-gmail-pass").value   = data.has_gmail ? "●●●●●●●●" : "";
-    document.getElementById("s-resend-key").value   = data.has_resend ? "●●●●●●●●" : "";
-    document.getElementById("s-resend-from").value  = data.resend_from_address || "";
-    document.getElementById("s-webhook-url").value     = data.webhook_url || "";
-    document.getElementById("s-wb-base").value            = data.wirebase_base_url || "";
-    document.getElementById("s-wb-instance").value        = data.wirebase_instance_name || "";
-    document.getElementById("s-wb-key").value             = data.has_wirebase ? "●●●●●●●●" : "";
-    document.getElementById("s-wb-webhook-url").value     = data.wirebase_webhook_url || "";
-    document.getElementById("s-wb-webhook-secret").value  = data.wirebase_webhook_secret || "";
-    setStatus("evo-status",      data.has_evo      ? "ok" : "off", data.has_evo      ? "Configured" : "Not configured");
-    setStatus("gmail-status",    data.has_gmail    ? "ok" : "off", data.has_gmail    ? "Configured" : "Not configured");
-    setStatus("resend-status",   data.has_resend   ? "ok" : "off", data.has_resend   ? "Configured" : "Not configured");
-    setStatus("wirebase-status", data.has_wirebase ? "ok" : "off", data.has_wirebase ? "Configured" : "Not configured");
+    setVal("s-evo-instance", data.evo_instance || "");
+    setVal("s-gmail-addr", data.gmail_address || "");
+    setVal("s-gmail-pass", data.has_gmail ? "●●●●●●●●" : "");
+    setVal("s-resend-key", data.has_resend ? "●●●●●●●●" : "");
+    setVal("s-resend-from", data.resend_from_address || "");
+    setVal("s-webhook-url", data.webhook_url || "");
+    setVal("s-wb-base", data.wirebase_base_url || "");
+    setVal("s-wb-instance", data.wirebase_instance_name || "");
+    setVal("s-wb-key", data.has_wirebase ? "●●●●●●●●" : "");
+    setVal("s-wb-webhook-url", data.wirebase_webhook_url || "");
+    setVal("s-wb-webhook-secret", data.wirebase_webhook_secret || "");
+    safeStatus("evo-status",      data.has_evo      ? "ok" : "off", data.has_evo      ? "Configured" : "Not configured");
+    safeStatus("gmail-status",    data.has_gmail    ? "ok" : "off", data.has_gmail    ? "Configured" : "Not configured");
+    safeStatus("resend-status",   data.has_resend   ? "ok" : "off", data.has_resend   ? "Configured" : "Not configured");
+    safeStatus("wirebase-status", data.has_wirebase ? "ok" : "off", data.has_wirebase ? "Configured" : "Not configured");
     renderProviderSegmented(data.active_provider || "evo");
     renderWbapiCard(data);
-  } catch { /* silent */ }
+  } catch (e) { console.error("loadIntegrations failed", e); }
 }
 
 function renderProviderSegmented(active) {
@@ -4355,15 +4357,16 @@ function setStatus(elId, state, label) {
   el.querySelector("span:last-child").textContent = label;
 }
 async function saveIntegrations() {
+    const gv = (id) => { const el = document.getElementById(id); return el ? el.value.trim() : ""; };
   const payload = {
-    evo_instance:        document.getElementById("s-evo-instance").value.trim(),
-    gmail_address:       document.getElementById("s-gmail-addr").value.trim(),
-    gmail_app_password:  document.getElementById("s-gmail-pass").value.trim(),
-    resend_api_key:      document.getElementById("s-resend-key").value.trim(),
-    resend_from_address: document.getElementById("s-resend-from").value.trim(),
-    wirebase_base_url:      document.getElementById("s-wb-base").value.trim(),
-    wirebase_instance_name: document.getElementById("s-wb-instance").value.trim(),
-    wirebase_api_key:       document.getElementById("s-wb-key").value.trim(),
+    evo_instance:        gv("s-evo-instance"),
+    gmail_address:       gv("s-gmail-addr"),
+    gmail_app_password:  gv("s-gmail-pass"),
+    resend_api_key:      gv("s-resend-key"),
+    resend_from_address: gv("s-resend-from"),
+    wirebase_base_url:      gv("s-wb-base"),
+    wirebase_instance_name: gv("s-wb-instance"),
+    wirebase_api_key:       gv("s-wb-key"),
   };
   try {
     const res = await fetch("/api/integrations",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)});
@@ -4914,12 +4917,14 @@ function stopWbapiPolling() {
 
 async function wbapiTick() {
   wbapiPollCount++;
-  if (wbapiPollCount > 60) {   // ~3 minutes
+  const box = document.getElementById("wbapi-qr-img");
+  if (wbapiPollCount > 60) {
     stopWbapiPolling();
     document.getElementById("wbapi-qr-box").style.display = "none";
     showToast("QR expired — click Connect WhatsApp to try again.", "error");
     return;
   }
+  // 1) status (independent — never blocks the QR fetch)
   try {
     const s = await (await fetch("/api/wirebase-api/status")).json();
     if (s.connected) {
@@ -4929,16 +4934,24 @@ async function wbapiTick() {
       loadIntegrations();
       return;
     }
-    // fetch QR until we have one, then refresh it about every 15s (QRs rotate)
-    if (!wbapiLastQr || wbapiPollCount % 5 === 0) {
+  } catch (e) { console.warn("status poll failed", e); }
+  // 2) QR (first tick, then refresh ~every 15s)
+  if (!wbapiLastQr || wbapiPollCount % 5 === 0) {
+    try {
       const q = await (await fetch("/api/wirebase-api/qr")).json();
       if (q.qr) renderWbapiQr(q.qr);
+      else if (!wbapiLastQr) box.textContent = q.error ? ("QR: " + q.error) : "Waiting for QR…";
+    } catch (e) {
+      console.error("QR poll failed", e);
+      if (!wbapiLastQr) box.textContent = "Could not reach QR endpoint";
     }
-  } catch { /* keep polling */ }
+  }
 }
 
+
 function renderWbapiQr(qr) {
-  if (qr === wbapiLastQr) return;
+  if (Array.isArray(qr)) qr = qr[0];
+  if (!qr || typeof qr !== "string" || qr === wbapiLastQr) return;
   wbapiLastQr = qr;
   const box = document.getElementById("wbapi-qr-img");
   box.innerHTML = "";
@@ -4948,7 +4961,8 @@ function renderWbapiQr(qr) {
     img.style.cssText = "width:220px;height:220px;";
     box.appendChild(img);
   } else {
-    new QRCode(box, { text: qr, width: 220, height: 220 });   // raw WhatsApp QR string
+    // raw WhatsApp pairing string -> draw it as a QR
+    new QRCode(box, { text: qr, width: 220, height: 220, correctLevel: QRCode.CorrectLevel.L });
   }
 }
 

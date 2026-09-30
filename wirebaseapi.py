@@ -83,7 +83,7 @@ def send_text(instance_id, to, message):
 
 
 def extract_qr(data) -> str:
-    """The /qr response shape isn't in the docs, so accept the common ones:
+    """The /qr. response shape isn't in the docs, so accept the common ones:
     a data-URL, a bare base64 PNG, or a raw WhatsApp QR string."""
     if isinstance(data, str):
         candidate = data.strip()
