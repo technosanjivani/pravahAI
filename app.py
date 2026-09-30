@@ -6371,6 +6371,10 @@ def api_wbapi_connect():
     log("WBAPI-CONNECT", f"owner {owner_id}: {str(con)[:400]}")
     if not con["success"]:
         return jsonify({"error": f"Could not start WhatsApp connection: {con['error']}"}), 400
+    users_col.update_one({"_id": user["_id"]}, {
+        "$set": {"integrations.wbapi_connect_at": datetime.utcnow()},
+        "$unset": {"integrations.wbapi_qr": "", "integrations.wbapi_qr_at": ""},
+    })
 
     log_webhook_event(owner_id, "wirebase", "outbound", "info",
                       note="1-click connect started", payload={"instance_id": str(instance_id)})
@@ -6385,21 +6389,46 @@ def api_wbapi_qr():
     user, creds, instance_id = _wbapi_owner_and_instance()
     if not instance_id:
         return jsonify({"qr": "", "error": "Click Connect WhatsApp first"}), 400
-    res = wbapi.get_qr(instance_id)
-    if not res["success"]:
+
+    def _fetch_qr():
+        r = wbapi.get_qr(instance_id)
+        if not r["success"]:
+            return "", r
+        return wbapi.extract_qr(r["data"]), r
+
+    # 1) Try to read an already-generated QR
+    qr, res = _fetch_qr()
+    if qr:
+        return jsonify({"qr": qr})
+
+    # 2) Fallback: a QR pushed to our webhook recently (QRs rotate ~20s)
+    qr_at = creds.get("wbapi_qr_at")
+    if creds.get("wbapi_qr") and qr_at and (datetime.utcnow() - qr_at).total_seconds() < 60:
+        return jsonify({"qr": creds["wbapi_qr"]})
+
+    # 3) No QR yet -> instance is sitting in qr_pending. Re-trigger pairing,
+    #    but at most once every 25s so we don't keep resetting the QR.
+    now = datetime.utcnow()
+    last_connect = creds.get("wbapi_connect_at")
+    if not last_connect or (now - last_connect).total_seconds() > 25:
+        users_col.update_one({"_id": user["_id"]}, {"$set": {"integrations.wbapi_connect_at": now}})
+        con = wbapi.connect_instance(instance_id)
+        log("WBAPI-QR", f"owner {current_user_id()}: re-trigger connect -> {str(con)[:300]}")
+        if not con["success"]:
+            return jsonify({"qr": "", "error": f"Could not start pairing: {con['error']}"})
+        # give Wirebase a few seconds to generate the QR, then re-check
+        for _ in range(4):
+            time.sleep(1.5)
+            qr, res = _fetch_qr()
+            if qr:
+                return jsonify({"qr": qr})
+
+    if res and not res.get("success"):
         log("WBAPI-QR", f"owner {current_user_id()}: {res.get('error')} | raw={str(res.get('raw'))[:300]}")
         return jsonify({"qr": "", "error": res["error"]})
-    data = res["data"]
-    qr = wbapi.extract_qr(data)
-    if not qr:
-        # REST returned nothing — use the QR pushed to our webhook, if fresh (QRs rotate ~20s)
-        qr_at = creds.get("wbapi_qr_at")
-        if creds.get("wbapi_qr") and qr_at and (datetime.utcnow() - qr_at).total_seconds() < 120:
-            return jsonify({"qr": creds["wbapi_qr"]})
-    if not qr:
-        log("WBAPI-QR", f"no QR field in response: {str(data)[:300]}")
-        return jsonify({"qr": "", "error": "QR not ready yet", "debug": str(data)[:300]})
-    return jsonify({"qr": qr})
+
+    log("WBAPI-QR", f"owner {current_user_id()}: QR still not ready | {str((res or {}).get('data'))[:300]}")
+    return jsonify({"qr": "", "error": "QR not ready yet, retrying…"})
 
 
 @app.route("/api/wirebase-api/socket-probe", methods=["GET"])
