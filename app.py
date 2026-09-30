@@ -6392,10 +6392,53 @@ def api_wbapi_qr():
     data = res["data"]
     qr = wbapi.extract_qr(data)
     if not qr:
+        # REST returned nothing — use the QR pushed to our webhook, if fresh (QRs rotate ~20s)
+        qr_at = creds.get("wbapi_qr_at")
+        if creds.get("wbapi_qr") and qr_at and (datetime.utcnow() - qr_at).total_seconds() < 120:
+            return jsonify({"qr": creds["wbapi_qr"]})
+    if not qr:
         log("WBAPI-QR", f"no QR field in response: {str(data)[:300]}")
         return jsonify({"qr": "", "error": "QR not ready yet", "debug": str(data)[:300]})
     return jsonify({"qr": qr})
 
+
+@app.route("/api/wirebase-api/socket-probe", methods=["GET"])
+@login_required
+@owner_required
+def api_wbapi_socket_probe():
+    """Connects to Wirebase's socket.io for ~15s and returns every event it receives."""
+    import socketio
+    user, creds, instance_id = _wbapi_owner_and_instance()
+    if not instance_id:
+        return jsonify({"error": "Click Connect WhatsApp first"}), 400
+    base = os.getenv("WIREBASE_DEV_BASE_URL", "").rstrip("/")
+    secret = os.getenv("WIREBASE_APP_SECRET", "")
+    events, errors = [], []
+    sio = socketio.Client(reconnection=False)
+
+    @sio.on("*")
+    def catch_all(event, *args):
+        events.append({"event": event, "data": _trunc(list(args))})
+
+    @sio.event
+    def connect_error(data):
+        errors.append(str(data))
+
+    try:
+        sio.connect(base, auth={"token": secret, "instanceId": instance_id},
+                    headers={"Authorization": f"Bearer {secret}"},
+                    transports=["websocket", "polling"], wait_timeout=8)
+        for guess in ("join", "subscribe", "join-instance"):
+            try: sio.emit(guess, {"instanceId": instance_id})
+            except Exception: pass
+        wbapi.connect_instance(instance_id)   # triggers QR generation while we listen
+        sio.sleep(12)
+    except Exception as e:
+        errors.append(f"{type(e).__name__}: {e}")
+    finally:
+        try: sio.disconnect()
+        except Exception: pass
+    return jsonify({"events": events, "errors": errors})
 
 @app.route("/api/wirebase-api/status", methods=["GET"])
 @login_required
@@ -6481,8 +6524,22 @@ def wbapi_webhook_receive(token):
 
     event = payload.get("event") or request.headers.get("X-Wirebase-Event", "")
     if event != "message.received":
+        # Wirebase may push the QR / connection state as webhook events
+        qr_found = wbapi.extract_qr(payload)
+        upd = {}
+        if qr_found:
+            upd["integrations.wbapi_qr"] = qr_found
+            upd["integrations.wbapi_qr_at"] = datetime.utcnow()
+        st = payload.get("status")
+        phone = payload.get("phoneNumber") or ""
+        if st == "connected" and phone:
+            upd["integrations.wbapi_status"] = "connected"
+            upd["integrations.wbapi_phone"] = phone
+        if upd:
+            users_col.update_one({"_id": user["_id"]}, {"$set": upd})
         log_webhook_event(owner_id, "wirebase", "inbound", "info",
-                          note=f"event ignored: {event or 'unknown'}", payload=payload, headers=raw_headers)
+                          note=f"event: {event or 'unknown'}" + (" (QR captured)" if qr_found else ""),
+                          payload=_trunc(payload), headers=raw_headers)
         return jsonify({"ok": True}), 200
 
     msg = payload.get("message") or {}
