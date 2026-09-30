@@ -83,23 +83,33 @@ def send_text(instance_id, to, message):
 
 
 def extract_qr(data) -> str:
-    """The /qr. response shape isn't in the docs, so accept the common ones:
-    a data-URL, a bare base64 PNG, or a raw WhatsApp QR string."""
+    """Find a QR anywhere in the response: data-URL, bare base64 PNG,
+    or a raw WhatsApp pairing string (starts with 1@/2@ and has commas)."""
+    def looks_like_qr(s):
+        s = s.strip()
+        return (s.startswith(("data:image", "iVBOR", "1@", "2@"))
+                or (len(s) > 100 and "," in s))
+
+    def norm(s):
+        s = s.strip()
+        return "data:image/png;base64," + s if s.startswith("iVBOR") else s
+
     if isinstance(data, str):
-        candidate = data.strip()
-    elif isinstance(data, dict):
-        candidate = ""
-        for k in ("qr", "qrCode", "qrcode", "qr_code", "base64", "image", "dataUrl", "data"):
-            v = data.get(k)
-            if isinstance(v, str) and v.strip():
-                candidate = v.strip()
-                break
-            if isinstance(v, dict):
-                nested = extract_qr(v)
-                if nested:
-                    return nested
-    else:
-        return ""
-    if candidate.startswith("iVBOR"):            # bare base64 PNG
-        return "data:image/png;base64," + candidate
-    return candidate
+        return norm(data) if looks_like_qr(data) else ""
+    if isinstance(data, dict):
+        for k in ("qr", "qrCode", "qrcode", "qr_code", "base64", "image", "dataUrl", "code"):
+            if k in data:
+                r = extract_qr(data[k])
+                if r:
+                    return r
+        for v in data.values():
+            r = extract_qr(v)
+            if r:
+                return r
+    if isinstance(data, list):
+        for v in data:
+            r = extract_qr(v)
+            if r:
+                return r
+    return ""
+

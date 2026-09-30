@@ -6368,6 +6368,7 @@ def api_wbapi_connect():
         }})
 
     con = wbapi.connect_instance(instance_id)
+    log("WBAPI-CONNECT", f"owner {owner_id}: {str(con)[:400]}")
     if not con["success"]:
         return jsonify({"error": f"Could not start WhatsApp connection: {con['error']}"}), 400
 
@@ -6424,6 +6425,33 @@ def api_wbapi_status():
         }})
     return jsonify({"connected": connected, "status": cached_status, "phone": phone})
 
+def _trunc(o, n=200):
+    """Shorten long strings so the raw JSON is readable."""
+    if isinstance(o, str):
+        return o if len(o) <= n else o[:n] + f"...[{len(o)} chars]"
+    if isinstance(o, dict):
+        return {k: _trunc(v, n) for k, v in o.items()}
+    if isinstance(o, list):
+        return [_trunc(v, n) for v in o]
+    return o
+
+
+@app.route("/api/wirebase-api/debug", methods=["GET"])
+@login_required
+@owner_required
+def api_wbapi_debug():
+    user, creds, instance_id = _wbapi_owner_and_instance()
+    out = {
+        "configured": wbapi.is_configured(),
+        "base_url": os.getenv("WIREBASE_DEV_BASE_URL", ""),
+        "secret_length": len(os.getenv("WIREBASE_APP_SECRET", "")),
+        "secret_prefix": os.getenv("WIREBASE_APP_SECRET", "")[:12],
+        "instance_id": instance_id,
+    }
+    if instance_id:
+        out["status_response"] = _trunc(wbapi.get_status(instance_id))
+        out["qr_response"] = _trunc(wbapi.get_qr(instance_id))
+    return jsonify(out)
 
 @app.route("/webhook/wbapi/<token>", methods=["POST"])
 @limiter.exempt   # ALL customers' events arrive from your Wirebase server's single IP
