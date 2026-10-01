@@ -1522,7 +1522,13 @@ body.nav-collapsed .collapse-btn svg { transform: rotate(180deg); }
               <!-- Role (opening line now sits above the system prompt) -->
               <div class="sub-pane" id="ev-atab-role">
                 <div class="st-form">
-                  <div class="form-row"><label>Opening line</label><input class="form-input" id="ev-a-opening" placeholder="Hi {{name}}, this is calling from our team, got a minute?"><div class="ev-hint">Use {{name}}, {{business_name}} etc. — same merge tags as your WhatsApp/email templates.</div></div>
+                  <div class="form-row"><label>Opening line</label><input class="form-input" id="ev-a-opening" placeholder="Hi, this is calling from our team, got a minute?" oninput="evOnOpeningInput()"><div class="ev-hint">On phone calls this is pre-recorded when you save, so it plays within ~1 second of the call being answered. Merge tags like {{name}} are skipped in the recording (e.g. "Hi {{name}}, ..." is played as "Hi, ...").</div></div>
+<div class="ev-box" id="ev-opening-audio-box" style="display:none;margin-bottom:14px;">
+  <b style="font-size:11px;color:var(--text-b);text-transform:uppercase;letter-spacing:.05em;">Instant greeting audio</b>
+  <div class="ev-hint" id="ev-opening-audio-status" style="margin:4px 0 8px;"></div>
+  <audio id="ev-opening-audio" controls preload="none" style="width:100%;display:none;"></audio>
+  <div style="margin-top:10px;"><button type="button" class="btn btn-primary btn-sm" id="ev-opening-regen-btn" onclick="evRegenOpeningAudio()">🎙 Generate &amp; save opening audio</button></div>
+</div>
                 </div>
                 <div class="form-row"><label>System prompt</label><textarea class="form-input" id="ev-a-prompt" rows="9" placeholder="You are a warm, concise outbound sales agent for..." style="resize:vertical;"></textarea></div>
               </div>
@@ -1618,8 +1624,15 @@ body.nav-collapsed .collapse-btn svg { transform: rotate(180deg); }
                     <div class="ev-hint" style="margin-top:8px;">Regenerating replaces (and deletes) the current audio.</div>
                   </div>
                   <div>
-                    <div class="st-subtitle">2 · Record your own voice</div>
-                    <div class="ev-hint" style="margin:6px 0 12px;">Don't want the AI voice? Record the message yourself. Speak clearly, max 60 seconds. You can listen before saving.</div>
+                    <div class="st-subtitle">2 · Use your own voice</div>
+                    <div class="ev-hint" style="margin:6px 0 12px;">Don't want the AI voice? Upload an audio file you already have, or record it here. You can listen before saving.</div>
+                    <div class="ev-box" style="margin-bottom:12px;">
+                      <b style="font-size:11px;color:var(--text-b);text-transform:uppercase;letter-spacing:.05em;">Upload an audio file</b>
+                      <div class="ev-hint" style="margin:4px 0 8px;">MP3, WAV, M4A, OGG… up to 3 minutes. It's converted automatically for calling.</div>
+                      <input type="file" id="ev-ivr-file" accept="audio/*,.mp3,.wav,.m4a,.aac,.ogg,.opus,.webm" onchange="evIvrOnFileChosen(event)" style="width:100%;font-size:12.5px;">
+                    </div>
+                    <b style="font-size:11px;color:var(--text-b);text-transform:uppercase;letter-spacing:.05em;">Or record now (max 60 seconds)</b>
+                    <div style="height:8px;"></div>
                     <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
                       <button class="btn btn-primary btn-sm" id="ev-ivr-rec-start" onclick="evIvrStartRec()">⏺ Start recording</button>
                       <button class="btn btn-ghost btn-sm" id="ev-ivr-rec-stop" onclick="evIvrStopRec()" style="display:none;">⏹ Stop</button>
@@ -6134,9 +6147,96 @@ function evFillAgentCard(a) {
   evEl('ev-a-task-meeting').checked = !!tk.book_meeting;
   evEl('ev-a-task-site').checked = !!tk.site_visit;
   evEl('ev-agent-avatar-top').innerHTML = EV_BOT_SVG;
+  evRenderOpeningAudio(a);
   evEl('ev-agent-title').textContent = a ? a.name : 'New agent';
   evEl('ev-agent-subtitle').textContent = a ? evChannelSummary(a) : 'Configure your new agent';
 }
+
+
+const EV_OPENING_READY_MSG = '✓ Ready — plays instantly when the call is answered, then the AI takes over.';
+
+function evCleanOpening(t) {
+  return (t || '')
+    .replace(/\{\{[^}]*\}\}/g, '')
+    .replace(/[“”„«»"]/g, '')
+    .replace(/\s+([,.!?।])/g, '$1')
+    .replace(/\s{2,}/g, ' ')
+    .trim()
+    .replace(/^[ ,]+|[ ,]+$/g, '');
+}
+
+function evRenderOpeningAudio(a) {
+  const box = evEl('ev-opening-audio-box');
+  if (!box) return;
+  const audio = evEl('ev-opening-audio'), st = evEl('ev-opening-audio-status'), btn = evEl('ev-opening-regen-btn');
+  box.style.display = 'block';
+
+  // Brand-new, unsaved agent: audio is auto-generated on first save
+  if (!a || !a._id) {
+    audio.style.display = 'none'; audio.removeAttribute('src'); audio.dataset.url = '';
+    btn.style.display = 'none';
+    st.textContent = 'The greeting audio is generated automatically when you save this agent.';
+    return;
+  }
+
+  btn.style.display = '';
+  if (a.opening_audio_url) {
+    audio.style.display = 'block';
+    if (audio.dataset.url !== a.opening_audio_url) { audio.pause(); audio.src = a.opening_audio_url; audio.dataset.url = a.opening_audio_url; }
+    st.textContent = EV_OPENING_READY_MSG;
+    btn.className = 'btn btn-ghost btn-sm';
+    btn.textContent = '🔄 Regenerate audio';
+  } else {
+    audio.style.display = 'none'; audio.removeAttribute('src'); audio.dataset.url = '';
+    st.textContent = a.opening_audio_error
+      ? ('⚠ ' + a.opening_audio_error)
+      : 'No greeting audio yet — click the button below to generate and save it.';
+    btn.className = 'btn btn-primary btn-sm';
+    btn.textContent = '🎙 Generate & save opening audio';
+  }
+}
+
+// Live hint while typing: tells the user the audio will be regenerated on Save
+function evOnOpeningInput() {
+  const a = EV_AGENTS.find(x => x._id === EV_EDITING_ID);
+  const st = evEl('ev-opening-audio-status');
+  if (!a || !st || !a.opening_audio_url) return;
+  const changed = evCleanOpening(evEl('ev-a-opening').value) !== (a.opening_audio_text || '');
+  st.textContent = changed
+    ? '✏️ Opening line changed — click Save (top right) to generate the new audio, or use the button below.'
+    : EV_OPENING_READY_MSG;
+}
+
+async function evRegenOpeningAudio() {
+  if (!EV_EDITING_ID) { showToast('Save the agent first', 'error'); return; }
+  const opening = evEl('ev-a-opening').value.trim();
+  if (!opening) { showToast('Enter an opening line first', 'error'); evSwitchAgentTab('role'); return; }
+  const btn = evEl('ev-opening-regen-btn');
+  btn.disabled = true; btn.textContent = 'Generating…';
+  try {
+    // Saves the opening line (+ voice) first, then generates the audio for it
+    const d = await evApi(`/api/agents/${EV_EDITING_ID}/opening-audio/regenerate`, {
+      method: 'POST',
+      body: JSON.stringify({
+        opening_line: opening,
+        gender: evEl('ev-a-gender').value,
+        language: evEl('ev-a-language').value,
+      }),
+    });
+    const i = EV_AGENTS.findIndex(x => x._id === d.agent._id);
+    if (i >= 0) EV_AGENTS[i] = d.agent;
+    showToast('Opening line saved & audio generated ✓', 'success');
+  } catch (e) {
+    showToast(e.message, 'error');
+    await evLoadAgents();   // pick up the saved opening line / error from the server
+  } finally {
+    btn.disabled = false;
+    evRenderOpeningAudio(EV_AGENTS.find(x => x._id === EV_EDITING_ID));
+    evRenderAgentList();
+  }
+}
+
+
 function evSelectAgent(id, keepTab) {
   const a = EV_AGENTS.find(x => x._id === id);
   if (!a) { evBackToAgents(); return; }
@@ -6449,6 +6549,31 @@ function evEncodeWav16(samples, rate) {
   }
   return new Blob([v], { type: 'audio/wav' });
 }
+
+async function evIvrOnFileChosen(event) {
+  const file = event.target.files && event.target.files[0];
+  event.target.value = '';           // lets the user pick the same file again later
+  if (!file) return;
+  if (!evIvrAgent()) { showToast('Create an agent first', 'error'); return; }
+  if (file.size > 25 * 1024 * 1024) { showToast('File is too large (max 25 MB)', 'error'); return; }
+
+  evIvrResetRecording();
+  evEl('ev-ivr-rec-timer').textContent = 'Processing ' + file.name + '…';
+  try {
+    const wav = await evBlobToWav16k(file);          // decodes mp3/m4a/ogg/wav → 16 kHz mono WAV
+    const secs = (wav.size - 44) / 32000;
+    if (secs > 180) throw new Error('audio is longer than 3 minutes');
+    if (wav.size > 15 * 1024 * 1024) throw new Error('audio is too large after conversion');
+    EV_REC.blob = wav;                               // same slot the recorder uses → same Save button
+    evEl('ev-ivr-rec-audio').src = URL.createObjectURL(wav);
+    evEl('ev-ivr-rec-preview').style.display = 'block';
+    evEl('ev-ivr-rec-timer').textContent = '';
+  } catch (err) {
+    evEl('ev-ivr-rec-timer').textContent = '';
+    showToast('Could not use this audio file: ' + err.message, 'error');
+  }
+}
+
 async function evIvrSaveRecording() {
   const a = evIvrAgent();
   if (!a || !EV_REC.blob) { showToast('Record something first', 'error'); return; }

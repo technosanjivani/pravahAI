@@ -351,6 +351,101 @@ def build_ivr_summary(data: dict) -> dict:
         "send_whatsapp": False, "whatsapp_message": "",
     }
 
+# ----------------------------------
+# Agent opening-line audio (pre-generated, played instantly on call answer)
+# ----------------------------------
+OPENING_TTS_PACE = max(0.8, min(1.4, float(os.getenv("EVA_TTS_SPEED", "1.4"))))  # keep == Eva's EVA_TTS_SPEED
+
+
+def clean_opening_text(text: str) -> str:
+    """The audio is identical for every lead, so merge tags can't be spoken.
+    'Hi {{name}}, got a minute?' -> 'Hi, got a minute?'"""
+    t = re.sub(r"\{\{[^}]*\}\}", "", text or "")
+    t = re.sub(r"[“”„«»\"]", "", t)
+    t = re.sub(r"\s+([,.!?।])", r"\1", t)
+    t = re.sub(r"\s{2,}", " ", t).strip(" ,")
+    return t
+
+
+def sarvam_opening_tts(text: str, gender: str, language: str) -> dict:
+    """Same voice settings Eva uses live: gender -> speaker, language en -> en-IN, else hi-IN."""
+    if not SARVAM_API_KEY:
+        return {"success": False, "error": "SARVAM_API_KEY is not set in Pravah's .env"}
+    speaker = IVR_VOICE_MALE if gender == "male" else IVR_VOICE_FEMALE
+    lang = "en-IN" if language == "en" else "hi-IN"
+    try:
+        resp = requests.post(
+            SARVAM_TTS_URL,
+            headers={"API-Subscription-Key": SARVAM_API_KEY, "Content-Type": "application/json"},
+            json={
+                "inputs": [text[:IVR_MAX_TEXT_CHARS]],
+                "target_language_code": lang,
+                "speaker": speaker,
+                "pace": OPENING_TTS_PACE,
+                "temperature": IVR_TTS_TEMPERATURE,
+                "speech_sample_rate": IVR_TTS_SAMPLE_RATE,
+                "enable_preprocessing": True,
+                "model": SARVAM_TTS_MODEL,
+            },
+            timeout=60,
+        )
+        if resp.status_code >= 400:
+            return {"success": False, "error": f"Sarvam TTS failed ({resp.status_code}): {resp.text[:200]}"}
+        return {"success": True, "audio": base64.b64decode(resp.json()["audios"][0])}
+    except Exception as e:
+        return {"success": False, "error": f"Sarvam TTS error: {e}"}
+
+
+def refresh_agent_opening_audio(agent: dict, force: bool = False):
+    """(Re)generates the agent's opening-line audio and stores it on Cloudinary.
+    Skips work if opening line / gender / language haven't changed. On failure the
+    old audio is dropped so a stale greeting can never be played. Returns (ok, error)."""
+    agents_col = db["pravah-agents"]
+    oid = agent["_id"]
+    text = clean_opening_text(agent.get("opening_line") or "")
+    gender = agent.get("gender") if agent.get("gender") in ("male", "female") else "female"
+    language = agent.get("language") if agent.get("language") in AGENT_LANGUAGE_CHOICES else "auto"
+    key = hashlib.sha1(f"{text}|{gender}|{language}|{OPENING_TTS_PACE}".encode()).hexdigest()
+    old_public_id = agent.get("opening_audio_public_id", "")
+
+    def _drop(error=""):
+        agents_col.update_one({"_id": oid}, {
+            "$unset": {"opening_audio_url": "", "opening_audio_public_id": "",
+                       "opening_audio_text": "", "opening_audio_key": ""},
+            "$set": {"opening_audio_error": error},
+        })
+        if old_public_id:
+            delete_ivr_audio_from_cloudinary(old_public_id)
+
+    if not text or not re.search(r"[A-Za-z0-9\u0900-\u097F]", text):
+        _drop("")
+        return True, ""
+
+    if not force and agent.get("opening_audio_key") == key and agent.get("opening_audio_url"):
+        return True, ""
+
+    tts = sarvam_opening_tts(text, gender, language)
+    if not tts.get("success"):
+        _drop(tts.get("error", "TTS failed"))
+        return False, tts.get("error", "TTS failed")
+
+    up = upload_ivr_audio_to_cloudinary(tts["audio"], agent["owner_id"], str(oid))
+    if not up.get("success"):
+        _drop(up.get("error", "Upload failed"))
+        return False, up.get("error", "Upload failed")
+
+    agents_col.update_one({"_id": oid}, {
+        "$set": {
+            "opening_audio_url": up["url"], "opening_audio_public_id": up["public_id"],
+            "opening_audio_text": text, "opening_audio_key": key,
+            "opening_audio_error": "",
+        },
+    })
+    if old_public_id and old_public_id != up["public_id"]:
+        delete_ivr_audio_from_cloudinary(old_public_id)
+    return True, ""
+
+
 
 
 # ----------------------------------
@@ -4698,6 +4793,7 @@ def api_reschedule_meeting(meeting_id):
         voip = voip_col_.find_one({"owner_id": current_user_id()})
         if agent and voip and voip.get("account_sid") and old.get("lead_phone"):
             reschedule_agent = dict(agent)
+            reschedule_agent["opening_audio_url"] = ""   # custom opening line -> don't play the pre-recorded greeting
             reschedule_agent["opening_line"] = (
                 f"Hi {{name}}, quick update — your meeting has been moved to {when_str}. "
                 f"Does that still work for you?"
@@ -7005,6 +7101,8 @@ def request_call_from_eva(call_id, to_number, twilio_creds, agent, lead, owner_i
                     "language": agent.get("language", "auto"),
                     "speaker": agent.get("speaker", ""),
                     "opening_line": agent.get("opening_line", ""),
+                    "opening_audio_url": agent.get("opening_audio_url", ""),
+                    "opening_audio_text": agent.get("opening_audio_text", ""),
                     "min_duration_secs": agent.get("min_duration_secs", 20),
                     "max_duration_secs": agent.get("max_duration_secs", 180),
                 },
@@ -7447,6 +7545,10 @@ def init_eva(app, db, users_col, leads_col):
             "ivr_text": a.get("ivr_text", ""),
             "ivr_gender": a.get("ivr_gender", "female"),
             "ivr_speed": a.get("ivr_speed", 1.0),
+            # ---- Opening-line audio ----
+            "opening_audio_url": a.get("opening_audio_url", ""),
+            "opening_audio_text": a.get("opening_audio_text", ""),
+            "opening_audio_error": a.get("opening_audio_error", ""),
             "created_at": a.get("created_at").isoformat() if a.get("created_at") else None,
         }
     
@@ -7528,6 +7630,10 @@ def init_eva(app, db, users_col, leads_col):
         }
         result = agents_col.insert_one(doc)
         enforce_single_channel_owner(current_user_id(), result.inserted_id, channels)
+        try:
+            refresh_agent_opening_audio(agents_col.find_one({"_id": result.inserted_id}))
+        except Exception as e:
+            log("OPENING-AUDIO", f"create: {e}")
         return jsonify({"agent": serialize_agent(agents_col.find_one({"_id": result.inserted_id}))}), 201
  
     @app.route("/api/agents/<agent_id>", methods=["PUT", "PATCH"])
@@ -7574,11 +7680,26 @@ def init_eva(app, db, users_col, leads_col):
             new_tasks.update({k: bool(v) for k, v in data["tasks"].items() if k in DEFAULT_AGENT_TASKS})
             update["tasks"] = new_tasks
 
+        before = agents_col.find_one({"_id": oid, "owner_id": current_user_id()})
         result = agents_col.update_one({"_id": oid, "owner_id": current_user_id()}, {"$set": update})
-        if result.matched_count == 0:
+        if result.matched_count == 0 or not before:
             return jsonify({"error": "Agent not found"}), 404
         if new_channels is not None:
             enforce_single_channel_owner(current_user_id(), oid, new_channels)
+
+        after = agents_col.find_one({"_id": oid})
+        # Only regenerate the greeting audio if something that affects it changed.
+        # Updating just the system prompt / name / hours etc. leaves the audio as it is.
+        voice_changed = (
+            clean_opening_text(before.get("opening_line") or "") != clean_opening_text(after.get("opening_line") or "")
+            or (before.get("gender") or "female") != (after.get("gender") or "female")
+            or (before.get("language") or "auto") != (after.get("language") or "auto")
+        )
+        if voice_changed:
+            try:
+                refresh_agent_opening_audio(after)
+            except Exception as e:
+                log("OPENING-AUDIO", f"update: {e}")
         return jsonify({"agent": serialize_agent(agents_col.find_one({"_id": oid}))})
  
     @app.route("/api/agents/<agent_id>", methods=["DELETE"])
@@ -7588,9 +7709,12 @@ def init_eva(app, db, users_col, leads_col):
             oid = ObjectId(agent_id)
         except InvalidId:
             return jsonify({"error": "Invalid agent id"}), 400
+        doomed = agents_col.find_one({"_id": oid, "owner_id": current_user_id()})
         result = agents_col.delete_one({"_id": oid, "owner_id": current_user_id()})
         if result.deleted_count == 0:
             return jsonify({"error": "Agent not found"}), 404
+        if doomed:
+            delete_ivr_audio_from_cloudinary(doomed.get("opening_audio_public_id", ""))
         return jsonify({"deleted": True})
 
     @app.route("/api/agents/<agent_id>/test-chat", methods=["POST"])
@@ -7618,6 +7742,42 @@ def init_eva(app, db, users_col, leads_col):
             return jsonify({"error": result.get("error", "AI reply failed")}), 400
         return jsonify({"reply": result["message"]})
 
+    # ---------------- Opening-line audio (regenerate) ----------------
+    @app.route("/api/agents/<agent_id>/opening-audio/regenerate", methods=["POST"])
+    @login_required
+    def api_regen_opening_audio(agent_id):
+        """Saves the opening line (+ voice gender/language) sent from the dashboard,
+        then force-generates the greeting audio for it."""
+        try:
+            oid = ObjectId(agent_id)
+        except InvalidId:
+            return jsonify({"error": "Invalid agent id"}), 400
+        agent = agents_col.find_one({"_id": oid, "owner_id": current_user_id()})
+        if not agent:
+            return jsonify({"error": "Agent not found"}), 404
+
+        data = request.get_json(silent=True) or {}
+        update = {}
+        if "opening_line" in data:
+            update["opening_line"] = (data.get("opening_line") or "").strip()
+        if data.get("gender") in ("male", "female"):
+            update["gender"] = data["gender"]
+        if data.get("language") in AGENT_LANGUAGE_CHOICES:
+            update["language"] = data["language"]
+        if update:
+            update["updated_at"] = datetime.utcnow()
+            agents_col.update_one({"_id": oid, "owner_id": current_user_id()}, {"$set": update})
+            agent = agents_col.find_one({"_id": oid})
+
+        if not clean_opening_text(agent.get("opening_line") or ""):
+            return jsonify({"error": "Enter an opening line first"}), 400
+
+        ok, err = refresh_agent_opening_audio(agent, force=True)
+        if not ok:
+            return jsonify({"error": err or "Could not generate audio"}), 400
+        return jsonify({"agent": serialize_agent(agents_col.find_one({"_id": oid}))})
+
+    # ---------------- Eva IVR (per-agent audio) ----------------
 
     # ---------------- Eva IVR (per-agent audio) ----------------
     def _ivr_get_agent(agent_id):
