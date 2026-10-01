@@ -62,6 +62,12 @@ import hashlib
 
 import base64
 import wave
+import smtplib
+import ssl
+from email.mime.multipart import MIMEMultipart
+from email.mime.text import MIMEText
+from email.utils import formataddr
+
 
 CLOUDINARY_CLOUD_NAME = os.getenv("CLOUDINARY_CLOUD_NAME", "")
 CLOUDINARY_API_KEY    = os.getenv("CLOUDINARY_API_KEY", "")
@@ -1954,10 +1960,71 @@ def send_whatsapp_dispatch(user: dict, phone: str, message: str) -> dict:
         return {"success": False, "error": "WhatsApp instance not configured in Settings"}
     return send_whatsapp_message(evo_instance, phone, message)
 
+# ----------------------------------
+# SMTP sender (custom domain / Zoho / Office 365 …)
+# ----------------------------------
+
+def _smtp_connect(cfg: dict):
+    """Opens + authenticates an SMTP connection from the owner's saved
+    integrations. Raises Exception with a readable message on failure."""
+    host = (cfg.get("smtp_host") or "").strip()
+    user = (cfg.get("smtp_username") or "").strip()
+    pw   = cfg.get("smtp_password") or ""
+    if not (host and user and pw):
+        raise Exception("SMTP is not configured in Settings")
+    try:
+        port = int(cfg.get("smtp_port") or 587)
+    except (TypeError, ValueError):
+        port = 587
+    security = cfg.get("smtp_security", "tls")   # tls = STARTTLS | ssl = implicit SSL | none
+    ctx = ssl.create_default_context()
+    server = smtplib.SMTP_SSL(host, port, context=ctx, timeout=20) if security == "ssl" \
+        else smtplib.SMTP(host, port, timeout=20)
+    try:
+        server.ehlo()
+        if security == "tls":
+            server.starttls(context=ctx)
+            server.ehlo()
+        server.login(user, pw)
+    except Exception:
+        try: server.close()
+        except Exception: pass
+        raise
+    return server
+
+
+def send_smtp_email(cfg: dict, to_addr: str, subject: str, body: str):
+    """Sends one email over SMTP. Body may be plain text or simple HTML."""
+    from_addr = (cfg.get("smtp_from_address") or cfg.get("smtp_username") or "").strip()
+    from_name = (cfg.get("smtp_from_name") or "").strip()
+    msg = MIMEMultipart("alternative")
+    msg["Subject"] = subject
+    msg["From"] = formataddr((from_name, from_addr)) if from_name else from_addr
+    msg["To"] = to_addr
+    is_html = "<" in body and ">" in body
+    msg.attach(MIMEText(body, "html" if is_html else "plain", "utf-8"))
+    server = _smtp_connect(cfg)
+    try:
+        server.sendmail(from_addr, [to_addr], msg.as_string())
+    finally:
+        try: server.quit()
+        except Exception: pass
+
+
+def verify_smtp(cfg: dict) -> dict:
+    try:
+        server = _smtp_connect(cfg)
+        try: server.quit()
+        except Exception: pass
+        return {"success": True}
+    except Exception as e:
+        return {"success": False, "error": str(e)}
 
 # ----------------------------------
 # Campaign Flow Execution Engine
 # ----------------------------------
+
+
 def _find_next_node(edges_by_source, node_id, handle=None):
     """Given an adjacency map (node_id -> list of edge dicts), returns the
     id of the node reached by following an outgoing edge from node_id.
@@ -2062,7 +2129,48 @@ def execute_campaign_for_lead(campaign, lead, user, owner_id):
             current_id = _find_next_node(edges_by_source, current_id)
 
         elif node_type == "email":
-            provider = data.get("provider", "gmail")
+            provider = data.get("provider") or "default"
+            if provider == "default":
+                provider = creds.get("active_email_provider", "gmail")   # account-level toggle from Settings
+            if provider not in ("gmail", "smtp", "resend"):
+                provider = "gmail"
+            to_addr  = lead.get("email", "")
+            subject  = data.get("subject", "")
+            body     = data.get("body", "")
+
+            if data.get("use_ai"):
+                throttle_ai_call(owner_id)
+                ai_result = generate_ai_content(lead, "email", data.get("ai_instructions", ""), ai_email_prompt)
+                if ai_result.get("success"):
+                    subject = ai_result.get("subject", subject)
+                    body    = ai_result.get("body", body)
+
+            subject = render_template_vars(subject, lead)
+            body    = render_template_vars(body, lead)
+            channel_name = f"email_{provider}"
+
+            if not to_addr:
+                _log_execution(owner_id, campaign_id, lead_id, lead.get("name", ""), current_id, "failed", channel_name, "Lead has no email address")
+                _bump_campaign_stat(campaign["_id"], "failed")
+            else:
+                try:
+                    if provider == "resend":
+                        if not resend_key or not resend_from:
+                            raise Exception("Resend not configured in Settings")
+                        send_resend_email(resend_key, resend_from, to_addr, subject, body)
+                    elif provider == "smtp":
+                        send_smtp_email(creds, to_addr, subject, body)
+                    else:
+                        if not gmail_addr or not gmail_pass:
+                            raise Exception("Gmail not configured in Settings")
+                        send_gmail(gmail_addr, gmail_pass, to_addr, subject, body)
+                    _log_execution(owner_id, campaign_id, lead_id, lead.get("name", ""), current_id, "sent", channel_name)
+                    _bump_campaign_stat(campaign["_id"], "sent")
+                except Exception as e:
+                    _log_execution(owner_id, campaign_id, lead_id, lead.get("name", ""), current_id, "failed", channel_name, str(e))
+                    _bump_campaign_stat(campaign["_id"], "failed")
+
+            current_id = _find_next_node(edges_by_source, current_id)
             to_addr  = lead.get("email", "")
             subject  = data.get("subject", "")
             body     = data.get("body", "")
@@ -5011,6 +5119,16 @@ def api_get_integrations():
         "wbapi_instance_id":      creds.get("wbapi_instance_id", ""),
         "wbapi_status":           creds.get("wbapi_status", ""),
         "wbapi_phone":            creds.get("wbapi_phone", ""),
+        # SMTP + active email provider
+        "smtp_host":              creds.get("smtp_host", ""),
+        "smtp_port":              creds.get("smtp_port", "587"),
+        "smtp_security":          creds.get("smtp_security", "tls"),
+        "smtp_username":          creds.get("smtp_username", ""),
+        "smtp_password":          "●●●●●●●●" if creds.get("smtp_password") else "",
+        "smtp_from_address":      creds.get("smtp_from_address", ""),
+        "smtp_from_name":         creds.get("smtp_from_name", ""),
+        "has_smtp":               bool(creds.get("smtp_host") and creds.get("smtp_username") and creds.get("smtp_password")),
+        "active_email_provider":  creds.get("active_email_provider", "gmail"),
     })
 
 @app.route("/api/integrations", methods=["POST"])
@@ -5038,6 +5156,18 @@ def api_save_integrations():
 
     if data.get("active_provider") in ("evo", "wirebase", "wbapi"):
         existing["active_provider"] = data["active_provider"]
+
+    # SMTP + active email provider
+    maybe_update("smtp_host")
+    maybe_update("smtp_port")
+    maybe_update("smtp_username")
+    maybe_update("smtp_password")
+    maybe_update("smtp_from_address")
+    maybe_update("smtp_from_name")
+    if data.get("smtp_security") in ("tls", "ssl", "none"):
+        existing["smtp_security"] = data["smtp_security"]
+    if data.get("active_email_provider") in ("gmail", "smtp", "resend"):
+        existing["active_email_provider"] = data["active_email_provider"]
 
     update = {"integrations": existing}
     if not user.get("webhook_token"):
@@ -5108,6 +5238,14 @@ def api_test_resend():
     result = verify_resend_key(creds.get("resend_api_key", ""))
     return jsonify(result)
 
+
+@app.route("/api/integrations/test/smtp", methods=["POST"])
+@login_required
+@owner_required
+def api_test_smtp():
+    user = users_col.find_one({"_id": ObjectId(current_user_id())})
+    creds = user.get("integrations", {}) if user else {}
+    return jsonify(verify_smtp(creds))
 
 @app.route("/api/integrations/test/wirebase", methods=["POST"])
 @login_required

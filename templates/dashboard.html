@@ -772,6 +772,74 @@ body.nav-collapsed .collapse-btn svg { transform: rotate(180deg); }
 .ld-filter-panel.open { display:block; }
 .ld-filter-grid { display:grid; grid-template-columns:repeat(3,1fr); gap:10px; }
 @media (max-width: 700px) { .ld-filter-grid { grid-template-columns:1fr; } }
+
+/* ═════════ SETTINGS (sub-nav layout) ═════════ */
+.st-layout{display:grid;grid-template-columns:240px minmax(0,1fr);gap:20px;align-items:start;}
+.st-nav{background:var(--bg-card);border:1px solid var(--border);border-radius:var(--radius);padding:10px;box-shadow:var(--shadow-sm);position:sticky;top:0;}
+.st-nav-item{display:flex;align-items:center;gap:11px;padding:11px 12px;border-radius:var(--radius-sm);font-size:13.5px;font-weight:600;color:var(--text-b);cursor:pointer;transition:background .2s,color .2s;margin-bottom:4px;}
+.st-nav-item:last-child{margin-bottom:0;}
+.st-nav-item:hover{background:var(--bg-hover);color:var(--accent-2);}
+.st-nav-item.active{background:rgba(37,99,235,.10);color:var(--accent-1);}
+.st-pane{display:none;}
+.st-pane.active{display:block;animation:fadeInUp .35s ease;}
+.st-panel{background:var(--bg-card);border:1px solid var(--border);border-radius:var(--radius);padding:24px 26px;box-shadow:var(--shadow-sm);}
+.st-title{font-family:'Space Grotesk',sans-serif;font-size:16px;font-weight:700;color:var(--text-h);}
+.st-subtitle{font-size:14px;font-weight:700;color:var(--text-h);}
+.st-sub{font-size:12.5px;color:var(--text-b);margin:3px 0 16px;}
+.st-section{border-top:1px solid var(--border);margin-top:22px;padding-top:20px;}
+.st-form{max-width:520px;}
+.st-two{display:grid;grid-template-columns:1fr 1fr;gap:12px;max-width:520px;}
+.st-head-row{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex-wrap:wrap;}
+.st-faq{border:1px solid var(--border);border-radius:var(--radius-sm);margin-bottom:10px;background:var(--bg-hover);}
+.st-faq summary{cursor:pointer;padding:13px 16px;font-size:13.5px;font-weight:600;color:var(--text-h);}
+.st-faq div{padding:0 16px 14px;font-size:12.5px;color:var(--text-b);line-height:1.7;}
+@media (max-width:900px){.st-layout{grid-template-columns:1fr;}.st-nav{display:flex;overflow-x:auto;position:static;gap:4px;}.st-nav-item{white-space:nowrap;margin-bottom:0;}.st-two{grid-template-columns:1fr;}}
+
+/* ═════════ TOPBAR · EVA MINUTES ═════════ */
+.minutes-pill{display:flex;align-items:center;gap:10px;background:rgba(37,99,235,.08);color:var(--accent-2);padding:8px 15px;border-radius:99px;font-size:12px;font-weight:600;border:1px solid rgba(37,99,235,.16);cursor:pointer;transition:background .2s;}
+.minutes-pill:hover{background:rgba(37,99,235,.14);}
+.minutes-pill b{font-size:14px;font-weight:700;color:var(--accent-1);font-family:'Space Grotesk',sans-serif;}
+.minutes-bar{width:56px;height:5px;border-radius:3px;background:#dbe9fc;overflow:hidden;}
+.minutes-bar i{display:block;height:100%;background:var(--accent-grad);transition:width .5s ease;}
+@media (max-width:560px){ .minutes-pill span{display:none;} }
+
+/* ═════════ EVA PAGE + shared sub-tabs ═════════ */
+.sub-pane{display:none;}
+.sub-pane.active{display:block;animation:fadeInUp .35s ease;}
+.ev-nav-item{display:flex;align-items:center;gap:11px;padding:11px 12px;border-radius:var(--radius-sm);font-size:13.5px;font-weight:600;color:var(--text-b);cursor:pointer;transition:background .2s,color .2s;margin-bottom:4px;text-decoration:none;}
+.ev-nav-item:last-child{margin-bottom:0;}
+.ev-nav-item:hover{background:var(--bg-hover);color:var(--accent-2);}
+.ev-nav-item.active{background:rgba(37,99,235,.10);color:var(--accent-1);}
+@media (max-width:900px){ .ev-nav-item{white-space:nowrap;margin-bottom:0;} }
+
+.ev-agent-row{display:flex;align-items:center;gap:13px;padding:13px 14px;border:1px solid var(--border);border-radius:var(--radius-sm);margin-bottom:10px;cursor:pointer;background:var(--bg-card);transition:border-color .2s,transform .2s,box-shadow .2s;}
+.ev-agent-row:hover{border-color:rgba(37,99,235,.3);transform:translateY(-2px);box-shadow:var(--shadow-glow);}
+.ev-agent-avatar{width:40px;height:40px;border-radius:12px;background:var(--accent-grad);color:#fff;display:flex;align-items:center;justify-content:center;flex-shrink:0;position:relative;box-shadow:0 6px 14px rgba(37,99,235,.28);}
+.ev-agent-avatar svg{width:20px;height:20px;}
+.ev-agent-avatar .dot{position:absolute;bottom:-2px;right:-2px;width:10px;height:10px;border-radius:50%;background:var(--green);border:2px solid #fff;}
+.ev-agent-name{font-size:13.5px;font-weight:700;color:var(--text-h);}
+.ev-agent-sub{font-size:11.5px;color:var(--accent-1);font-weight:600;margin-top:2px;}
+.ev-chev{width:16px;height:16px;color:var(--text-dim);flex-shrink:0;}
+.ev-saved-pill{font-size:11.5px;font-weight:700;color:var(--green);background:rgba(8,145,178,.12);padding:4px 11px;border-radius:99px;opacity:0;transition:opacity .3s;}
+.ev-saved-pill.show{opacity:1;}
+.ev-hint{font-size:11.5px;color:var(--text-dim);margin-top:4px;line-height:1.5;}
+.ev-check-card{display:flex;align-items:flex-start;gap:10px;border:1px solid var(--border);border-radius:var(--radius-sm);padding:12px 14px;background:var(--bg-hover);cursor:pointer;font-size:13px;color:var(--text-h);}
+.ev-check-card input{accent-color:var(--accent-1);margin-top:3px;}
+.ev-check-card .ev-hint{display:block;margin:2px 0 0;}
+.ev-grid-2{display:grid;grid-template-columns:1fr 1fr;gap:12px;}
+.ev-grid-3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px;}
+@media (max-width:900px){ .ev-grid-2,.ev-grid-3{grid-template-columns:1fr;} }
+.ev-day-chip{display:inline-flex;align-items:center;gap:6px;background:var(--bg-hover);border:1px solid var(--border);padding:6px 12px;border-radius:99px;font-size:12.5px;font-weight:600;cursor:pointer;color:var(--text-h);}
+.ev-day-chip input{accent-color:var(--accent-1);}
+.ev-box{background:var(--bg-hover);border:1px solid var(--border);border-radius:var(--radius-sm);padding:14px 16px;}
+.ev-danger-box{border:1px solid rgba(220,38,38,.25);background:rgba(220,38,38,.08);border-radius:var(--radius-sm);padding:16px;}
+.ev-rec-dot{display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--red);margin-right:6px;animation:dotPulse 1s infinite;}
+.mt-slot{display:flex;align-items:center;gap:10px;padding:10px 14px;border-bottom:1px solid var(--border);background:#fff;flex-wrap:wrap;}
+.mt-slot:last-child{border-bottom:none;}
+.ev-inline-check{display:flex;align-items:center;gap:6px;font-size:12.5px;color:var(--text-h);}
+.ev-inline-check input{accent-color:var(--accent-1);}
+.form-input:disabled{opacity:.7;cursor:not-allowed;}
+
 </style>
 </head>
 <body>
@@ -821,9 +889,9 @@ body.nav-collapsed .collapse-btn svg { transform: rotate(180deg); }
   <span class="nav-icon"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21v-1a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v1"/><path d="M17 3l2 2 3-3"/></svg></span> Lead Workspace
 </a>
 
-<div class="nav-label">EvaAI</div>
-<a class="nav-item" href="/eva">
-  <span class="nav-icon"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.13.96.36 1.9.68 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.91.32 1.85.55 2.81.68A2 2 0 0 1 22 16.92z"/></svg></span> Eva Voice AI
+<div class="nav-label">Eva</div>
+<a class="nav-item" href="#" id="nav-eva" onclick="showPage('eva', this)">
+  <span class="nav-icon"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.13.96.36 1.9.68 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.91.32 1.85.55 2.81.68A2 2 0 0 1 22 16.92z"/></svg></span> Eva
 </a>
     <div class="nav-label" id="nav-label-app" style="display:none;">App</div>
     <a class="nav-item" href="#" id="nav-install-app" onclick="installApp(); return false;" style="display:none;">
@@ -837,7 +905,7 @@ body.nav-collapsed .collapse-btn svg { transform: rotate(180deg); }
       <span class="nav-icon"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M6 16c0-1.66 1.34-3 3-3s3 1.34 3 3"/><path d="M14 9h4M14 13h4"/></svg></span> Profile
     </a>
     <a class="nav-item" href="#" onclick="showPage('settings', this)" id="nav-settings">
-      <span class="nav-icon"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></span> Integrations
+      <span class="nav-icon"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></span> Settings
     </a>
 
     <a class="nav-item" href="/leads/scrape" onclick="showPage('settings', this)">
@@ -866,9 +934,10 @@ body.nav-collapsed .collapse-btn svg { transform: rotate(180deg); }
     <button class="ham-btn" onclick="openSidebar()">
       <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><line x1="4" y1="7" x2="20" y2="7"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="17" x2="20" y2="17"/></svg>
     </button>
-    <div class="search-wrap">
-      <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="10" cy="10" r="7"/><path d="M21 21l-4.35-4.35"/></svg>
-      <input type="text" id="global-search" placeholder="Search leads…" oninput="handleSearchInput()" />
+    <div class="minutes-pill" id="ev-minutes-pill" onclick="evGoToPlan()" title="Eva minutes remaining — click to view plan">
+      <span>Eva minutes</span>
+      <b id="ev-minutes-remaining">–</b>
+      <div class="minutes-bar"><i id="ev-minutes-bar" style="width:0%"></i></div>
     </div>
     <div class="topbar-right">
       <button class="btn btn-ghost btn-sm" id="push-bell-btn" onclick="enablePushNotifications()" title="Enable notifications">
@@ -943,6 +1012,7 @@ body.nav-collapsed .collapse-btn svg { transform: rotate(180deg); }
         
         <div class="spacer"></div>
         <span class="filter-badge" id="leads-filter-badge"></span>
+        <input class="search-box-mini" id="global-search" placeholder="Search leads…" oninput="handleSearchInput()" />
       </div>
       <div class="sheet-card">
         <div class="sheet-scroll">
@@ -1246,6 +1316,12 @@ body.nav-collapsed .collapse-btn svg { transform: rotate(180deg); }
           <div><h1>Meetings</h1><p>Schedule a meeting with any lead. A WhatsApp confirmation goes out immediately (via your active provider), and a reminder + follow-up notification fire 10 minutes before it starts.</p></div>
         </div>
       </div>
+      <div class="ld-tabs" id="mp-tabs">
+        <div class="ld-tab active" data-tab="meetings" onclick="mpSwitchTab('meetings')">📅 Meetings</div>
+        <div class="ld-tab" data-tab="templates" onclick="mpSwitchTab('templates')">🗂 Meeting Templates</div>
+      </div>
+
+      <div class="sub-pane active" id="mp-pane-meetings">
       <div class="toolbar">
         <button class="btn btn-primary" onclick="openNewMeetingModal()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg> New Meeting</button>
       </div>
@@ -1288,6 +1364,33 @@ body.nav-collapsed .collapse-btn svg { transform: rotate(180deg); }
           <div class="cal-meetings-summary" id="mp-month-summary">Loading…</div>
         </aside>
       </div>
+      </div><!-- /mp-pane-meetings -->
+
+      <!-- Meeting Templates tab -->
+      <div class="sub-pane" id="mp-pane-templates">
+        <div class="st-panel">
+          <div class="st-head-row">
+            <div>
+              <div class="st-title">Meeting Templates</div>
+              <div class="st-sub">Set your weekly availability, meeting length and meeting link — Eva and the WhatsApp bot use this to book meetings.</div>
+            </div>
+            <button class="btn btn-ghost btn-sm" id="mt-edit-btn" onclick="mtToggleEdit()">Edit availability</button>
+          </div>
+          <form onsubmit="mtSave(event)">
+            <div class="ev-grid-3" style="margin-bottom:12px;">
+              <div class="form-row"><label>Meeting duration (minutes)</label><input class="form-input" type="number" id="mt-duration" min="5" step="5" value="30"></div>
+              <div class="form-row"><label>Google Meet link</label><input class="form-input" id="mt-link" placeholder="https://meet.google.com/xxx-xxxx-xxx"></div>
+              <div class="form-row"><label>Admin WhatsApp number</label><input class="form-input" id="mt-admin-wa" placeholder="+919876543210"><div class="ev-hint">Gets a message every time a meeting is booked, plus reminders.</div></div>
+            </div>
+            <div class="form-row">
+              <label>Weekly availability <span style="color:var(--text-dim);font-size:11px;">(times in IST)</span></label>
+              <div id="mt-slots" style="border:1px solid var(--border);border-radius:var(--radius-sm);overflow:hidden;background:var(--bg-hover);"></div>
+              <div><button type="button" class="btn btn-ghost btn-sm" style="margin-top:10px;" onclick="mtAddSlot()">+ Add time slot</button></div>
+            </div>
+            <div class="settings-actions"><button class="btn btn-primary btn-sm" type="submit">Save meeting template</button></div>
+          </form>
+        </div>
+      </div>
     </div>
 
     <!-- ═══ PAGE: INVENTORY (Real Estate) ═══ -->
@@ -1319,6 +1422,249 @@ body.nav-collapsed .collapse-btn svg { transform: rotate(180deg); }
       </div>
     </div>
 
+        <!-- ═══ PAGE: EVA ═══ -->
+    <div class="page" id="page-eva">
+      <div class="page-header reveal">
+        <h1>Eva</h1>
+        <p>Your AI voice agents, IVR, test calls and web widget — all in one place.</p>
+      </div>
+
+      <div class="st-layout">
+        <nav class="st-nav">
+          <div class="ev-nav-item active" data-tab="agents" onclick="evSwitchTab('agents')">
+            <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="8" width="16" height="12" rx="3"/><path d="M12 8V4"/><circle cx="12" cy="3" r="1"/><circle cx="9" cy="14" r="1.2"/><circle cx="15" cy="14" r="1.2"/><path d="M4 13H2M22 13h-2"/></svg> Agents
+          </div>
+          <div class="ev-nav-item" data-tab="ivr" onclick="evSwitchTab('ivr')">
+            <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><path d="M12 19v4M8 23h8"/></svg> IVR
+          </div>
+          <div class="ev-nav-item" data-tab="testcall" onclick="evSwitchTab('testcall')">
+            <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.13.96.36 1.9.68 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.91.32 1.85.55 2.81.68A2 2 0 0 1 22 16.92z"/></svg> Test Call
+          </div>
+                    <a class="ev-nav-item" href="/eva/widgets">
+            <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg> Web Widget
+          </a>
+        </nav>
+
+        <div class="st-content">
+
+          <!-- ── AGENTS ── -->
+          <div class="sub-pane active" id="ev-pane-agents">
+
+            <!-- Agent list -->
+            <div class="st-panel" id="ev-agents-list-view">
+              <div class="st-head-row">
+                <div>
+                  <div class="st-title">Agents</div>
+                  <div class="st-sub">Your AI agents — pick one to configure it.</div>
+                </div>
+                <button class="btn btn-primary btn-sm" onclick="evNewAgent()">+ Create New Agent</button>
+              </div>
+              <div id="ev-agent-list"></div>
+            </div>
+
+            <!-- Agent card -->
+            <div class="st-panel" id="ev-agent-card-view" style="display:none;">
+              <div class="ld-back" onclick="evBackToAgents()">← Back to Agents</div>
+              <div class="st-head-row">
+                <div style="display:flex;align-items:center;gap:12px;">
+                  <div class="ev-agent-avatar" id="ev-agent-avatar-top"></div>
+                  <div>
+                    <div class="st-title" id="ev-agent-title">New agent</div>
+                    <div class="st-sub" id="ev-agent-subtitle" style="margin:2px 0 0;">Configure your agent</div>
+                  </div>
+                </div>
+                <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                  <span class="ev-saved-pill" id="ev-saved-pill">Saved ✓</span>
+                  <button class="btn btn-ghost btn-sm" onclick="evOpenTestChat()">🎧 Test Agent</button>
+                  <button class="btn btn-primary btn-sm" onclick="evSaveAgent()">💾 Save</button>
+                </div>
+              </div>
+
+              <div class="ld-tabs" id="ev-agent-tabs" style="margin-top:14px;">
+                <div class="ld-tab active" data-tab="profile" onclick="evSwitchAgentTab('profile')">Profile</div>
+                <div class="ld-tab" data-tab="role" onclick="evSwitchAgentTab('role')">Role</div>
+                <div class="ld-tab" data-tab="channels" onclick="evSwitchAgentTab('channels')">Channels &amp; Tasks</div>
+                <div class="ld-tab" data-tab="hours" onclick="evSwitchAgentTab('hours')">Office Hours</div>
+                <div class="ld-tab" data-tab="actions" onclick="evSwitchAgentTab('actions')">Actions</div>
+              </div>
+
+              <!-- Profile (now includes the old Workflow settings) -->
+              <div class="sub-pane active" id="ev-atab-profile">
+                <div class="st-form">
+                  <div class="form-row"><label>Name</label><input class="form-input" id="ev-a-name" placeholder="e.g. Riya — Outbound Sales" oninput="evOnAgentNameInput()"></div>
+                </div>
+                <div class="st-two">
+                  <div class="form-row"><label>Voice gender</label>
+                    <select class="form-input" id="ev-a-gender"><option value="female">Female</option><option value="male">Male</option></select></div>
+                  <div class="form-row"><label>Language</label>
+                    <select class="form-input" id="ev-a-language">
+                      <option value="auto">Auto-detect (mirror the lead)</option>
+                      <option value="en">English only</option>
+                      <option value="hi">Hindi only</option>
+                    </select></div>
+                </div>
+                <div class="st-section">
+                  <div class="st-subtitle">Call workflow</div>
+                  <div class="st-sub">How long Eva waits and stays on a call, and whether she calls new leads automatically.</div>
+                  <div class="st-two">
+                    <div class="form-row"><label>Wait for reply (seconds)</label><input class="form-input" type="number" id="ev-a-min" value="20"><div class="ev-hint">If the lead says nothing by this point, Eva hangs up as "no response".</div></div>
+                    <div class="form-row"><label>Max call length (seconds)</label><input class="form-input" type="number" id="ev-a-max" value="180"><div class="ev-hint">Hard cap on how long Eva stays on any single call.</div></div>
+                  </div>
+                  <div class="st-form">
+                    <label class="ev-check-card">
+                      <input type="checkbox" id="ev-a-autocall">
+                      <span><b>Auto-call new leads</b><span class="ev-hint">When ON, Eva automatically calls every new lead as soon as it's added — respecting office hours. When OFF, leads are only called manually or via campaigns.</span></span>
+                    </label>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Role (opening line now sits above the system prompt) -->
+              <div class="sub-pane" id="ev-atab-role">
+                <div class="st-form">
+                  <div class="form-row"><label>Opening line</label><input class="form-input" id="ev-a-opening" placeholder="Hi {{name}}, this is calling from our team, got a minute?"><div class="ev-hint">Use {{name}}, {{business_name}} etc. — same merge tags as your WhatsApp/email templates.</div></div>
+                </div>
+                <div class="form-row"><label>System prompt</label><textarea class="form-input" id="ev-a-prompt" rows="9" placeholder="You are a warm, concise outbound sales agent for..." style="resize:vertical;"></textarea></div>
+              </div>
+
+              <!-- Channels & Tasks -->
+              <div class="sub-pane" id="ev-atab-channels">
+                <div class="form-row">
+                  <label>Automation Channels <span style="font-weight:400;color:var(--text-dim);">— this is the one agent that runs each channel; turning a channel on here turns it off for any other agent</span></label>
+                  <div class="ev-grid-2">
+                    <label class="ev-check-card"><input type="checkbox" id="ev-a-ch-wa"><span>💬 WhatsApp<span class="ev-hint">Auto-replies via your active provider</span></span></label>
+                    <label class="ev-check-card"><input type="checkbox" id="ev-a-ch-voice" checked><span>📞 Voice Calls<span class="ev-hint">Outbound &amp; inbound calls (VaniSetu / VoiceLink / Twilio)</span></span></label>
+                    <label class="ev-check-card"><input type="checkbox" id="ev-a-ch-widget" checked><span>🖥️ Web Widget<span class="ev-hint">Chat widget on your site</span></span></label>
+                    <label class="ev-check-card"><input type="checkbox" id="ev-a-ch-email"><span>📧 Email<span class="ev-hint">AI-drafted campaign emails use this agent's prompt</span></span></label>
+                  </div>
+                </div>
+                <div class="st-section">
+                  <div class="st-subtitle">Tasks</div>
+                  <div style="display:flex;flex-direction:column;gap:10px;margin-top:10px;">
+                    <label class="ev-check-card"><input type="checkbox" id="ev-a-task-meeting"><span>📅 Book Meetings<span class="ev-hint">Agent can offer &amp; book a slot straight from WhatsApp or a call, using your Meeting Templates (Meetings → Meeting Templates).</span></span></label>
+                    <label class="ev-check-card"><input type="checkbox" id="ev-a-task-site"><span>🏠 Site Visits<span class="ev-hint">Real-estate accounts only — agent collects budget/location, shows matching inventory, and books a site visit.</span></span></label>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Office hours -->
+              <div class="sub-pane" id="ev-atab-hours">
+                <div class="form-row">
+                  <label class="ev-inline-check" style="font-size:13px;font-weight:600;"><input type="checkbox" id="ev-a-hours-on" onchange="evToggleHoursFields()"> Restrict auto-calls to office hours</label>
+                  <div class="ev-hint">If a new lead comes in outside these hours, Eva waits and calls automatically at the next available business hour.</div>
+                </div>
+                <div id="ev-hours-fields">
+                  <div class="st-two">
+                    <div class="form-row"><label>Start time</label><input class="form-input" type="time" id="ev-a-hours-start" value="09:00"></div>
+                    <div class="form-row"><label>End time</label><input class="form-input" type="time" id="ev-a-hours-end" value="18:00"></div>
+                  </div>
+                  <div class="form-row"><label>Working days</label><div id="ev-hours-days" style="display:flex;flex-wrap:wrap;gap:10px;"></div></div>
+                </div>
+              </div>
+
+              <!-- Actions -->
+              <div class="sub-pane" id="ev-atab-actions">
+                <div class="ev-box" style="margin-bottom:14px;">
+                  <div class="st-subtitle" style="margin-bottom:4px;">Test this agent</div>
+                  <div class="ev-hint" style="margin-bottom:10px;">Chat with this agent's persona in text, or place a real test call — no leads needed.</div>
+                  <div style="display:flex;gap:10px;flex-wrap:wrap;">
+                    <button class="btn btn-ghost btn-sm" onclick="evOpenTestChat()">💬 Text chat test</button>
+                    <button class="btn btn-ghost btn-sm" onclick="evGoTestCall()">📞 Test call</button>
+                  </div>
+                </div>
+                <div class="ev-danger-box">
+                  <div class="st-subtitle" style="color:var(--red);margin-bottom:4px;">Delete this agent</div>
+                  <div class="ev-hint" style="margin-bottom:10px;">This can't be undone. Campaigns, caller IDs and widgets using this agent will stop working.</div>
+                  <button class="btn btn-danger btn-sm" onclick="evDeleteAgent()">🗑 Delete agent</button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- ── IVR ── -->
+          <div class="sub-pane" id="ev-pane-ivr">
+            <div class="st-panel">
+              <div class="st-title">IVR</div>
+              <div class="st-sub">Play a fixed voice message instead of a live AI conversation. Eva plays it, waits ~5 seconds for the reply, then hangs up. Any reply = Warm, no reply / "no" = Cold. Works on VoiceLink.</div>
+
+              <div class="ev-grid-2">
+                <div class="form-row"><label>Agent</label>
+                  <select class="form-input" id="ev-ivr-agent" onchange="evOnIvrAgentChange()"></select>
+                  <div class="ev-hint">The IVR audio is saved on this agent.</div></div>
+                <div class="form-row"><label>IVR mode for this agent</label>
+                  <label class="ev-check-card"><input type="checkbox" id="ev-ivr-enabled" onchange="evSaveIvrEnabled()"><span>Use IVR for ALL calls from this agent<span class="ev-hint">ON = every call this agent places plays the IVR audio. OFF = normal AI calls. Test Call can override this per call.</span></span></label></div>
+              </div>
+
+              <div class="ev-box" id="ev-ivr-current" style="display:none;margin-bottom:10px;">
+                <b style="font-size:11px;color:var(--text-b);text-transform:uppercase;letter-spacing:.05em;">Current IVR audio</b>
+                <span class="ev-hint" id="ev-ivr-source" style="margin-left:8px;"></span>
+                <audio id="ev-ivr-audio" controls preload="none" style="width:100%;margin-top:8px;"></audio>
+                <div style="margin-top:10px;"><button class="btn btn-danger btn-sm" onclick="evIvrDelete()">🗑 Remove audio</button></div>
+              </div>
+              <div class="ev-hint" id="ev-ivr-noaudio">No IVR audio yet — generate one with AI voice or record your own below.</div>
+
+              <div class="st-section">
+                <div class="ev-grid-2">
+                  <div>
+                    <div class="st-subtitle">1 · Generate with AI voice</div>
+                    <div class="form-row" style="margin-top:12px;"><label>IVR text</label>
+                      <textarea class="form-input" id="ev-ivr-text" rows="6" style="resize:vertical;" placeholder="Namaste! This is a quick call from ABC Realty. Are you still looking for a 2BHK? Please say yes or no."></textarea>
+                      <div class="ev-hint">Same audio is played to every lead (merge tags like {{name}} are not supported).</div></div>
+                    <div class="st-two" style="grid-template-columns:1fr 1fr;">
+                      <div class="form-row"><label>Voice</label><select class="form-input" id="ev-ivr-gender"><option value="female">Female</option><option value="male">Male</option></select></div>
+                      <div class="form-row"><label>Speed <b id="ev-ivr-speed-val" style="color:var(--accent-1);">1.00×</b></label><input type="range" id="ev-ivr-speed" min="0.5" max="1.5" step="0.05" value="1" oninput="evUpdateIvrSpeed()" style="width:100%;accent-color:var(--accent-1);"></div>
+                    </div>
+                    <button class="btn btn-primary btn-sm" id="ev-ivr-gen-btn" onclick="evIvrGenerate()">🎙 Generate audio</button>
+                    <div class="ev-hint" style="margin-top:8px;">Regenerating replaces (and deletes) the current audio.</div>
+                  </div>
+                  <div>
+                    <div class="st-subtitle">2 · Record your own voice</div>
+                    <div class="ev-hint" style="margin:6px 0 12px;">Don't want the AI voice? Record the message yourself. Speak clearly, max 60 seconds. You can listen before saving.</div>
+                    <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
+                      <button class="btn btn-primary btn-sm" id="ev-ivr-rec-start" onclick="evIvrStartRec()">⏺ Start recording</button>
+                      <button class="btn btn-ghost btn-sm" id="ev-ivr-rec-stop" onclick="evIvrStopRec()" style="display:none;">⏹ Stop</button>
+                      <span class="ev-hint" id="ev-ivr-rec-timer"></span>
+                    </div>
+                    <div id="ev-ivr-rec-preview" style="display:none;margin-top:14px;">
+                      <b style="font-size:11px;color:var(--text-b);text-transform:uppercase;letter-spacing:.05em;">Preview your recording</b>
+                      <audio id="ev-ivr-rec-audio" controls style="width:100%;margin-top:8px;"></audio>
+                      <div style="display:flex;gap:10px;margin-top:10px;">
+                        <button class="btn btn-primary btn-sm" id="ev-ivr-rec-save" onclick="evIvrSaveRecording()">💾 Save as IVR audio</button>
+                        <button class="btn btn-ghost btn-sm" onclick="evIvrResetRecording()">Discard</button>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- ── TEST CALL ── -->
+          <div class="sub-pane" id="ev-pane-testcall">
+            <div class="st-panel">
+              <div class="st-title">Test Call</div>
+              <div class="st-sub">Have Eva call a single number right now — as a live AI call or as an IVR call. No lead needed.</div>
+              <form class="st-form" onsubmit="evSendTestCall(event)">
+                <div class="form-row"><label>Call type</label>
+                  <select class="form-input" id="ev-tc-type" onchange="evRenderTestCallAgents()">
+                    <option value="ai">AI call (live conversation)</option>
+                    <option value="ivr">IVR call (play recording, wait for reply)</option>
+                  </select>
+                  <div class="ev-hint" id="ev-tc-type-hint">Eva talks to the person live using the selected agent.</div></div>
+                <div class="form-row"><label>Agent</label><select class="form-input" id="ev-tc-agent"></select></div>
+                <div class="form-row"><label>Name</label><input class="form-input" id="ev-tc-name" placeholder="e.g. Rahul"></div>
+                <div class="form-row"><label>Phone number</label><input class="form-input" id="ev-tc-phone" placeholder="09876543210"><div class="ev-hint" id="ev-tc-hint">Enter as 0 followed by the 10-digit number — e.g. 09876543210.</div></div>
+                <div class="settings-actions" style="align-items:center;">
+                  <button class="btn btn-primary btn-sm" type="submit">📞 Call now</button>
+                  <span class="ev-hint" id="ev-tc-status" style="margin:0;"></span>
+                </div>
+              </form>
+            </div>
+          </div>
+
+        </div>
+      </div>
+    </div>
 
     <!-- ═══ PAGE: PROFILE ═══ -->
     <div class="page" id="page-profile">
@@ -1406,138 +1752,203 @@ body.nav-collapsed .collapse-btn svg { transform: rotate(180deg); }
       </div>
     </div>
 
-    <!-- ═══ PAGE: SETTINGS ═══ -->
-
-    <!-- ═══ PAGE: SETTINGS ═══ -->
+        <!-- ═══ PAGE: SETTINGS ═══ -->
     <div class="page" id="page-settings">
       <div class="page-header reveal">
-        <div class="page-header-top">
-          <span class="page-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></span>
-          <div><h1>Integrations & Settings</h1><p>Connect your WhatsApp instance, Gmail, and Resend accounts.</p></div>
-        </div>
+        <h1>Settings</h1>
+        <p>Your WhatsApp, calling and email connections — all in one place.</p>
       </div>
-      <div class="settings-grid">
-        <!-- WhatsApp / Evolution 
-        <div class="settings-card">
-          <div class="settings-card-title">💬 WhatsApp</div>
-          <div class="settings-card-sub">Enter your Evolution instance name — the server URL and API key are managed for you.</div>
-          <div class="form-row">
-            <label>Instance Name</label>
-            <input class="form-input" id="s-evo-instance" placeholder="e.g. my-instance" />
+
+      <div class="st-layout">
+        <nav class="st-nav">
+          <div class="st-nav-item active" data-tab="whatsapp" onclick="stSwitchTab('whatsapp')">
+            <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg> WhatsApp Integration
           </div>
-          <div class="integration-status" id="evo-status">
-            <span class="status-dot off"></span> <span>Not configured</span>
+          <div class="st-nav-item" data-tab="calls" onclick="stSwitchTab('calls')">
+            <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.13.96.36 1.9.68 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.91.32 1.85.55 2.81.68A2 2 0 0 1 22 16.92z"/></svg> Call Settings
           </div>
-          <div class="form-row" style="margin-top:10px;">
-            <label>Your Unique Inbound Webhook <span style="color:var(--text-dim);font-size:11px;">(paste into Evolution API webhook settings)</span></label>
-            <div class="copy-row">
-              <input class="form-input" id="s-webhook-url" readonly />
-              <button class="btn btn-ghost btn-sm" onclick="copyWebhookUrl()">📋 Copy</button>
+          <div class="st-nav-item" data-tab="email" onclick="stSwitchTab('email')">
+            <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/></svg> Email Settings
+          </div>
+          <div class="st-nav-item" data-tab="faqs" onclick="stSwitchTab('faqs')">
+            <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3"/><path d="M12 17h.01"/></svg> FAQs
+          </div>
+        </nav>
+
+        <div class="st-content">
+
+          <!-- ── WhatsApp Integration ── -->
+          <div class="st-pane active" id="st-pane-whatsapp">
+            <div class="st-panel">
+              <div class="st-title">WhatsApp Integration</div>
+              <div class="st-sub">Link your own WhatsApp number in one click — scan a QR code, just like WhatsApp Web. No accounts, instances or webhooks to set up.</div>
+              <div class="integration-status" id="wbapi-status"><span class="status-dot off"></span> <span>Not connected</span></div>
+              <div id="wbapi-qr-box" style="display:none;margin:14px 0;text-align:center;">
+                <div id="wbapi-qr-img" style="display:inline-flex;align-items:center;justify-content:center;padding:12px;background:#fff;border:1px solid var(--border);border-radius:var(--radius-sm);min-width:244px;min-height:244px;font-size:12px;color:var(--text-dim);">Generating QR…</div>
+                <div style="font-size:12px;color:var(--text-b);margin-top:8px;">Open WhatsApp → Settings → Linked Devices → Link a Device, then scan this code.</div>
+              </div>
+              <div class="settings-actions">
+                <button class="btn btn-primary btn-sm" id="wbapi-connect-btn" onclick="connectWbapi()">📱 Connect WhatsApp</button>
+                <button class="btn btn-ghost btn-sm" onclick="checkWbapiStatus(true)">🔌 Check Status</button>
+              </div>
+
+              <div class="st-section">
+                <div class="st-subtitle">🤖 AI Prompt &amp; Behavior</div>
+                <div class="st-sub">Your WhatsApp, Voice, Web Widget and Email AI all share one system prompt, set on your agent. Use each lead's "AI Task" for per-lead goals.</div>
+                <a class="btn btn-primary btn-sm" href="#" onclick="showPage('eva', document.getElementById('nav-eva')); return false;">⚙️ Edit Agent Prompt</a>
+              </div>
             </div>
           </div>
-          <div class="settings-actions">
-            <button class="btn btn-ghost btn-sm" onclick="testWhatsApp()">🔌 Test Connection</button>
-            <button class="btn btn-primary btn-sm" onclick="saveIntegrations()">Save</button>
-          </div>
-        </div>
--->
 
-        <!-- Active Provider -->
-<div class="settings-card reveal" style="grid-column: 1 / -1;">
-  <div class="settings-card-title">🔀 Active WhatsApp Provider</div>
-  <div class="settings-card-sub">Pick which platform actually sends & receives your WhatsApp messages. Only one is active at a time — switching doesn't delete the other's saved credentials.</div>
-  <div class="segmented" id="provider-segmented">
-    <div class="segmented-opt" data-val="wbapi" onclick="setActiveProvider('wbapi')">WhatsApp 1-Click</div>
-    <div class="segmented-opt" data-val="evo" onclick="setActiveProvider('evo')">Evolution API</div>
-    <div class="segmented-opt" data-val="wirebase" onclick="setActiveProvider('wirebase')">Wirebase (manual)</div>
-  </div>
-</div>
+          <!-- ── Call Settings ── -->
+          <div class="st-pane" id="st-pane-calls">
+            <div class="st-panel">
+              <div class="st-title">Call Settings</div>
+              <div class="st-sub">Connect the phone line Eva dials out from. Only one provider places calls at a time.</div>
 
-<!-- WhatsApp 1-Click (Wirebase Developer API) -->
-<div class="settings-card reveal" style="grid-column: 1 / -1;">
-  <div class="settings-card-title">📱 Connect WhatsApp</div>
-  <div class="settings-card-sub">Link your own WhatsApp number in one click — scan a QR code, just like WhatsApp Web. No accounts, instances or webhooks to set up.</div>
-  <div class="integration-status" id="wbapi-status"><span class="status-dot off"></span> <span>Not connected</span></div>
-  <div id="wbapi-qr-box" style="display:none;margin:14px 0;text-align:center;">
-    <div id="wbapi-qr-img" style="display:inline-flex;align-items:center;justify-content:center;padding:12px;background:#fff;border:1px solid var(--border);border-radius:var(--radius-sm);min-width:244px;min-height:244px;font-size:12px;color:var(--text-dim);">Generating QR…</div>
-    <div style="font-size:12px;color:var(--text-b);margin-top:8px;">Open WhatsApp → Settings → Linked Devices → Link a Device, then scan this code.</div>
-  </div>
-  <div class="settings-actions">
-    <button class="btn btn-primary btn-sm" id="wbapi-connect-btn" onclick="connectWbapi()">📱 Connect WhatsApp</button>
-    <button class="btn btn-ghost btn-sm" onclick="checkWbapiStatus(true)">🔌 Check Status</button>
-  </div>
-</div>
+              <div class="form-row st-form">
+                <label>Active outbound calling provider</label>
+                <select class="form-input" id="cs-active-provider" onchange="csSaveActiveProvider()">
+                  <option value="vanisetu">VaniSetu</option>
+                  <option value="voicelink">VoiceLink</option>
+                  <option value="twilio">Twilio</option>
+                </select>
+              </div>
 
-<!-- Wirebase -->
-<div class="settings-card reveal">
-  <div class="settings-card-title">📶 Wirebase</div>
-  <div class="settings-card-sub">Baileys-based WhatsApp API. Point its webhook + secret at the values below.</div>
-  <div class="form-row"><label>Wirebase Base URL</label><input class="form-input" id="s-wb-base" placeholder="https://your-wirebase-domain.com" /></div>
-  <div class="form-row"><label>Instance Name</label><input class="form-input" id="s-wb-instance" placeholder="e.g. my-whatsapp-instance" /></div>
-  <div class="form-row"><label>API Key</label><input class="form-input" id="s-wb-key" type="password" placeholder="●●●●●●●●" /></div>
-  <div class="integration-status" id="wirebase-status"><span class="status-dot off"></span> <span>Not configured</span></div>
-  <div class="form-row" style="margin-top:10px;">
-    <label>Webhook URL <span style="color:var(--text-dim);font-size:11px;">(paste into Wirebase → Instance → Webhook)</span></label>
-    <div class="copy-row"><input class="form-input" id="s-wb-webhook-url" readonly /><button class="btn btn-ghost btn-sm" onclick="copyText('s-wb-webhook-url')">📋 Copy</button></div>
-  </div>
-  <div class="form-row">
-    <label>Webhook Secret <span style="color:var(--text-dim);font-size:11px;">(also paste into Wirebase — verifies requests)</span></label>
-    <div class="copy-row"><input class="form-input" id="s-wb-webhook-secret" readonly /><button class="btn btn-ghost btn-sm" onclick="copyText('s-wb-webhook-secret')">📋 Copy</button></div>
-  </div>
-  <div class="settings-actions">
-    <button class="btn btn-ghost btn-sm" onclick="testWirebase()">🔌 Test Connection</button>
-    <button class="btn btn-primary btn-sm" onclick="saveIntegrations()">Save</button>
-  </div>
-</div>
+              <div class="st-section">
+                <div class="st-head-row">
+                  <div>
+                    <div class="st-subtitle">Caller IDs (VaniSetu / VoiceLink numbers)</div>
+                    <div class="st-sub">Each number is mapped to an agent for its incoming and/or outbound calls.</div>
+                  </div>
+                  <button class="btn btn-primary btn-sm" onclick="csOpenCallerIdModal()">+ Add caller ID</button>
+                </div>
+                <div class="logs-table-wrap">
+                  <table class="logs-table">
+                    <thead><tr><th>Number</th><th>Label</th><th>Provider</th><th>Agent</th><th>Direction</th><th>Status</th><th></th></tr></thead>
+                    <tbody id="cs-callerids-body"></tbody>
+                  </table>
+                </div>
+              </div>
 
-        <!-- Gmail -->
-        <div class="settings-card">
-          <div class="settings-card-title">📧 Gmail (App Password)</div>
-          <div class="settings-card-sub">Use your Gmail + an App Password to send emails from your personal account.</div>
-          <div class="form-row">
-            <label>Gmail Address</label>
-            <input class="form-input" id="s-gmail-addr" placeholder="you@gmail.com" />
-          </div>
-          <div class="form-row">
-            <label>App Password <a href="https://myaccount.google.com/apppasswords" target="_blank" style="font-size:11px;color:var(--accent-1);margin-left:4px;">How to get one ↗</a></label>
-            <input class="form-input" id="s-gmail-pass" type="password" placeholder="xxxx xxxx xxxx xxxx" />
-          </div>
-          <div class="integration-status" id="gmail-status">
-            <span class="status-dot off"></span> <span>Not configured</span>
-          </div>
-          <div class="settings-actions">
-            <button class="btn btn-primary btn-sm" onclick="saveIntegrations()">Save</button>
-          </div>
-        </div>
+              <div class="st-section">
+                <div class="st-subtitle">VoiceLink account</div>
+                <div class="st-sub">Login for your VoiceLink reseller account, used to place calls through any VoiceLink number above.</div>
+                <div class="st-form">
+                  <div class="form-row"><label>Username</label><input class="form-input" id="cs-vl-username" placeholder="your VoiceLink username"></div>
+                  <div class="form-row"><label>Login password</label><input class="form-input" type="password" id="cs-vl-password" placeholder="Leave blank to keep current password"></div>
+                  <button class="btn btn-primary btn-sm" onclick="csSaveVoicelink()">Save VoiceLink account</button>
+                </div>
+              </div>
 
-        <!-- Resend -->
-        <div class="settings-card">
-          <div class="settings-card-title">✉️ Resend (Domain Email)</div>
-          <div class="settings-card-sub">Send from your own domain with Resend. Great for professional outreach.</div>
-          <div class="form-row">
-            <label>Resend API Key</label>
-            <input class="form-input" id="s-resend-key" type="password" placeholder="re_●●●●●●●●" />
+              <div class="st-section">
+                <div class="st-subtitle">Twilio / other provider</div>
+                <div class="st-sub">Only needed if Twilio is your active provider. Requires full +91 international format for the calling number.</div>
+                <div class="st-form">
+                  <div class="form-row"><label>Provider</label>
+                    <select class="form-input" id="cs-voip-provider">
+                      <option value="twilio">Twilio</option><option value="tatatele">Tata Tele</option><option value="other">Other (Twilio-compatible)</option>
+                    </select></div>
+                  <div class="form-row"><label>Account SID</label><input class="form-input" id="cs-voip-sid" placeholder="ACxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"></div>
+                  <div class="form-row"><label>Auth Token</label><input class="form-input" type="password" id="cs-voip-token" placeholder="Leave blank to keep current token"></div>
+                  <div class="form-row"><label>Calling number</label><input class="form-input" id="cs-voip-from" placeholder="+919876543210"></div>
+                  <button class="btn btn-primary btn-sm" onclick="csSaveVoip()">Save calling settings</button>
+                </div>
+              </div>
+            </div>
           </div>
-          <div class="form-row">
-            <label>From Address</label>
-            <input class="form-input" id="s-resend-from" placeholder="hello@yourdomain.com" />
-          </div>
-          <div class="integration-status" id="resend-status">
-            <span class="status-dot off"></span> <span>Not configured</span>
-          </div>
-          <div class="settings-actions">
-            <button class="btn btn-ghost btn-sm" onclick="testResend()">🔌 Test Key</button>
-            <button class="btn btn-primary btn-sm" onclick="saveIntegrations()">Save</button>
-          </div>
-        </div>
 
-        <!-- AI Prompts now live on the single Eva agent -->
-        <div class="settings-card">
-          <div class="settings-card-title">🤖 AI Prompt &amp; Behavior</div>
-          <div class="settings-card-sub">Your WhatsApp, Voice, Web Widget and Email AI all now share one system prompt, set on your agent — so tone stays consistent everywhere. Use each lead's "AI Task" cell in the Leads sheet for per-lead goals.</div>
-          <div class="settings-actions">
-            <a class="btn btn-primary btn-sm" href="/eva">⚙️ Edit Agent Prompt</a>
+          <!-- ── Email Settings ── -->
+          <div class="st-pane" id="st-pane-email">
+            <div class="st-panel">
+              <div class="st-title">Email Settings</div>
+              <div class="st-sub">Choose which service sends your campaign emails. Only one is active at a time — switching never deletes the other providers' saved credentials.</div>
+
+              <div class="segmented" id="email-provider-segmented">
+                <div class="segmented-opt active" data-val="gmail" onclick="setActiveEmailProvider('gmail')">Gmail</div>
+                <div class="segmented-opt" data-val="smtp" onclick="setActiveEmailProvider('smtp')">SMTP (Custom / Zoho)</div>
+                <div class="segmented-opt" data-val="resend" onclick="setActiveEmailProvider('resend')">Resend</div>
+              </div>
+
+              <!-- Gmail -->
+              <div class="st-section st-form" id="email-form-gmail">
+                <div class="st-subtitle">📧 Gmail (App Password)</div>
+                <div class="st-sub">Send from your personal Gmail using an App Password.</div>
+                <div class="form-row"><label>Gmail Address</label><input class="form-input" id="s-gmail-addr" placeholder="you@gmail.com"></div>
+                <div class="form-row"><label>App Password <a href="https://myaccount.google.com/apppasswords" target="_blank" style="font-size:11px;color:var(--accent-1);margin-left:4px;">How to get one ↗</a></label>
+                  <input class="form-input" id="s-gmail-pass" type="password" placeholder="xxxx xxxx xxxx xxxx"></div>
+                <div class="integration-status" id="gmail-status"><span class="status-dot off"></span> <span>Not configured</span></div>
+                <div class="settings-actions"><button class="btn btn-primary btn-sm" onclick="saveIntegrations()">Save</button></div>
+              </div>
+
+              <!-- SMTP -->
+              <div class="st-section" id="email-form-smtp" style="display:none;">
+                <div class="st-subtitle">🖧 SMTP (Custom domain, Zoho, Office 365…)</div>
+                <div class="st-sub">Send from your own business mailbox. Pick a preset or enter your provider's SMTP details.</div>
+                <div class="st-form">
+                  <div class="form-row"><label>Preset</label>
+                    <select class="form-input" id="s-smtp-preset" onchange="applySmtpPreset(this.value)">
+                      <option value="">Custom</option>
+                      <option value="zoho_in">Zoho Mail (India — smtp.zoho.in)</option>
+                      <option value="zoho_com">Zoho Mail (Global — smtp.zoho.com)</option>
+                      <option value="office365">Microsoft 365 / Outlook</option>
+                    </select></div>
+                </div>
+                <div class="st-two">
+                  <div class="form-row"><label>SMTP Host</label><input class="form-input" id="s-smtp-host" placeholder="smtp.yourdomain.com"></div>
+                  <div class="form-row"><label>Port</label><input class="form-input" id="s-smtp-port" placeholder="587"></div>
+                </div>
+                <div class="st-form">
+                  <div class="form-row"><label>Security</label>
+                    <select class="form-input" id="s-smtp-security">
+                      <option value="tls">STARTTLS (port 587)</option>
+                      <option value="ssl">SSL / TLS (port 465)</option>
+                      <option value="none">None (not recommended)</option>
+                    </select></div>
+                </div>
+                <div class="st-two">
+                  <div class="form-row"><label>Username</label><input class="form-input" id="s-smtp-user" placeholder="you@yourdomain.com"></div>
+                  <div class="form-row"><label>Password / App Password</label><input class="form-input" id="s-smtp-pass" type="password" placeholder="●●●●●●●●"></div>
+                </div>
+                <div class="st-two">
+                  <div class="form-row"><label>From Address</label><input class="form-input" id="s-smtp-from" placeholder="hello@yourdomain.com"></div>
+                  <div class="form-row"><label>From Name <span style="color:var(--text-dim);font-size:11px;">(optional)</span></label><input class="form-input" id="s-smtp-fromname" placeholder="Sharma Realty"></div>
+                </div>
+                <div class="integration-status" id="smtp-status"><span class="status-dot off"></span> <span>Not configured</span></div>
+                <div class="settings-actions">
+                  <button class="btn btn-ghost btn-sm" onclick="testSmtp()">🔌 Save &amp; Test</button>
+                  <button class="btn btn-primary btn-sm" onclick="saveIntegrations()">Save</button>
+                </div>
+              </div>
+
+              <!-- Resend -->
+              <div class="st-section st-form" id="email-form-resend" style="display:none;">
+                <div class="st-subtitle">✉️ Resend (Domain Email)</div>
+                <div class="st-sub">Send from your own domain with Resend. Great for high-volume professional outreach.</div>
+                <div class="form-row"><label>Resend API Key</label><input class="form-input" id="s-resend-key" type="password" placeholder="re_●●●●●●●●"></div>
+                <div class="form-row"><label>From Address</label><input class="form-input" id="s-resend-from" placeholder="hello@yourdomain.com"></div>
+                <div class="integration-status" id="resend-status"><span class="status-dot off"></span> <span>Not configured</span></div>
+                <div class="settings-actions">
+                  <button class="btn btn-ghost btn-sm" onclick="testResend()">🔌 Test Key</button>
+                  <button class="btn btn-primary btn-sm" onclick="saveIntegrations()">Save</button>
+                </div>
+              </div>
+            </div>
           </div>
+
+          <!-- ── FAQs ── -->
+          <div class="st-pane" id="st-pane-faqs">
+            <div class="st-panel">
+              <div class="st-title">FAQs</div>
+              <div class="st-sub">Quick answers about connecting your channels.</div>
+              <details class="st-faq"><summary>How do I connect WhatsApp?</summary><div>Open WhatsApp Integration → Connect WhatsApp, then scan the QR from WhatsApp → Settings → Linked Devices → Link a Device.</div></details>
+              <details class="st-faq"><summary>Which email provider should I choose?</summary><div>Gmail is fine for low volume. Use SMTP for your own domain mailbox (Zoho, Microsoft 365, cPanel). Use Resend for high-volume sending from a verified domain. The provider you toggle on is the account default for email steps.</div></details>
+              <details class="st-faq"><summary>How do I set up Zoho Mail?</summary><div>Pick the Zoho preset under SMTP. Use your full Zoho email as username and an app-specific password (if 2FA is on). Use smtp.zoho.in for Indian accounts, smtp.zoho.com otherwise.</div></details>
+              <details class="st-faq"><summary>Calls aren't going out — what should I check?</summary><div>In Call Settings, confirm the active provider, that a caller ID is assigned to your voice agent for that provider, and that you still have Eva minutes.</div></details>
+              <details class="st-faq"><summary>Where did Calling Settings move?</summary><div>It now lives here under Call Settings. The Eva Voice AI page still manages agents, IVR, test calls and call logs.</div></details>
+            </div>
+          </div>
+
         </div>
       </div>
     </div>
@@ -2015,6 +2426,47 @@ body.nav-collapsed .collapse-btn svg { transform: rotate(180deg); }
   </div>
 </div>
 
+
+<!-- Eva: Test agent (text chat) -->
+<div class="modal-overlay" id="ev-chat-modal">
+  <div class="modal-box">
+    <div class="modal-title" id="ev-chat-title">Chat with agent</div>
+    <div class="modal-sub">Text chat using this agent's saved system prompt and opening line — no phone call placed, no Eva minutes used.</div>
+    <div class="chat-thread" id="ev-chat-log" style="max-height:340px;border:1px solid var(--border);border-radius:var(--radius-sm);padding:10px;background:var(--bg-hover);"></div>
+    <form onsubmit="evSendChat(event)" style="display:flex;gap:8px;margin-top:12px;">
+      <input class="form-input" id="ev-chat-input" placeholder="Type a message…" autocomplete="off" style="flex:1;">
+      <button class="btn btn-primary btn-sm" type="submit">Send</button>
+    </form>
+    <div class="modal-actions"><button class="btn btn-ghost" onclick="closeModal('ev-chat-modal')">Close</button></div>
+  </div>
+</div>
+
+
+<!-- Settings: Add caller ID -->
+<div class="modal-overlay" id="cs-callerid-modal">
+  <div class="modal-box">
+    <div class="modal-title">Add caller ID</div>
+    <div class="modal-sub" id="cs-cid-hint">Must be provisioned for you on VaniSetu. Use full +91 international format.</div>
+    <div class="form-row"><label>Provider</label>
+      <select class="form-input" id="cs-cid-provider" onchange="csUpdateCallerIdHint()">
+        <option value="vanisetu">VaniSetu</option><option value="voicelink">VoiceLink</option>
+      </select></div>
+    <div class="form-row"><label>Phone number</label><input class="form-input" id="cs-cid-number" placeholder="+919876543210"></div>
+    <div class="form-row"><label>Label <span style="color:var(--text-dim);font-size:11px;">(optional)</span></label><input class="form-input" id="cs-cid-label" placeholder="e.g. Sales line"></div>
+    <div class="form-row"><label>Agent</label><select class="form-input" id="cs-cid-agent"></select></div>
+    <div class="form-row"><label>Used for</label>
+      <select class="form-input" id="cs-cid-direction">
+        <option value="both">Incoming + outbound calls</option>
+        <option value="inbound">Incoming calls only</option>
+        <option value="outbound">Outbound calls only</option>
+      </select></div>
+    <div class="modal-actions">
+      <button class="btn btn-ghost" onclick="closeModal('cs-callerid-modal')">Cancel</button>
+      <button class="btn btn-primary" onclick="csCreateCallerId()">Add caller ID</button>
+    </div>
+  </div>
+</div>
+
 <div id="toast"></div>
 
 <script>
@@ -2436,7 +2888,7 @@ function canvasDrop(event) {
 function addNode(type, x, y) {
   const defaults = {
     whatsapp:  { message: "", use_ai: false, ai_instructions: "" },
-    email:     { provider: "gmail", subject: "", body: "", use_ai: false, ai_instructions: "" },
+    email:     { provider: "default", subject: "", body: "", use_ai: false, ai_instructions: "" },
     call:      { agent_id: "" },
     wait:      { amount: 1, unit: "minutes" },
     condition: { field: "email", operator: "exists", value: "" },
@@ -2572,7 +3024,9 @@ function inspectorFieldsHtml(node) {
       <div class="step-field">
         <label>Send Via <span style="color:var(--text-dim);font-weight:400;">(delivery provider for this step)</span></label>
         <select class="step-select" onchange="updateNodeData('${node.id}','provider',this.value)">
-          <option value="gmail"${(d.provider||"gmail")==="gmail"?" selected":""}>Gmail</option>
+          <option value="default"${(d.provider||"default")==="default"?" selected":""}>Account default (Settings → Email)</option>
+          <option value="gmail"${d.provider==="gmail"?" selected":""}>Gmail</option>
+          <option value="smtp"${d.provider==="smtp"?" selected":""}>SMTP (Custom / Zoho)</option>
           <option value="resend"${d.provider==="resend"?" selected":""}>Resend (Domain Email)</option>
         </select>
       </div>
@@ -2885,6 +3339,7 @@ function confirmLeadSelection() {
 document.addEventListener("DOMContentLoaded", async () => {
   loadTodayActivity();
   registerServiceWorkerAndPush();
+  evLoadMinutes(); setInterval(evLoadMinutes, 20000);
   await loadMe();
   await loadSegments();
   loadLeads();
@@ -2999,7 +3454,6 @@ function showPage(name, navEl) {
   document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
   document.getElementById('page-' + name).classList.add('active');
   if (navEl) navEl.classList.add('active');
-  document.querySelector('.search-wrap').style.opacity = (name === 'leads') ? '1' : '0.3';
   if (name === 'campaigns') loadCampaigns();
   if (name === 'team') loadTeam();
   if (name === 'dashboard') { loadDashboardStats(); loadTodayActivity(); }
@@ -3009,6 +3463,7 @@ function showPage(name, navEl) {
   if (name === 'sitevisits') { loadSiteVisits(); loadSiteVisitsBadge(); }
   if (name === 'meetings') loadMeetingsPage();
   if (name === 'lead-detail') ldOnEnter();
+  if (name === 'eva') evOnEnter();
   initRevealAnimations();
 }
 
@@ -4166,7 +4621,7 @@ async function openCampaignLogs(id, name) {
 }
 
 function channelBadge(ch) {
-  const map = {whatsapp:"💬 WhatsApp", email_gmail:"📧 Gmail", email_resend:"✉️ Resend"};
+  const map = {whatsapp:"💬 WhatsApp", email_gmail:"📧 Gmail", email_smtp:"🖧 SMTP", email_resend:"✉️ Resend"};
   return map[ch] || ch;
 }
 
@@ -4294,7 +4749,6 @@ async function saveProfile() {
 /* ════════════════════════════════════════════════
    INTEGRATIONS / SETTINGS  (owner only)
 ════════════════════════════════════════════════ */
-
 async function loadIntegrations() {
   if (myRole !== "owner") return;
   const setVal = (id, v) => { const el = document.getElementById(id); if (el) el.value = v; };
@@ -4302,22 +4756,27 @@ async function loadIntegrations() {
   try {
     const res  = await fetch("/api/integrations");
     const data = await res.json();
-    setVal("s-evo-instance", data.evo_instance || "");
+    // Gmail / Resend
     setVal("s-gmail-addr", data.gmail_address || "");
     setVal("s-gmail-pass", data.has_gmail ? "●●●●●●●●" : "");
     setVal("s-resend-key", data.has_resend ? "●●●●●●●●" : "");
     setVal("s-resend-from", data.resend_from_address || "");
-    setVal("s-webhook-url", data.webhook_url || "");
-    setVal("s-wb-base", data.wirebase_base_url || "");
-    setVal("s-wb-instance", data.wirebase_instance_name || "");
-    setVal("s-wb-key", data.has_wirebase ? "●●●●●●●●" : "");
-    setVal("s-wb-webhook-url", data.wirebase_webhook_url || "");
-    setVal("s-wb-webhook-secret", data.wirebase_webhook_secret || "");
-    safeStatus("evo-status",      data.has_evo      ? "ok" : "off", data.has_evo      ? "Configured" : "Not configured");
-    safeStatus("gmail-status",    data.has_gmail    ? "ok" : "off", data.has_gmail    ? "Configured" : "Not configured");
-    safeStatus("resend-status",   data.has_resend   ? "ok" : "off", data.has_resend   ? "Configured" : "Not configured");
-    safeStatus("wirebase-status", data.has_wirebase ? "ok" : "off", data.has_wirebase ? "Configured" : "Not configured");
-    renderProviderSegmented(data.active_provider || "evo");
+    // SMTP
+    setVal("s-smtp-host", data.smtp_host || "");
+    setVal("s-smtp-port", data.smtp_port || "587");
+    setVal("s-smtp-security", data.smtp_security || "tls");
+    setVal("s-smtp-user", data.smtp_username || "");
+    setVal("s-smtp-pass", data.has_smtp ? "●●●●●●●●" : "");
+    setVal("s-smtp-from", data.smtp_from_address || "");
+    setVal("s-smtp-fromname", data.smtp_from_name || "");
+    safeStatus("gmail-status",  data.has_gmail  ? "ok" : "off", data.has_gmail  ? "Configured" : "Not configured");
+    safeStatus("smtp-status",   data.has_smtp   ? "ok" : "off", data.has_smtp   ? "Configured" : "Not configured");
+    safeStatus("resend-status", data.has_resend ? "ok" : "off", data.has_resend ? "Configured" : "Not configured");
+    renderEmailProvider(data.active_email_provider || "gmail");
+    // WhatsApp is now 1-Click only — make sure it's the active sender once an instance exists
+    if (data.wbapi_instance_id && data.active_provider !== "wbapi") {
+      fetch("/api/integrations", {method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify({active_provider:"wbapi"})});
+    }
     renderWbapiCard(data);
   } catch (e) { console.error("loadIntegrations failed", e); }
 }
@@ -4356,26 +4815,30 @@ function setStatus(elId, state, label) {
   el.querySelector(".status-dot").className = `status-dot ${state}`;
   el.querySelector("span:last-child").textContent = label;
 }
+
 async function saveIntegrations() {
-    const gv = (id) => { const el = document.getElementById(id); return el ? el.value.trim() : ""; };
+  const gv = (id) => { const el = document.getElementById(id); return el ? el.value.trim() : ""; };
   const payload = {
-    evo_instance:        gv("s-evo-instance"),
     gmail_address:       gv("s-gmail-addr"),
     gmail_app_password:  gv("s-gmail-pass"),
     resend_api_key:      gv("s-resend-key"),
     resend_from_address: gv("s-resend-from"),
-    wirebase_base_url:      gv("s-wb-base"),
-    wirebase_instance_name: gv("s-wb-instance"),
-    wirebase_api_key:       gv("s-wb-key"),
+    smtp_host:           gv("s-smtp-host"),
+    smtp_port:           gv("s-smtp-port"),
+    smtp_security:       gv("s-smtp-security"),
+    smtp_username:       gv("s-smtp-user"),
+    smtp_password:       gv("s-smtp-pass"),
+    smtp_from_address:   gv("s-smtp-from"),
+    smtp_from_name:      gv("s-smtp-fromname"),
+    active_email_provider: emailActiveProvider,
   };
   try {
     const res = await fetch("/api/integrations",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)});
     if (!res.ok) throw new Error("Save failed");
-    showToast("Integrations saved ✓", "success");
-    loadIntegrations();
+    showToast("Settings saved ✓", "success");
+    await loadIntegrations();
   } catch(err) { showToast(err.message, "error"); }
 }
-
 
 /* ════════════════════════════════════════════════
    WHATSAPP BOT + INBOX  (owner only)
@@ -4814,6 +5277,171 @@ async function testResend() {
   } catch { setStatus("resend-status","error","Request failed"); }
 }
 
+
+/* ════════════════════════════════════════════════
+   SETTINGS: sub-nav, email provider toggle, call settings
+════════════════════════════════════════════════ */
+function stSwitchTab(tab) {
+  document.querySelectorAll('.st-nav-item').forEach(n => n.classList.toggle('active', n.dataset.tab === tab));
+  document.querySelectorAll('.st-pane').forEach(p => p.classList.toggle('active', p.id === 'st-pane-' + tab));
+  if (tab === 'calls') loadCallSettings();
+}
+
+/* ── Email provider toggle ── */
+let emailActiveProvider = "gmail";
+function renderEmailProvider(p) {
+  emailActiveProvider = p;
+  document.querySelectorAll('#email-provider-segmented .segmented-opt').forEach(el => el.classList.toggle('active', el.dataset.val === p));
+  ["gmail","smtp","resend"].forEach(k => {
+    const box = document.getElementById("email-form-" + k);
+    if (box) box.style.display = (k === p) ? "block" : "none";
+  });
+}
+async function setActiveEmailProvider(p) {
+  renderEmailProvider(p);
+  try {
+    const res = await fetch("/api/integrations", {method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify({active_email_provider: p})});
+    if (!res.ok) throw new Error();
+const _emailProviderNames = {gmail: "Gmail", smtp: "SMTP", resend: "Resend"};
+showToast(`Active email provider: ${_emailProviderNames[p]} ✓`, "success");
+  } catch { showToast("Could not update email provider", "error"); }
+}
+const SMTP_PRESETS = {
+  zoho_in:   { host: "smtp.zoho.in",         port: "465", security: "ssl" },
+  zoho_com:  { host: "smtp.zoho.com",        port: "465", security: "ssl" },
+  office365: { host: "smtp.office365.com",   port: "587", security: "tls" },
+};
+function applySmtpPreset(key) {
+  const p = SMTP_PRESETS[key]; if (!p) return;
+  document.getElementById("s-smtp-host").value = p.host;
+  document.getElementById("s-smtp-port").value = p.port;
+  document.getElementById("s-smtp-security").value = p.security;
+}
+async function testSmtp() {
+  setStatus("smtp-status", "off", "Testing…");
+  await saveIntegrations();   // test runs against the saved credentials
+  try {
+    const res = await fetch("/api/integrations/test/smtp", {method:"POST"});
+    const data = await res.json();
+    if (data.success) setStatus("smtp-status", "ok", "Connected & authenticated ✓");
+    else setStatus("smtp-status", "error", data.error || "Connection failed");
+  } catch { setStatus("smtp-status", "error", "Request failed"); }
+}
+
+/* ── Call Settings (moved from Eva dashboard) ── */
+let csCallerIds = [], csAgents = [];
+async function csJson(url, opts) {
+  const res = await fetch(url, {headers:{"Content-Type":"application/json"}, ...(opts||{})});
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || "Request failed");
+  return data;
+}
+async function loadCallSettings() {
+  try {
+    const [voip, vl, ids, ag] = await Promise.all([
+      csJson("/api/voip"), csJson("/api/voicelink"), csJson("/api/caller-ids"), csJson("/api/agents"),
+    ]);
+    csAgents = ag.agents || []; csCallerIds = ids.caller_ids || [];
+    document.getElementById("cs-active-provider").value = voip.active_provider || "vanisetu";
+    document.getElementById("cs-voip-provider").value = voip.provider || "twilio";
+    document.getElementById("cs-voip-sid").value = voip.account_sid || "";
+    document.getElementById("cs-voip-from").value = voip.from_number || "";
+    document.getElementById("cs-voip-token").value = "";
+    document.getElementById("cs-voip-token").placeholder = voip.configured ? "Saved — leave blank to keep it" : "Enter auth token";
+    document.getElementById("cs-vl-username").value = vl.login_username || "";
+    document.getElementById("cs-vl-password").value = "";
+    document.getElementById("cs-vl-password").placeholder = vl.configured ? "Saved — leave blank to keep it" : "Enter password";
+    csRenderCallerIds();
+  } catch (err) { showToast("Could not load call settings: " + err.message, "error"); }
+}
+function csRenderCallerIds() {
+  const body = document.getElementById("cs-callerids-body");
+  if (!csCallerIds.length) {
+    body.innerHTML = `<tr><td colspan="7" style="text-align:center;color:var(--text-dim);padding:20px;">No caller IDs added yet.</td></tr>`;
+    return;
+  }
+  body.innerHTML = csCallerIds.map(c => {
+    const a = csAgents.find(x => x._id === c.agent_id);
+    return `<tr>
+      <td>${esc(c.number)}</td><td>${esc(c.label || "—")}</td>
+      <td>${c.provider === "voicelink" ? "VoiceLink" : "VaniSetu"}</td>
+      <td>${esc(a ? a.name : "—")}</td><td>${esc(c.direction)}</td>
+      <td><span class="log-status ${c.status === "active" ? "log-sent" : "log-failed"}">${esc(c.status)}</span></td>
+      <td><button class="btn btn-danger btn-sm" onclick="csDeleteCallerId('${c._id}')">Delete</button></td></tr>`;
+  }).join("");
+}
+async function csSaveActiveProvider() {
+  try {
+    await csJson("/api/voip", {method:"POST", body: JSON.stringify({active_provider: document.getElementById("cs-active-provider").value})});
+    showToast("Active calling provider saved ✓", "success");
+  } catch (err) { showToast(err.message, "error"); }
+}
+async function csSaveVoip() {
+  try {
+    await csJson("/api/voip", {method:"POST", body: JSON.stringify({
+      provider: document.getElementById("cs-voip-provider").value,
+      account_sid: document.getElementById("cs-voip-sid").value.trim(),
+      auth_token: document.getElementById("cs-voip-token").value.trim(),
+      from_number: document.getElementById("cs-voip-from").value.trim(),
+    })});
+    showToast("Calling settings saved ✓", "success"); loadCallSettings();
+  } catch (err) { showToast(err.message, "error"); }
+}
+async function csSaveVoicelink() {
+  try {
+    await csJson("/api/voicelink", {method:"POST", body: JSON.stringify({
+      login_username: document.getElementById("cs-vl-username").value.trim(),
+      login_password: document.getElementById("cs-vl-password").value.trim(),
+    })});
+    showToast("VoiceLink account saved ✓", "success"); loadCallSettings();
+  } catch (err) { showToast(err.message, "error"); }
+}
+function csUpdateCallerIdHint() {
+  const vl = document.getElementById("cs-cid-provider").value === "voicelink";
+  document.getElementById("cs-cid-hint").textContent = vl
+    ? "Must be a DID provisioned for you on VoiceLink."
+    : "Must be provisioned for you on VaniSetu. Use full +91 international format.";
+  document.getElementById("cs-cid-number").placeholder = vl ? "18001234567" : "+919876543210";
+}
+function csOpenCallerIdModal() {
+  if (!csAgents.length) { showToast("Create a voice agent first (Eva Voice AI → Voice Agents)", "error"); return; }
+  ["cs-cid-number","cs-cid-label"].forEach(id => document.getElementById(id).value = "");
+  document.getElementById("cs-cid-provider").value = "vanisetu";
+  document.getElementById("cs-cid-direction").value = "both";
+  document.getElementById("cs-cid-agent").innerHTML = csAgents.map(a => `<option value="${a._id}">${esc(a.name)}</option>`).join("");
+  csUpdateCallerIdHint();
+  document.getElementById("cs-callerid-modal").classList.add("open");
+}
+async function csCreateCallerId() {
+  const number = document.getElementById("cs-cid-number").value.trim();
+  if (!number) { showToast("Phone number is required", "error"); return; }
+  try {
+    await csJson("/api/caller-ids", {method:"POST", body: JSON.stringify({
+      number, label: document.getElementById("cs-cid-label").value.trim(),
+      agent_id: document.getElementById("cs-cid-agent").value,
+      provider: document.getElementById("cs-cid-provider").value,
+      direction: document.getElementById("cs-cid-direction").value,
+    })});
+    closeModal("cs-callerid-modal"); showToast("Caller ID added ✓", "success"); loadCallSettings();
+  } catch (err) { showToast(err.message, "error"); }
+}
+async function csDeleteCallerId(id) {
+  if (!confirm("Remove this caller ID?")) return;
+  try { await csJson("/api/caller-ids/" + id, {method:"DELETE"}); loadCallSettings(); }
+  catch (err) { showToast(err.message, "error"); }
+}
+
+/* Deep link: /dashboard?tab=settings-calls  or  /dashboard?tab=eva */
+(function () {
+  const t = new URLSearchParams(location.search).get("tab");
+  if (t && t.startsWith("settings-")) {
+    showPage("settings", document.getElementById("nav-settings"));
+    stSwitchTab(t.replace("settings-", ""));
+  } else if (t === "eva") {
+    document.addEventListener("DOMContentLoaded", () => showPage("eva", document.getElementById("nav-eva")));
+  }
+})();
+
 /* ════════════════════════════════════════════════
    UTILITIES
 ════════════════════════════════════════════════ */
@@ -5125,7 +5753,7 @@ function ldRender() {
 
   // email tab
   ldSet("ld-emails", d.emails.length ? d.emails.map(e => `
-    <div class="ld-item"><div class="ld-item-ic">${e.channel === "email_resend" ? "✉️" : "📧"}</div><div style="flex:1;">
+    <div class="ld-item"><div class="ld-item-ic">${e.channel === "email_resend" ? "Resend" : (e.channel === "email_smtp" ? "SMTP" : "Gmail")}</div><div style="flex:1;">
       <div class="ld-item-title">${e.channel === "email_resend" ? "Resend" : "Gmail"} <span class="log-status log-${e.status}">${e.status}</span></div>
       <div class="ld-item-sub">${ldFmt(e.executed_at)}${e.error ? ` · <span style="color:var(--red);">${esc(e.error)}</span>` : ""}</div></div></div>`).join("") : ldEmpty("No emails sent to this lead yet."));
 
@@ -5371,6 +5999,543 @@ async function confirmBulkDelete() {
     btn.textContent = "🗑 Delete Leads";
     bdValidate();
   }
+}
+
+
+/* ════════════════════════════════════════════════
+   EVA  (merged from the old Eva dashboard page)
+════════════════════════════════════════════════ */
+const evEl = (id) => document.getElementById(id);
+let EV_AGENTS = [];
+let EV_EDITING_ID = null;
+let EV_IS_NEW = false;
+const EV_DAYS = ["monday","tuesday","wednesday","thursday","friday","saturday","sunday"];
+const EV_BOT_SVG = "<svg viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><rect x='4' y='8' width='16' height='12' rx='3'/><path d='M12 8V4'/><circle cx='12' cy='3' r='1'/><circle cx='9' cy='14' r='1.2'/><circle cx='15' cy='14' r='1.2'/><path d='M4 13H2M22 13h-2'/></svg>";
+const EV_CHEV_SVG = "<svg class='ev-chev' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><polyline points='9 18 15 12 9 6'/></svg>";
+
+async function evApi(path, opts = {}) {
+  const res = await fetch(path, { headers: {'Content-Type': 'application/json'}, ...opts });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) { const e = new Error(data.error || 'Request failed'); e.status = res.status; e.data = data; throw e; }
+  return data;
+}
+
+/* ── top-bar Eva minutes ── */
+async function evLoadMinutes() {
+  try {
+    const d = await evApi('/api/eva-minutes');
+    evEl('ev-minutes-remaining').textContent = d.remaining;
+    const pct = d.total > 0 ? Math.max(0, Math.min(100, (d.remaining / d.total) * 100)) : 0;
+    evEl('ev-minutes-bar').style.width = pct + '%';
+  } catch { /* silent */ }
+}
+function evGoToPlan() {
+  const nav = [...document.querySelectorAll('.nav-item')].find(n => n.textContent.trim().startsWith('My Plan'));
+  showPage('plan', nav);
+}
+
+/* ── page enter + sub-nav ── */
+async function evOnEnter() {
+  await Promise.all([evLoadAgents(), evLoadProviderHint()]);
+}
+function evSwitchTab(tab) {
+  document.querySelectorAll('.ev-nav-item[data-tab]').forEach(n => n.classList.toggle('active', n.dataset.tab === tab));
+  document.querySelectorAll('[id^="ev-pane-"]').forEach(p => p.classList.toggle('active', p.id === 'ev-pane-' + tab));
+}
+
+/* ── agents list ── */
+async function evLoadAgents() {
+  try {
+    const d = await evApi('/api/agents');
+    EV_AGENTS = d.agents || [];
+  } catch (e) { showToast(e.message, 'error'); return; }
+  evRenderAgentList();
+  evRenderTestCallAgents();
+  evRenderIvrAgentSelect();
+  if (EV_EDITING_ID && !EV_AGENTS.find(a => a._id === EV_EDITING_ID)) { EV_EDITING_ID = null; evShowListView(); }
+}
+function evChannelSummary(a) {
+  const c = a.channels || {}, out = [];
+  if (c.whatsapp) out.push('WhatsApp');
+  if (c.voice !== false) out.push('Voice');
+  if (c.widget !== false) out.push('Widget');
+  if (c.email) out.push('Email');
+  return out.join(' · ') || 'No channels';
+}
+function evRenderAgentList() {
+  const box = evEl('ev-agent-list');
+  if (!EV_AGENTS.length) {
+    box.innerHTML = `<div class="empty-state">No agents yet. Click <strong>"Create New Agent"</strong> to get started.</div>`;
+    return;
+  }
+  box.innerHTML = EV_AGENTS.map(a => `
+    <div class="ev-agent-row" onclick="evSelectAgent('${a._id}')">
+      <div class="ev-agent-avatar">${EV_BOT_SVG}<span class="dot"></span></div>
+      <div style="flex:1;min-width:0;">
+        <div class="ev-agent-name">${esc(a.name)}</div>
+        <div class="ev-agent-sub">${esc(evChannelSummary(a))}</div>
+      </div>
+      ${EV_CHEV_SVG}
+    </div>`).join('');
+}
+function evShowListView() {
+  evEl('ev-agents-list-view').style.display = 'block';
+  evEl('ev-agent-card-view').style.display = 'none';
+}
+function evShowCardView() {
+  evEl('ev-agents-list-view').style.display = 'none';
+  evEl('ev-agent-card-view').style.display = 'block';
+}
+function evBackToAgents() {
+  EV_EDITING_ID = null; EV_IS_NEW = false;
+  evShowListView();
+}
+
+/* ── agent card ── */
+function evSwitchAgentTab(tab) {
+  document.querySelectorAll('#ev-agent-tabs .ld-tab').forEach(t => t.classList.toggle('active', t.dataset.tab === tab));
+  document.querySelectorAll('[id^="ev-atab-"]').forEach(p => p.classList.toggle('active', p.id === 'ev-atab-' + tab));
+}
+function evToggleHoursFields() {
+  const on = evEl('ev-a-hours-on').checked;
+  const box = evEl('ev-hours-fields');
+  box.style.opacity = on ? '1' : '.45';
+  box.style.pointerEvents = on ? 'auto' : 'none';
+}
+function evRenderDayPicker(selectedDays) {
+  const selected = (selectedDays && selectedDays.length) ? selectedDays : ["monday","tuesday","wednesday","thursday","friday","saturday"];
+  evEl('ev-hours-days').innerHTML = EV_DAYS.map(d => `
+    <label class="ev-day-chip"><input type="checkbox" class="ev-day-check" value="${d}" ${selected.includes(d) ? 'checked' : ''}> ${d[0].toUpperCase() + d.slice(1, 3)}</label>`).join('');
+}
+function evOnAgentNameInput() {
+  evEl('ev-agent-title').textContent = evEl('ev-a-name').value.trim() || 'New agent';
+}
+function evFillAgentCard(a) {
+  const set = (id, v) => { evEl(id).value = v; };
+  set('ev-a-name', a ? a.name : '');
+  set('ev-a-gender', a ? a.gender : 'female');
+  set('ev-a-language', a ? a.language : 'auto');
+  set('ev-a-opening', a ? a.opening_line : '');
+  set('ev-a-prompt', a ? a.system_prompt : '');
+  set('ev-a-min', a ? a.min_duration_secs : 20);
+  set('ev-a-max', a ? a.max_duration_secs : 180);
+  evEl('ev-a-autocall').checked = a ? !!a.auto_call_new_leads : false;
+  evEl('ev-a-hours-on').checked = a ? !!a.office_hours_enabled : false;
+  set('ev-a-hours-start', a ? (a.office_hours_start || '09:00') : '09:00');
+  set('ev-a-hours-end', a ? (a.office_hours_end || '18:00') : '18:00');
+  evRenderDayPicker(a ? a.office_hours_days : null);
+  evToggleHoursFields();
+  const ch = (a && a.channels) || { whatsapp: false, voice: true, widget: true, email: false };
+  evEl('ev-a-ch-wa').checked = !!ch.whatsapp;
+  evEl('ev-a-ch-voice').checked = ch.voice !== false;
+  evEl('ev-a-ch-widget').checked = ch.widget !== false;
+  evEl('ev-a-ch-email').checked = !!ch.email;
+  const tk = (a && a.tasks) || { book_meeting: false, site_visit: false };
+  evEl('ev-a-task-meeting').checked = !!tk.book_meeting;
+  evEl('ev-a-task-site').checked = !!tk.site_visit;
+  evEl('ev-agent-avatar-top').innerHTML = EV_BOT_SVG;
+  evEl('ev-agent-title').textContent = a ? a.name : 'New agent';
+  evEl('ev-agent-subtitle').textContent = a ? evChannelSummary(a) : 'Configure your new agent';
+}
+function evSelectAgent(id, keepTab) {
+  const a = EV_AGENTS.find(x => x._id === id);
+  if (!a) { evBackToAgents(); return; }
+  EV_EDITING_ID = id; EV_IS_NEW = false;
+  evFillAgentCard(a);
+  evShowCardView();
+  if (!keepTab) evSwitchAgentTab('profile');
+}
+function evNewAgent() {
+  EV_EDITING_ID = null; EV_IS_NEW = true;
+  evFillAgentCard(null);
+  evShowCardView();
+  evSwitchAgentTab('profile');
+  setTimeout(() => evEl('ev-a-name').focus(), 50);
+}
+async function evSaveAgent() {
+  const name = evEl('ev-a-name').value.trim();
+  if (!name) { showToast('Agent name is required', 'error'); evSwitchAgentTab('profile'); return; }
+  const payload = {
+    name,
+    gender: evEl('ev-a-gender').value,
+    language: evEl('ev-a-language').value,
+    opening_line: evEl('ev-a-opening').value.trim(),
+    system_prompt: evEl('ev-a-prompt').value.trim(),
+    min_duration_secs: parseInt(evEl('ev-a-min').value || '20'),
+    max_duration_secs: parseInt(evEl('ev-a-max').value || '180'),
+    auto_call_new_leads: evEl('ev-a-autocall').checked,
+    office_hours_enabled: evEl('ev-a-hours-on').checked,
+    office_hours_start: evEl('ev-a-hours-start').value || '09:00',
+    office_hours_end: evEl('ev-a-hours-end').value || '18:00',
+    office_hours_days: Array.from(document.querySelectorAll('.ev-day-check:checked')).map(c => c.value),
+    channels: {
+      whatsapp: evEl('ev-a-ch-wa').checked, voice: evEl('ev-a-ch-voice').checked,
+      widget: evEl('ev-a-ch-widget').checked, email: evEl('ev-a-ch-email').checked,
+    },
+    tasks: { book_meeting: evEl('ev-a-task-meeting').checked, site_visit: evEl('ev-a-task-site').checked },
+  };
+  try {
+    let saved;
+    if (EV_EDITING_ID) {
+      saved = (await evApi('/api/agents/' + EV_EDITING_ID, { method: 'PATCH', body: JSON.stringify(payload) })).agent;
+    } else {
+      saved = (await evApi('/api/agents', { method: 'POST', body: JSON.stringify(payload) })).agent;
+      EV_EDITING_ID = saved._id; EV_IS_NEW = false;
+    }
+    await evLoadAgents();
+    evSelectAgent(saved._id, true);
+    const pill = evEl('ev-saved-pill');
+    pill.classList.add('show'); setTimeout(() => pill.classList.remove('show'), 2200);
+  } catch (e) { showToast(e.message, 'error'); }
+}
+async function evDeleteAgent() {
+  if (!EV_EDITING_ID) { evBackToAgents(); return; }
+  if (!confirm('Delete this agent?')) return;
+  try {
+    await evApi('/api/agents/' + EV_EDITING_ID, { method: 'DELETE' });
+    showToast('Agent deleted');
+    evBackToAgents();
+    await evLoadAgents();
+  } catch (e) { showToast(e.message, 'error'); }
+}
+function evGoTestCall() {
+  evSwitchTab('testcall');
+  if (EV_EDITING_ID && evEl('ev-tc-type').value === 'ai') evEl('ev-tc-agent').value = EV_EDITING_ID;
+}
+
+/* ── test chat (text) ── */
+let EV_CHAT_HISTORY = [];
+function evAppendChat(role, text, agentName) {
+  const log = evEl('ev-chat-log');
+  const div = document.createElement('div');
+  div.className = 'chat-bubble ' + (role === 'agent' ? 'in' : 'out');
+  div.innerHTML = `<b style="font-size:10.5px;">${role === 'agent' ? esc(agentName) : 'You'}</b><br>${esc(text)}`;
+  log.appendChild(div);
+  log.scrollTop = log.scrollHeight;
+}
+function evOpenTestChat() {
+  const a = EV_AGENTS.find(x => x._id === EV_EDITING_ID);
+  if (!a) { showToast('Save the agent first, then test it', 'error'); return; }
+  EV_CHAT_HISTORY = [];
+  evEl('ev-chat-title').textContent = 'Chat with ' + a.name;
+  evEl('ev-chat-log').innerHTML = '';
+  const opening = (a.opening_line || '').replace(/\{\{.*?\}\}/g, '').trim() || 'Hi, how can I help you today?';
+  evAppendChat('agent', opening, a.name);
+  EV_CHAT_HISTORY.push({ role: 'agent', text: opening });
+  evEl('ev-chat-modal').classList.add('open');
+  setTimeout(() => evEl('ev-chat-input').focus(), 100);
+}
+async function evSendChat(e) {
+  e.preventDefault();
+  const a = EV_AGENTS.find(x => x._id === EV_EDITING_ID);
+  const input = evEl('ev-chat-input');
+  const text = input.value.trim();
+  if (!text || !a) return;
+  evAppendChat('user', text, a.name);
+  EV_CHAT_HISTORY.push({ role: 'user', text });
+  input.value = ''; input.disabled = true;
+  try {
+    const d = await evApi(`/api/agents/${a._id}/test-chat`, { method: 'POST', body: JSON.stringify({ message: text, history: EV_CHAT_HISTORY }) });
+    evAppendChat('agent', d.reply, a.name);
+    EV_CHAT_HISTORY.push({ role: 'agent', text: d.reply });
+  } catch (err) { showToast(err.message, 'error'); }
+  finally { input.disabled = false; input.focus(); }
+}
+
+/* ── test call ── */
+function evRenderTestCallAgents() {
+  const typeEl = evEl('ev-tc-type'), sel = evEl('ev-tc-agent');
+  if (!typeEl || !sel) return;
+  const type = typeEl.value, prev = sel.value;
+  const list = type === 'ivr' ? EV_AGENTS.filter(a => a.ivr_audio_url) : EV_AGENTS;
+  sel.innerHTML = list.map(a => `<option value="${a._id}">${esc(a.name)}${a.ivr_audio_url && type === 'ivr' ? ' 🔊' : ''}</option>`).join('')
+    || `<option value="" disabled selected>${type === 'ivr' ? 'No agent has an IVR recording yet' : 'Create an agent first'}</option>`;
+  if (list.find(a => a._id === prev)) sel.value = prev;
+  evEl('ev-tc-type-hint').textContent = type === 'ivr'
+    ? "Eva plays the agent's IVR recording, waits ~5s for a reply, then hangs up. Only agents with an IVR recording are listed. VoiceLink only."
+    : 'Eva talks to the person live using the selected agent.';
+}
+async function evLoadProviderHint() {
+  try {
+    const d = await evApi('/api/voip');
+    const p = d.active_provider || 'vanisetu';
+    evEl('ev-tc-hint').textContent =
+      p === 'voicelink' ? 'Enter as a plain 10-digit number — e.g. 9876543210. No +91, no 91, no leading 0.' :
+      p === 'twilio'    ? 'Enter in full international format — e.g. +919876543210.' :
+                          'Enter as 0 followed by the 10-digit number — e.g. 09876543210. No +91 or 91 needed.';
+  } catch { /* silent */ }
+}
+async function evSendTestCall(e) {
+  e.preventDefault();
+  const call_type = evEl('ev-tc-type').value;
+  const agent_id = evEl('ev-tc-agent').value;
+  const name = evEl('ev-tc-name').value.trim();
+  const phone = evEl('ev-tc-phone').value.trim();
+  if (!agent_id) { showToast(call_type === 'ivr' ? 'Pick an agent that has an IVR recording' : 'Create a voice agent first', 'error'); return; }
+  if (!phone) { showToast('Phone number is required', 'error'); return; }
+  const st = evEl('ev-tc-status');
+  st.textContent = 'Calling…';
+  try {
+    await evApi('/api/test-call', { method: 'POST', body: JSON.stringify({ agent_id, name, phone, call_type }) });
+    st.textContent = 'Call placed ✓ — check this lead\'s Call Logs';
+    showToast(call_type === 'ivr' ? 'IVR call placed' : 'Call placed', 'success');
+    setTimeout(() => st.textContent = '', 4000);
+    evLoadMinutes();
+  } catch (err) {
+    st.textContent = '';
+    if (err.status === 402 && err.data && err.data.plan_blocked) showPlanBlockedModal(err.data);
+    else showToast(err.message, 'error');
+  }
+}
+
+/* ── IVR ── */
+let EV_IVR_AGENT_ID = null;
+const EV_REC = { mr: null, stream: null, chunks: [], blob: null, tick: null, autoStop: null, startedAt: 0 };
+function evIvrAgent() { return EV_AGENTS.find(a => a._id === EV_IVR_AGENT_ID) || null; }
+function evRenderIvrAgentSelect() {
+  const sel = evEl('ev-ivr-agent');
+  if (!sel) return;
+  const prev = EV_IVR_AGENT_ID || sel.value;
+  sel.innerHTML = EV_AGENTS.map(a => `<option value="${a._id}">${esc(a.name)}</option>`).join('')
+    || '<option value="" disabled selected>Create an agent first</option>';
+  if (EV_AGENTS.find(a => a._id === prev)) sel.value = prev;
+  const changed = (sel.value || null) !== EV_IVR_AGENT_ID;
+  EV_IVR_AGENT_ID = sel.value || null;
+  if (changed) evOnIvrAgentChange(); else evIvrRenderCurrent();
+}
+function evOnIvrAgentChange() {
+  EV_IVR_AGENT_ID = evEl('ev-ivr-agent').value || null;
+  const a = evIvrAgent();
+  evEl('ev-ivr-text').value = a ? (a.ivr_text || '') : '';
+  evEl('ev-ivr-gender').value = (a && a.ivr_gender) ? a.ivr_gender : 'female';
+  evEl('ev-ivr-speed').value = (a && a.ivr_speed) ? a.ivr_speed : 1;
+  evUpdateIvrSpeed();
+  evIvrResetRecording();
+  evIvrRenderCurrent();
+}
+function evUpdateIvrSpeed() {
+  evEl('ev-ivr-speed-val').textContent = parseFloat(evEl('ev-ivr-speed').value).toFixed(2) + '×';
+}
+function evIvrReplaceAgent(agent) {
+  const i = EV_AGENTS.findIndex(a => a._id === agent._id);
+  if (i >= 0) EV_AGENTS[i] = agent;
+  evRenderAgentList(); evRenderTestCallAgents(); evIvrRenderCurrent();
+}
+function evIvrRenderCurrent() {
+  const a = evIvrAgent();
+  const has = !!(a && a.ivr_audio_url);
+  const audio = evEl('ev-ivr-audio');
+  evEl('ev-ivr-current').style.display = has ? 'block' : 'none';
+  evEl('ev-ivr-noaudio').style.display = has ? 'none' : 'block';
+  if (has) {
+    if (audio.dataset.url !== a.ivr_audio_url) { audio.pause(); audio.src = a.ivr_audio_url; audio.dataset.url = a.ivr_audio_url; }
+    evEl('ev-ivr-source').textContent = a.ivr_source === 'recorded' ? '· your own recording' : '· AI voice (Sarvam)';
+  } else {
+    audio.pause(); audio.removeAttribute('src'); audio.dataset.url = ''; audio.load();
+  }
+  const chk = evEl('ev-ivr-enabled');
+  chk.checked = !!(a && a.ivr_enabled && has);
+  chk.disabled = !has;
+  evEl('ev-ivr-gen-btn').textContent = has ? '🔄 Regenerate audio' : '🎙 Generate audio';
+}
+async function evIvrGenerate() {
+  const a = evIvrAgent();
+  if (!a) { showToast('Create an agent first', 'error'); return; }
+  const text = evEl('ev-ivr-text').value.trim();
+  if (!text) { showToast('Enter the IVR text first', 'error'); return; }
+  const btn = evEl('ev-ivr-gen-btn');
+  btn.disabled = true; btn.textContent = 'Generating…';
+  try {
+    const d = await evApi(`/api/agents/${a._id}/ivr/generate`, { method: 'POST', body: JSON.stringify({
+      text, gender: evEl('ev-ivr-gender').value, speed: parseFloat(evEl('ev-ivr-speed').value),
+    })});
+    evIvrReplaceAgent(d.agent);
+    showToast('IVR audio generated & saved', 'success');
+  } catch (e) { showToast(e.message, 'error'); }
+  finally { btn.disabled = false; evIvrRenderCurrent(); }
+}
+async function evSaveIvrEnabled() {
+  const a = evIvrAgent();
+  if (!a) return;
+  const chk = evEl('ev-ivr-enabled');
+  try {
+    const d = await evApi(`/api/agents/${a._id}/ivr/settings`, { method: 'POST', body: JSON.stringify({ ivr_enabled: chk.checked }) });
+    evIvrReplaceAgent(d.agent);
+    showToast(chk.checked ? 'IVR mode ON for this agent' : 'IVR mode OFF — normal AI calls', 'success');
+  } catch (e) { showToast(e.message, 'error'); evIvrRenderCurrent(); }
+}
+async function evIvrDelete() {
+  const a = evIvrAgent();
+  if (!a || !confirm('Remove the IVR audio for this agent?')) return;
+  try {
+    const d = await evApi(`/api/agents/${a._id}/ivr`, { method: 'DELETE' });
+    evIvrReplaceAgent(d.agent);
+    showToast('IVR audio removed');
+  } catch (e) { showToast(e.message, 'error'); }
+}
+function evIvrResetRecording() {
+  if (EV_REC.mr && EV_REC.mr.state === 'recording') { try { EV_REC.mr.onstop = null; EV_REC.mr.stop(); } catch (e) {} }
+  if (EV_REC.stream) EV_REC.stream.getTracks().forEach(t => t.stop());
+  clearInterval(EV_REC.tick); clearTimeout(EV_REC.autoStop);
+  EV_REC.mr = null; EV_REC.stream = null; EV_REC.chunks = []; EV_REC.blob = null;
+  const audio = evEl('ev-ivr-rec-audio'); if (audio) { audio.pause(); audio.removeAttribute('src'); }
+  const wrap = evEl('ev-ivr-rec-preview'); if (wrap) wrap.style.display = 'none';
+  const start = evEl('ev-ivr-rec-start'); if (start) start.style.display = '';
+  const stop = evEl('ev-ivr-rec-stop'); if (stop) stop.style.display = 'none';
+  const timer = evEl('ev-ivr-rec-timer'); if (timer) timer.textContent = '';
+}
+async function evIvrStartRec() {
+  if (!evIvrAgent()) { showToast('Create an agent first', 'error'); return; }
+  if (!navigator.mediaDevices || !window.MediaRecorder) { showToast('Recording is not supported in this browser', 'error'); return; }
+  try {
+    evIvrResetRecording();
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    EV_REC.stream = stream; EV_REC.chunks = [];
+    const mr = new MediaRecorder(stream);
+    EV_REC.mr = mr;
+    mr.ondataavailable = ev => { if (ev.data && ev.data.size) EV_REC.chunks.push(ev.data); };
+    mr.onstop = async () => {
+      stream.getTracks().forEach(t => t.stop());
+      clearInterval(EV_REC.tick); clearTimeout(EV_REC.autoStop);
+      try {
+        const raw = new Blob(EV_REC.chunks, { type: mr.mimeType || 'audio/webm' });
+        EV_REC.blob = await evBlobToWav16k(raw);
+        evEl('ev-ivr-rec-audio').src = URL.createObjectURL(EV_REC.blob);
+        evEl('ev-ivr-rec-preview').style.display = 'block';
+        evEl('ev-ivr-rec-timer').textContent = '';
+      } catch (err) { showToast('Could not process the recording: ' + err.message, 'error'); }
+      evEl('ev-ivr-rec-start').style.display = '';
+      evEl('ev-ivr-rec-stop').style.display = 'none';
+    };
+    mr.start();
+    EV_REC.startedAt = Date.now();
+    evEl('ev-ivr-rec-start').style.display = 'none';
+    evEl('ev-ivr-rec-stop').style.display = '';
+    EV_REC.tick = setInterval(() => {
+      const s = Math.floor((Date.now() - EV_REC.startedAt) / 1000);
+      evEl('ev-ivr-rec-timer').innerHTML = `<span class="ev-rec-dot"></span>Recording ${s}s / 60s`;
+    }, 250);
+    EV_REC.autoStop = setTimeout(evIvrStopRec, 60000);
+  } catch (e) { showToast('Microphone access denied or unavailable', 'error'); }
+}
+function evIvrStopRec() {
+  if (EV_REC.mr && EV_REC.mr.state === 'recording') EV_REC.mr.stop();
+  evEl('ev-ivr-rec-timer').textContent = 'Processing…';
+}
+async function evBlobToWav16k(blob) {
+  const buf = await blob.arrayBuffer();
+  const ctx = new (window.AudioContext || window.webkitAudioContext)();
+  const decoded = await ctx.decodeAudioData(buf);
+  ctx.close();
+  const rate = 16000;
+  const offline = new OfflineAudioContext(1, Math.max(1, Math.ceil(decoded.duration * rate)), rate);
+  const src = offline.createBufferSource();
+  src.buffer = decoded; src.connect(offline.destination); src.start();
+  const rendered = await offline.startRendering();
+  return evEncodeWav16(rendered.getChannelData(0), rate);
+}
+function evEncodeWav16(samples, rate) {
+  const buffer = new ArrayBuffer(44 + samples.length * 2);
+  const v = new DataView(buffer);
+  const w = (o, s) => { for (let i = 0; i < s.length; i++) v.setUint8(o + i, s.charCodeAt(i)); };
+  w(0, 'RIFF'); v.setUint32(4, 36 + samples.length * 2, true); w(8, 'WAVE'); w(12, 'fmt ');
+  v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+  v.setUint32(24, rate, true); v.setUint32(28, rate * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true);
+  w(36, 'data'); v.setUint32(40, samples.length * 2, true);
+  let off = 44;
+  for (let i = 0; i < samples.length; i++, off += 2) {
+    const s = Math.max(-1, Math.min(1, samples[i]));
+    v.setInt16(off, s < 0 ? s * 0x8000 : s * 0x7FFF, true);
+  }
+  return new Blob([v], { type: 'audio/wav' });
+}
+async function evIvrSaveRecording() {
+  const a = evIvrAgent();
+  if (!a || !EV_REC.blob) { showToast('Record something first', 'error'); return; }
+  const btn = evEl('ev-ivr-rec-save');
+  btn.disabled = true; btn.textContent = 'Saving…';
+  try {
+    const fd = new FormData();
+    fd.append('file', EV_REC.blob, 'ivr.wav');
+    const res = await fetch(`/api/agents/${a._id}/ivr/upload`, { method: 'POST', body: fd });
+    const d = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(d.error || 'Upload failed');
+    evIvrReplaceAgent(d.agent);
+    evIvrResetRecording();
+    showToast('Recording saved as IVR audio', 'success');
+  } catch (e) { showToast(e.message, 'error'); }
+  finally { btn.disabled = false; btn.textContent = '💾 Save as IVR audio'; }
+}
+
+/* ════════════════════════════════════════════════
+   MEETINGS → tabs + MEETING TEMPLATES
+════════════════════════════════════════════════ */
+const MT_WEEKDAYS = ["monday","tuesday","wednesday","thursday","friday","saturday","sunday"];
+let MT_SLOTS = [];
+let MT_EDIT = false;
+
+function mpSwitchTab(tab) {
+  document.querySelectorAll('#mp-tabs .ld-tab').forEach(t => t.classList.toggle('active', t.dataset.tab === tab));
+  document.querySelectorAll('[id^="mp-pane-"]').forEach(p => p.classList.toggle('active', p.id === 'mp-pane-' + tab));
+  if (tab === 'templates') mtLoad();
+}
+function mtToggleEdit() {
+  MT_EDIT = !MT_EDIT;
+  evEl('mt-edit-btn').textContent = MT_EDIT ? 'Done editing' : 'Edit availability';
+  mtRenderSlots();
+}
+async function mtLoad() {
+  try {
+    const d = await evApi('/api/meeting-template');
+    const t = d.template;
+    if (t) {
+      evEl('mt-duration').value = t.duration_minutes;
+      evEl('mt-link').value = t.meet_link || '';
+      evEl('mt-admin-wa').value = t.admin_whatsapp || '';
+      MT_SLOTS = t.slots || [];
+    } else {
+      MT_SLOTS = MT_WEEKDAYS.slice(0, 5).map(d => ({ day: d, start: "09:00", end: "18:00", available: true }));
+    }
+    mtRenderSlots();
+  } catch (e) { showToast(e.message, 'error'); }
+}
+function mtRenderSlots() {
+  const box = evEl('mt-slots');
+  if (!MT_SLOTS.length) {
+    box.innerHTML = '<div class="ev-hint" style="padding:14px;">No time slots yet — click "+ Add time slot".</div>';
+    return;
+  }
+  const dis = MT_EDIT ? '' : 'disabled';
+  box.innerHTML = MT_SLOTS.map((s, i) => `
+    <div class="mt-slot">
+      <select class="form-input" style="width:140px;" ${dis} onchange="MT_SLOTS[${i}].day=this.value">
+        ${MT_WEEKDAYS.map(d => `<option value="${d}" ${s.day === d ? 'selected' : ''}>${d[0].toUpperCase() + d.slice(1)}</option>`).join('')}
+      </select>
+      <input class="form-input" style="width:90px;" value="${esc(s.start)}" ${dis} onchange="MT_SLOTS[${i}].start=this.value" placeholder="09:00">
+      <span class="ev-hint" style="margin:0;">to</span>
+      <input class="form-input" style="width:90px;" value="${esc(s.end)}" ${dis} onchange="MT_SLOTS[${i}].end=this.value" placeholder="18:00">
+      <label class="ev-inline-check"><input type="checkbox" ${s.available !== false ? 'checked' : ''} ${dis} onchange="MT_SLOTS[${i}].available=this.checked"> Available</label>
+      ${MT_EDIT ? `<button type="button" class="btn btn-danger btn-sm" style="margin-left:auto;" onclick="mtRemoveSlot(${i})">Remove</button>` : ''}
+    </div>`).join('');
+}
+function mtAddSlot() {
+  MT_SLOTS.push({ day: "monday", start: "09:00", end: "18:00", available: true });
+  MT_EDIT = true;
+  evEl('mt-edit-btn').textContent = 'Done editing';
+  mtRenderSlots();
+}
+function mtRemoveSlot(i) { MT_SLOTS.splice(i, 1); mtRenderSlots(); }
+async function mtSave(e) {
+  e.preventDefault();
+  try {
+    await evApi('/api/meeting-template', { method: 'POST', body: JSON.stringify({
+      duration_minutes: parseInt(evEl('mt-duration').value || '30'),
+      meet_link: evEl('mt-link').value.trim(),
+      admin_whatsapp: evEl('mt-admin-wa').value.trim(),
+      slots: MT_SLOTS,
+    })});
+    showToast('Meeting template saved ✓', 'success');
+  } catch (err) { showToast(err.message, 'error'); }
 }
 
 document.querySelectorAll('.modal-overlay').forEach(overlay => {
