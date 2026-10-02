@@ -1500,7 +1500,23 @@ body.nav-collapsed .collapse-btn svg { transform: rotate(180deg); }
                     <select class="form-input" id="ev-a-language">
                       <option value="auto">Auto-detect (mirror the lead)</option>
                       <option value="en">English only</option>
-                      <option value="hi">Hindi only</option>
+                      <option value="hi">Hindi / Hinglish</option>
+                      <optgroup label="Dialects (Hindi voice)">
+                        <option value="hr">Haryanvi</option>
+                        <option value="raj">Rajasthani</option>
+                        <option value="bho">Bhojpuri</option>
+                      </optgroup>
+                      <optgroup label="Indian languages">
+                        <option value="pa">Punjabi (ਪੰਜਾਬੀ)</option>
+                        <option value="gu">Gujarati (ગુજરાતી)</option>
+                        <option value="mr">Marathi (मराठी)</option>
+                        <option value="bn">Bengali (বাংলা)</option>
+                        <option value="ta">Tamil (தமிழ்)</option>
+                        <option value="te">Telugu (తెలుగు)</option>
+                        <option value="kn">Kannada (ಕನ್ನಡ)</option>
+                        <option value="ml">Malayalam (മലയാളം)</option>
+                        <option value="od">Odia (ଓଡ଼ିଆ)</option>
+                      </optgroup>
                     </select></div>
                 </div>
                 <div class="st-section">
@@ -1613,6 +1629,29 @@ body.nav-collapsed .collapse-btn svg { transform: rotate(180deg); }
                 <div class="ev-grid-2">
                   <div>
                     <div class="st-subtitle">1 · Generate with AI voice</div>
+                    <div class="form-row" style="margin-top:12px;"><label>IVR language</label>
+                      <select class="form-input" id="ev-ivr-language">
+                        <option value="auto">Auto (detect from the text)</option>
+                        <option value="en">English</option>
+                        <option value="hi">Hindi</option>
+                        <optgroup label="Dialects (Hindi voice)">
+                          <option value="hr">Haryanvi</option>
+                          <option value="raj">Rajasthani</option>
+                          <option value="bho">Bhojpuri</option>
+                        </optgroup>
+                        <optgroup label="Indian languages">
+                          <option value="pa">Punjabi</option>
+                          <option value="gu">Gujarati</option>
+                          <option value="mr">Marathi</option>
+                          <option value="bn">Bengali</option>
+                          <option value="ta">Tamil</option>
+                          <option value="te">Telugu</option>
+                          <option value="kn">Kannada</option>
+                          <option value="ml">Malayalam</option>
+                          <option value="od">Odia</option>
+                        </optgroup>
+                      </select>
+                      <div class="ev-hint">Write the IVR text in this language's own script (e.g. Gujarati text in Gujarati letters). The lead's reply is also understood in this language.</div></div>
                     <div class="form-row" style="margin-top:12px;"><label>IVR text</label>
                       <textarea class="form-input" id="ev-ivr-text" rows="6" style="resize:vertical;" placeholder="Namaste! This is a quick call from ABC Realty. Are you still looking for a 2BHK? Please say yes or no."></textarea>
                       <div class="ev-hint">Same audio is played to every lead (merge tags like {{name}} are not supported).</div></div>
@@ -6408,6 +6447,7 @@ function evOnIvrAgentChange() {
   const a = evIvrAgent();
   evEl('ev-ivr-text').value = a ? (a.ivr_text || '') : '';
   evEl('ev-ivr-gender').value = (a && a.ivr_gender) ? a.ivr_gender : 'female';
+  evEl('ev-ivr-language').value = (a && a.ivr_language) ? a.ivr_language : 'auto';
   evEl('ev-ivr-speed').value = (a && a.ivr_speed) ? a.ivr_speed : 1;
   evUpdateIvrSpeed();
   evIvrResetRecording();
@@ -6447,7 +6487,8 @@ async function evIvrGenerate() {
   btn.disabled = true; btn.textContent = 'Generating…';
   try {
     const d = await evApi(`/api/agents/${a._id}/ivr/generate`, { method: 'POST', body: JSON.stringify({
-      text, gender: evEl('ev-ivr-gender').value, speed: parseFloat(evEl('ev-ivr-speed').value),
+      text, gender: evEl('ev-ivr-gender').value, language: evEl('ev-ivr-language').value,
+      speed: parseFloat(evEl('ev-ivr-speed').value),
     })});
     evIvrReplaceAgent(d.agent);
     showToast('IVR audio generated & saved', 'success');

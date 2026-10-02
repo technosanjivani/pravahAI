@@ -120,7 +120,66 @@ DEFAULT_AGENT_TASKS    = {"book_meeting": False, "site_visit": False}
 # Every language Eva's voice pipeline supports (native-script replies +
 # matching Sarvam TTS voice). "auto" mirrors whatever the lead speaks.
 # --- NEW ---
-AGENT_LANGUAGE_CHOICES = {"auto", "en", "hi"}
+# code -> label, Sarvam TTS/STT language code, script the LLM should write in (None = Roman / Hinglish).
+# Haryanvi / Rajasthani / Bhojpuri have no separate Sarvam voice, so they use the Hindi (hi-IN) voice
+# with dialect-style text. Change "script" to None on a dialect if you prefer Roman-script text.
+AGENT_LANGUAGES = {
+    "en":  {"label": "English",    "tts": "en-IN", "script": None},
+    "hi":  {"label": "Hindi",      "tts": "hi-IN", "script": None},
+    "hr":  {"label": "Haryanvi",   "tts": "hi-IN", "script": "Devanagari", "dialect": True},
+    "raj": {"label": "Rajasthani", "tts": "hi-IN", "script": "Devanagari", "dialect": True},
+    "bho": {"label": "Bhojpuri",   "tts": "hi-IN", "script": "Devanagari", "dialect": True},
+    "pa":  {"label": "Punjabi",    "tts": "pa-IN", "script": "Gurmukhi"},
+    "gu":  {"label": "Gujarati",   "tts": "gu-IN", "script": "Gujarati"},
+    "mr":  {"label": "Marathi",    "tts": "mr-IN", "script": "Devanagari"},
+    "bn":  {"label": "Bengali",    "tts": "bn-IN", "script": "Bengali"},
+    "ta":  {"label": "Tamil",      "tts": "ta-IN", "script": "Tamil"},
+    "te":  {"label": "Telugu",     "tts": "te-IN", "script": "Telugu"},
+    "kn":  {"label": "Kannada",    "tts": "kn-IN", "script": "Kannada"},
+    "ml":  {"label": "Malayalam",  "tts": "ml-IN", "script": "Malayalam"},
+    "od":  {"label": "Odia",       "tts": "od-IN", "script": "Odia"},
+}
+AGENT_LANGUAGE_CHOICES = {"auto"} | set(AGENT_LANGUAGES)
+
+# Used when language == "auto": pick the voice from the script the text is written in.
+_SCRIPT_TO_SARVAM = [
+    (re.compile(r"[\u0900-\u097F]"), "hi-IN"),   # Devanagari
+    (re.compile(r"[\u0980-\u09FF]"), "bn-IN"),   # Bengali
+    (re.compile(r"[\u0A00-\u0A7F]"), "pa-IN"),   # Gurmukhi
+    (re.compile(r"[\u0A80-\u0AFF]"), "gu-IN"),   # Gujarati
+    (re.compile(r"[\u0B00-\u0B7F]"), "od-IN"),   # Odia
+    (re.compile(r"[\u0B80-\u0BFF]"), "ta-IN"),   # Tamil
+    (re.compile(r"[\u0C00-\u0C7F]"), "te-IN"),   # Telugu
+    (re.compile(r"[\u0C80-\u0CFF]"), "kn-IN"),   # Kannada
+    (re.compile(r"[\u0D00-\u0D7F]"), "ml-IN"),   # Malayalam
+]
+
+
+def sarvam_lang_code(language: str, text: str = "", default: str = "hi-IN") -> str:
+    """Agent/IVR language key -> Sarvam language code. 'auto' is detected from the text's script."""
+    cfg = AGENT_LANGUAGES.get(language)
+    if cfg:
+        return cfg["tts"]
+    for rx, code in _SCRIPT_TO_SARVAM:
+        if rx.search(text or ""):
+            return code
+    return default
+
+
+def agent_language_prompt(language: str) -> str:
+    """Prompt line telling the LLM which language/script to reply in ('' for auto)."""
+    cfg = AGENT_LANGUAGES.get(language)
+    if not cfg:
+        return ""
+    if language == "en":
+        return "Reply in English only."
+    if not cfg["script"]:
+        return "Reply in casual Hindi written in Roman letters (Hinglish), never Devanagari."
+    rule = (f"Reply only in casual, natural spoken {cfg['label']}, written in {cfg['script']} script "
+            f"(never Roman letters), the way people actually talk on a phone call.")
+    if cfg.get("dialect"):
+        rule += f" Use real {cfg['label']} words, grammar and tone, not standard textbook Hindi."
+    return rule
 
 def upload_media_to_cloudinary(file_storage, resource_type="auto"):
     if not (CLOUDINARY_CLOUD_NAME and CLOUDINARY_API_KEY and CLOUDINARY_API_SECRET):
@@ -260,12 +319,12 @@ IVR_WAIT_SECS         = float(os.getenv("IVR_WAIT_SECS", "5"))
 IVR_MAX_UPLOAD_BYTES  = 15 * 1024 * 1024
 
 
-def sarvam_ivr_tts(text: str, gender: str, speed: float) -> dict:
+def sarvam_ivr_tts(text: str, gender: str, speed: float, language: str = "auto") -> dict:
     """Generates IVR audio with Sarvam bulbul v3. Returns {"success", "audio" (WAV bytes)} or {"success": False, "error"}."""
     if not SARVAM_API_KEY:
         return {"success": False, "error": "SARVAM_API_KEY is not set in Pravah's .env"}
     speaker = IVR_VOICE_MALE if gender == "male" else IVR_VOICE_FEMALE
-    lang = "hi-IN" if re.search(r"[\u0900-\u097F]", text) else IVR_DEFAULT_LANG
+    lang = sarvam_lang_code(language, text, default=IVR_DEFAULT_LANG)
     pace = max(0.5, min(2.0, float(speed or 1.0)))
     try:
         resp = requests.post(
@@ -372,7 +431,7 @@ def sarvam_opening_tts(text: str, gender: str, language: str) -> dict:
     if not SARVAM_API_KEY:
         return {"success": False, "error": "SARVAM_API_KEY is not set in Pravah's .env"}
     speaker = IVR_VOICE_MALE if gender == "male" else IVR_VOICE_FEMALE
-    lang = "en-IN" if language == "en" else "hi-IN"
+    lang = sarvam_lang_code(language, text, default="hi-IN")
     try:
         resp = requests.post(
             SARVAM_TTS_URL,
@@ -1450,6 +1509,9 @@ def generate_agent_test_reply(agent: dict, incoming_message: str, history: list)
     base_prompt = (agent.get("system_prompt") or "").strip() or (
         "You are a friendly, concise voice sales agent."
     )
+    _lang_rule = agent_language_prompt(agent.get("language"))
+    if _lang_rule:
+        base_prompt += "\n\n" + _lang_rule
     system = (
         f"{base_prompt}\n\n"
         "NOTE: This is a text-based test chat with the account owner, standing in "
@@ -7383,6 +7445,7 @@ def place_outbound_call(owner_id, lead, agent, voip, campaigns_col, calls_col, c
             "audio_url": agent["ivr_audio_url"],
             "wait_secs": IVR_WAIT_SECS,
             "text": agent.get("ivr_text", ""),
+            "language": agent.get("ivr_language", "auto"),
         }
 
     if active_provider == "voicelink":
@@ -7545,6 +7608,7 @@ def init_eva(app, db, users_col, leads_col):
             "ivr_text": a.get("ivr_text", ""),
             "ivr_gender": a.get("ivr_gender", "female"),
             "ivr_speed": a.get("ivr_speed", 1.0),
+            "ivr_language": a.get("ivr_language", "auto"),
             # ---- Opening-line audio ----
             "opening_audio_url": a.get("opening_audio_url", ""),
             "opening_audio_text": a.get("opening_audio_text", ""),
@@ -7813,6 +7877,7 @@ def init_eva(app, db, users_col, leads_col):
         data = request.get_json(silent=True) or {}
         text = (data.get("text") or "").strip()
         gender = data.get("gender") if data.get("gender") in ("male", "female") else "female"
+        language = data.get("language") if data.get("language") in AGENT_LANGUAGE_CHOICES else "auto"
         try:
             speed = max(0.5, min(2.0, float(data.get("speed", 1.0))))
         except (TypeError, ValueError):
@@ -7822,16 +7887,21 @@ def init_eva(app, db, users_col, leads_col):
         if len(text) > IVR_MAX_TEXT_CHARS:
             return jsonify({"error": f"Text is too long (max {IVR_MAX_TEXT_CHARS} characters)"}), 400
 
-        tts = sarvam_ivr_tts(text, gender, speed)
+        tts = sarvam_ivr_tts(text, gender, speed, language)
         if not tts.get("success"):
             return jsonify({"error": tts.get("error", "TTS failed")}), 400
 
         saved, err = _ivr_store_audio(oid, agent, tts["audio"], {
-            "ivr_source": "tts", "ivr_text": text, "ivr_gender": gender, "ivr_speed": speed,
+            "ivr_source": "tts", "ivr_text": text, "ivr_gender": gender,
+            "ivr_speed": speed, "ivr_language": language,
         })
         if err:
             return jsonify({"error": err}), 400
         return jsonify({"agent": serialize_agent(saved)})
+
+
+
+
 
     @app.route("/api/agents/<agent_id>/ivr/upload", methods=["POST"])
     @login_required
