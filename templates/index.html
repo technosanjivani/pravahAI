@@ -3,8 +3,8 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>PravahAI — The Complete BusinessOS for Conversations</title>
-<meta name="description" content="PravahAI unifies WhatsApp, Email, Voice and Web into one continuous flow of conversation — the complete BusinessOS for real estate, import-export, tech agencies and more.">
+<title>PravahAI — AI Sales Automation for Real Estate</title>
+<meta name="description" content="PravahAI replies to every property enquiry within seconds on WhatsApp, voice and email — qualifies the buyer, shares matching listings and offers your available slots. AI sales automation for real estate.">
 
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -117,7 +117,7 @@ section{ position:relative; }
 /* ---------- hero ---------- */
 .hero{ padding:168px 0 100px; overflow:hidden; }
 .hero .wrap{ display:grid; grid-template-columns:1.05fr .95fr; gap:60px; align-items:center; }
-.hero h1{ font-size:clamp(38px,5vw,60px); line-height:1.08; margin-bottom:22px; }
+.hero h1{ font-size:clamp(32px,3.9vw,46px); line-height:1.14; margin-bottom:20px; letter-spacing:-.02em; }
 .hero h1 .flow-word{ font-style:italic; font-weight:500; background:linear-gradient(120deg,var(--accent-1),var(--accent-2)); -webkit-background-clip:text; background-clip:text; color:transparent; }
 .hero p.lead{ font-size:18px; color:var(--muted); line-height:1.65; max-width:480px; margin-bottom:34px; }
 .hero-cta{ display:flex; gap:14px; flex-wrap:wrap; margin-bottom:38px; }
@@ -132,12 +132,6 @@ section{ position:relative; }
 @keyframes fade-up{ to{ opacity:1; transform:translateY(0);} }
 
 /* ---------- channel strip ---------- */
-.channels{ padding:36px 0; border-top:1px solid var(--line); border-bottom:1px solid var(--line); }
-.channels .wrap{ display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:24px; }
-.channels .label{ font-size:13px; color:var(--faint); font-weight:700; letter-spacing:.05em; text-transform:uppercase; }
-.channel-icons{ display:flex; gap:36px; flex-wrap:wrap; }
-.channel-icons div{ display:flex; align-items:center; gap:8px; font-size:14px; font-weight:600; color:var(--muted); }
-.channel-icons svg{ width:20px; height:20px; stroke:var(--accent-1); }
 
 /* ---------- section shell ---------- */
 .section{ padding:110px 0; }
@@ -210,8 +204,10 @@ section{ position:relative; }
 .stat p{ color:var(--muted); font-size:14px; }
 
 /* ---------- pricing ---------- */
-.pricing-grid{ display:grid; grid-template-columns:repeat(3,1fr); gap:24px; align-items:stretch; }
-.price-card{
+.pricing-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:18px;align-items:stretch}
+@media (max-width:1080px){.pricing-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:640px){.pricing-grid{grid-template-columns:1fr}}
+.price-card{padding:26px 22px;
     background:var(--card); border:1.5px solid var(--line); border-radius:20px; padding:36px 30px;
     display:flex; flex-direction:column; transition:transform .3s var(--ease), box-shadow .3s var(--ease), border-color .3s;
 }
@@ -219,12 +215,73 @@ section{ position:relative; }
 .price-card.featured{ border-color:var(--accent-1); position:relative; background:linear-gradient(180deg, #fff, #f7faff); }
 .price-badge{ position:absolute; top:-13px; left:50%; transform:translateX(-50%); background:linear-gradient(120deg,var(--accent-1),var(--accent-2)); color:#fff; font-size:11.5px; font-weight:700; letter-spacing:.04em; text-transform:uppercase; padding:6px 16px; border-radius:20px; }
 .price-card .plan{ font-size:14px; font-weight:700; color:var(--muted); text-transform:uppercase; letter-spacing:.05em; margin-bottom:14px; }
-.price-card .price{ font-family:'Fraunces',serif; font-size:42px; margin-bottom:6px; }
-.price-card .price span{ font-family:'Manrope',sans-serif; font-size:14px; color:var(--muted); font-weight:600; }
+.price-card .was{ font-family:'Manrope',sans-serif; font-size:15px; font-weight:600; color:var(--faint);
+  text-decoration:line-through; text-decoration-thickness:1.5px; margin-bottom:2px; display:block; }
+.price-card .price{ font-family:'Fraunces',serif; font-size:31px; margin-bottom:5px; letter-spacing:-.01em; }
+.price-card .save{ display:inline-block; font-size:10.5px; font-weight:800; letter-spacing:.07em;
+  text-transform:uppercase; color:#0f7a4a; background:rgba(16,160,90,.12); padding:3px 9px;
+  border-radius:99px; margin-bottom:10px; }
+.price-card .price span{ font-family:'Manrope',sans-serif; font-size:13px; color:var(--muted); font-weight:600; }
 .price-card .desc{ color:var(--muted); font-size:14px; margin-bottom:26px; }
 .price-card ul{ list-style:none; margin-bottom:30px; flex:1; }
 .price-card li{ display:flex; align-items:center; gap:10px; font-size:14.5px; padding:9px 0; border-bottom:1px dashed var(--line); }
 .price-card li svg{ width:16px; height:16px; stroke:var(--accent-1); flex-shrink:0; }
+
+
+
+/* ---------- getting live ---------- */
+.golive{ background:var(--mist); }
+.live-grid{ display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:22px; }
+.live-step{ position:relative; background:#fff; border:1px solid var(--line); border-radius:16px;
+  padding:30px 26px 28px; transition:transform .25s ease, box-shadow .25s ease, border-color .25s ease; }
+.live-step:hover{ transform:translateY(-5px); box-shadow:var(--shadow-lg); border-color:rgba(21,94,239,.25); }
+.live-step .n{ display:inline-flex; align-items:center; justify-content:center; width:38px; height:38px;
+  border-radius:11px; background:linear-gradient(135deg,var(--accent-1),var(--accent-2)); color:#fff;
+  font-family:'Manrope',sans-serif; font-size:14px; font-weight:800; letter-spacing:.02em; margin-bottom:18px; }
+.live-step h3{ font-size:18px; margin-bottom:9px; }
+.live-step p{ font-size:14.5px; color:var(--muted); line-height:1.6; }
+.live-note{ text-align:center; margin-top:26px; font-size:14px; color:var(--faint); }
+@media (max-width:900px){ .live-grid{ grid-template-columns:1fr; } }
+
+/* ---------- plan comparison ---------- */
+.cmp{ margin-top:34px; border:1px solid var(--line); border-radius:16px; background:#fff; overflow:hidden; }
+.cmp summary{ list-style:none; cursor:pointer; display:flex; align-items:center; justify-content:space-between;
+  gap:16px; padding:18px 24px; font-size:15px; color:var(--muted); user-select:none; }
+.cmp summary::-webkit-details-marker{ display:none; }
+.cmp summary strong{ color:var(--ink); font-weight:700; }
+.cmp summary:hover{ background:var(--mist); }
+.cmp .s-ico svg{ width:18px; height:18px; stroke:var(--accent-1); transition:transform .22s ease; }
+.cmp[open] .s-ico svg{ transform:rotate(180deg); }
+.cmp[open] summary{ border-bottom:1px solid var(--line); }
+.cmp-body{ padding:6px 24px 22px; overflow-x:auto; }
+.cmp table{ width:100%; border-collapse:collapse; min-width:720px; }
+.cmp th, .cmp td{ text-align:center; padding:12px 10px; border-bottom:1px solid var(--line); font-size:14px; }
+.cmp th{ font-size:11.5px; font-weight:800; letter-spacing:.08em; text-transform:uppercase; color:var(--faint);
+  padding-top:16px; }
+.cmp th.hl{ color:var(--accent-1); }
+.cmp th.f, .cmp td.f{ text-align:left; width:38%; }
+.cmp td.f .fn{ display:block; font-weight:650; color:var(--ink); line-height:1.3; }
+.cmp td.f .fx{ display:block; font-weight:400; font-size:11.5px; color:var(--faint); line-height:1.4; margin-top:3px; }
+.cmp td.hl{ background:rgba(21,94,239,.04); font-weight:700; color:var(--ink); }
+.cmp tbody tr:last-child td{ border-bottom:none; }
+.cmp .yes{ color:#0f7a4a; font-weight:800; }
+.cmp .no{ color:var(--faint); }
+.cmp-note{ font-size:12.5px; color:var(--faint); margin-top:14px; line-height:1.5; }
+@media (max-width:760px){
+  .cmp-body{ padding:6px 14px 18px; overflow-x:visible; }
+  .cmp table{ min-width:0; display:block; }
+  .cmp thead{ display:none; }
+  .cmp tbody, .cmp tbody tr, .cmp td{ display:block; }
+  .cmp tbody tr{ border:1px solid var(--line); border-radius:12px; padding:13px 15px; margin:12px 0; }
+  .cmp td{ display:flex; align-items:baseline; justify-content:space-between; gap:14px;
+    border:none; padding:6px 0; text-align:right; }
+  .cmp td.f{ display:block; text-align:left; width:auto; padding:0 0 9px; margin-bottom:5px;
+    border-bottom:1px solid var(--line); }
+  .cmp td.hl{ background:transparent; }
+  .cmp td::before{ content:attr(data-p); font-size:10.5px; font-weight:800; letter-spacing:.08em;
+    text-transform:uppercase; color:var(--faint); text-align:left; }
+  .cmp td.hl::before{ color:var(--accent-1); }
+}
 
 /* ---------- cta banner (dark) ---------- */
 .cta-banner{ background:var(--dark); color:#fff; padding:90px 0; text-align:center; position:relative; overflow:hidden; }
@@ -286,8 +343,7 @@ footer{ background:var(--dark); color:rgba(255,255,255,.55); padding:64px 0 30px
     .feature-grid{ grid-template-columns:1fr; }
     .flow-steps{ grid-template-columns:1fr; }
     .stats-grid{ grid-template-columns:1fr 1fr; }
-    .channels .wrap{ justify-content:center; text-align:center; }
-    .footer-grid{ grid-template-columns:1fr; }
+        .footer-grid{ grid-template-columns:1fr; }
     .section{ padding:76px 0; }
     .form-row{ grid-template-columns:1fr; }
 }
@@ -295,6 +351,45 @@ footer{ background:var(--dark); color:rgba(255,255,255,.55); padding:64px 0 30px
 @media (prefers-reduced-motion: reduce){
     *{ animation-duration:.01ms !important; animation-iteration-count:1 !important; transition-duration:.01ms !important; }
 }
+.brand img.mark{height:20px;width:auto;object-fit:contain;display:block}
+
+/* ---- real-estate section (replaces the old image cards) ---- */
+.re-quote{background:linear-gradient(135deg,#0b1e3d,#123a8c);border-radius:18px;
+  padding:30px 34px;margin-bottom:22px;position:relative;overflow:hidden}
+.re-quote::after{content:"";position:absolute;right:-80px;top:-80px;width:300px;height:300px;border-radius:50%;
+  background:radial-gradient(circle,rgba(72,162,234,.34),transparent 66%)}
+.re-quote p{position:relative;z-index:1;margin:0;color:#eaf2fe;font-size:19px;line-height:1.5;
+  font-style:italic;max-width:56ch}
+.re-quote strong{color:#7fd4ff;font-style:normal;font-weight:600}
+.re-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.re-item{background:var(--card,#fff);border:1px solid var(--line,#e4e9f2);border-radius:16px;
+  padding:22px 24px;transition:transform .25s ease,box-shadow .25s ease}
+.re-item:hover{transform:translateY(-3px);box-shadow:0 14px 34px -18px rgba(11,30,61,.4)}
+.re-item h3{margin:0 0 8px;font-size:17px;line-height:1.3}
+.re-item p{margin:0;font-size:14.5px;line-height:1.55;opacity:.82}
+.re-soon{display:flex;gap:14px;flex-wrap:wrap;align-items:baseline;margin-top:20px;
+  background:rgba(21,94,239,.06);border-left:4px solid rgba(21,94,239,.35);
+  padding:15px 20px;border-radius:0 12px 12px 0;font-size:15px}
+.re-soon .k{font-size:11px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;opacity:.55}
+@media (max-width:820px){.re-grid{grid-template-columns:1fr}.re-quote p{font-size:17px}}
+
+/* ---- contact: match the card language used elsewhere ---- */
+.contact-info{ display:flex; flex-direction:column; gap:14px; }
+.contact-info div{ margin-bottom:0; }
+.ci-card{ display:flex; gap:15px; align-items:flex-start; background:var(--card); border:1px solid var(--line);
+  border-radius:16px; padding:19px 21px; transition:transform .25s ease, box-shadow .25s ease, border-color .25s ease; }
+.ci-card:hover{ transform:translateY(-2px); box-shadow:0 14px 32px -20px rgba(11,30,61,.45);
+  border-color:rgba(21,94,239,.3); }
+.ci-icon{ flex:none; width:42px; height:42px; border-radius:12px; display:grid; place-items:center;
+  background:linear-gradient(135deg,rgba(21,94,239,.12),rgba(0,184,217,.12)); }
+.ci-icon svg{ width:19px; height:19px; stroke:var(--accent-1); }
+.ci-body h3{ font-size:11px; text-transform:uppercase; letter-spacing:.14em; color:var(--faint);
+  margin:0 0 5px; font-weight:700; }
+.ci-body p{ font-size:15.5px; margin:0; line-height:1.5; }
+.ci-body a{ color:inherit; text-decoration:none; border-bottom:1px solid transparent; transition:all .18s ease; }
+.ci-body a:hover{ color:var(--accent-1); border-bottom-color:rgba(21,94,239,.4); }
+.contact-form{ box-shadow:0 22px 60px -34px rgba(11,30,61,.5); }
+@media (max-width:860px){ .contact-grid{ gap:34px; } }
 </style>
 </head>
 <body>
@@ -303,7 +398,7 @@ footer{ background:var(--dark); color:rgba(255,255,255,.55); padding:64px 0 30px
 <nav class="nav" id="nav">
     <div class="wrap">
         <a href="#home" class="brand">
-            <svg class="mark" viewBox="0 0 26 26" fill="none"><path d="M2 16C6 6 10 6 13 13S20 20 24 10" stroke="url(#navGrad)" stroke-width="2.4" stroke-linecap="round"/><defs><linearGradient id="navGrad" x1="0" y1="0" x2="26" y2="0"><stop stop-color="#155eef"/><stop offset="1" stop-color="#00b8d9"/></linearGradient></defs></svg>
+            <img class="mark" src="{{ url_for('static', filename='img/pravah-mark.png') }}" alt="" width="34" height="20">
             Pravah<em>AI</em>
         </a>
         <ul class="nav-links">
@@ -332,17 +427,17 @@ footer{ background:var(--dark); color:rgba(255,255,255,.55); padding:64px 0 30px
 <section class="hero" id="home">
     <div class="wrap">
         <div>
-            <div class="hero-load d1 eyebrow">Complete BusinessOS</div>
-            <h1 class="hero-load d2">Every conversation.<br>One continuous <span class="flow-word">flow</span>.</h1>
-            <p class="lead hero-load d3">PravahAI unifies WhatsApp, Email, Voice and Web into a single intelligent stream — so your business responds like one mind across every channel, every time.</p>
+            <div class="hero-load d1 eyebrow">AI sales automation for real estate</div>
+            <h1 class="hero-load d2">Your sales follow-up,<br>on <span class="flow-word">autopilot</span>.</h1>
+            <p class="lead hero-load d3">PravahAI replies to every property enquiry within seconds on WhatsApp, voice and email — qualifies the buyer's budget and area, shares matching listings, and offers your available slots.</p>
             <div class="hero-cta hero-load d4">
-                <a href="/signup" class="btn btn-primary btn-lg">Get Started Now</a>
-                <a href="/login" class="btn btn-ghost btn-lg">Login</a>
+                <a href="#pricing" class="btn btn-primary btn-lg">See plans &amp; pricing</a>
+                <a href="#how" class="btn btn-ghost btn-lg">See how it works</a>
             </div>
             <div class="hero-proof hero-load d5">
-                <div><strong>4</strong>Channels, one flow</div>
-                <div><strong>&lt;30s</strong>Avg. first response</div>
-                <div><strong>100+</strong>Businesses onboard</div>
+                <div><strong>&lt;30s</strong>To the first reply</div>
+                <div><strong>24/7</strong>Nights and weekends</div>
+                <div><strong>4</strong>Channels, one record</div>
             </div>
         </div>
 
@@ -403,86 +498,75 @@ footer{ background:var(--dark); color:rgba(255,255,255,.55); padding:64px 0 30px
     </div>
 </section>
 
-<!-- ================= CHANNEL STRIP ================= -->
-<section class="channels">
-    <div class="wrap">
-        <span class="label">One flow, every channel</span>
-        <div class="channel-icons">
-            <div><svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg> WhatsApp</div>
-            <div><svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="m22 6-10 7L2 6"/></svg> Email</div>
-            <div><svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.127.96.362 1.903.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.907.338 1.85.573 2.81.7A2 2 0 0 1 22 16.92z"/></svg> Voice</div>
-            <div><svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M2 12h20M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg> Web</div>
-        </div>
-    </div>
-</section>
 
 <!-- ================= ABOUT ================= -->
 <section class="section" id="about">
     <div class="wrap">
         <div class="section-head reveal">
             <div class="eyebrow">What PravahAI does</div>
-            <h2>Four channels. One context that never breaks.</h2>
-            <p>Most tools bolt channels together and lose the thread between them. PravahAI keeps a single conversational memory flowing underneath every touchpoint — so a customer can start on WhatsApp, follow up by email, and finish on a call without repeating themselves.</p>
+            <h2>A lead that waits is a lead you lose.</h2>
+            <p>An enquiry arrives at 9pm and someone sees it at 11am. By then the buyer has spoken to three other people. PravahAI takes that first conversation off your team — on whichever channel it arrives, at whatever hour — and hands it back once the buyer is worth your agent's time.</p>
         </div>
         <div class="channel-grid reveal stagger">
             <div class="channel-card" style="--i:0">
                 <div class="icon-box"><svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg></div>
                 <h3>WhatsApp</h3>
-                <p>Template & session messaging with rich replies, built for two-way business conversation.</p>
+                <p>An AI agent on your own business number, answering and qualifying enquiries around the clock.</p>
             </div>
             <div class="channel-card" style="--i:1">
                 <div class="icon-box"><svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="m22 6-10 7L2 6"/></svg></div>
                 <h3>Email</h3>
-                <p>Transactional and lifecycle email that reads the same context as every other channel.</p>
+                <p>Automated sequences written per lead, sent from Gmail or your own verified domain.</p>
             </div>
             <div class="channel-card" style="--i:2">
                 <div class="icon-box"><svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.127.96.362 1.903.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.907.338 1.85.573 2.81.7A2 2 0 0 1 22 16.92z"/></svg></div>
                 <h3>Voice</h3>
-                <p>Conversational IVR with live transcription — calls route with full history in hand.</p>
+                <p>Eva places and answers real calls in English or Hinglish, with IVR menus and a transcript every time.</p>
             </div>
             <div class="channel-card" style="--i:3">
                 <div class="icon-box"><svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M2 12h20M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg></div>
                 <h3>Web Chat</h3>
-                <p>Embed a live, context-aware assistant directly on your site in minutes.</p>
+                <p>A chat bubble on your website that greets visitors and drops them straight into your lead list.</p>
             </div>
         </div>
     </div>
 </section>
 
 <!-- ================= INDUSTRIES ================= -->
-<section class="section industries">
+<section class="section industries" id="realestate">
     <div class="wrap">
         <div class="section-head reveal">
-            <div class="eyebrow">Built for your industry</div>
-            <h2>One BusinessOS, tuned to how you work.</h2>
-            <p>PravahAI adapts its flows, vocabulary and integrations to the way each industry actually sells and serves — not a generic chatbot template.</p>
+            <div class="eyebrow">Built for real estate</div>
+            <h2>Every enquiry answered. Every site visit offered.</h2>
+            <p>Not a general tool adapted to property &mdash; the inventory, the site visits and the buyer conversation are the product.</p>
         </div>
-        <div class="industry-grid reveal stagger">
-            <div class="industry-card wide" style="--i:0">
-                <img src="images/real-estate-skyline.jpg" alt="Modern city skyline representing real estate listings and property management">
-                <div class="overlay"></div>
-                <div class="content"><span>Real Estate</span><h3>Qualify buyers, auto-schedule site visits, follow up on every listing.</h3></div>
+
+        <div class="re-quote reveal">
+            <p>&ldquo;A portal lead reaches 8&ndash;12 brokers at once. The one who replies first usually wins it.<br><strong>PravahAI replies first, every time.</strong>&rdquo;</p>
+        </div>
+
+        <div class="re-grid reveal stagger">
+            <div class="re-item" style="--i:0">
+                <h3>Your listings, matched to the buyer</h3>
+                <p>Properties live inside PravahAI with photos, video and a brochure. When a buyer names a budget and an area, Eva matches it to what you actually have and sends the right one into the chat.</p>
             </div>
-            <div class="industry-card" style="--i:1">
-                <img src="images/import-export-port.jpg" alt="Container shipping port representing import and export logistics">
-                <div class="overlay"></div>
-                <div class="content"><span>Import & Export</span><h3>Track shipments and quote buyers across WhatsApp and email in one thread.</h3></div>
+            <div class="re-item" style="--i:1">
+                <h3>Site visits offered automatically</h3>
+                <p>The buyer asks to see it. Eva checks your availability, offers free slots, confirms the visit and reminds both sides &mdash; then passes the lead to your agent.</p>
             </div>
-            <div class="industry-card" style="--i:2">
-                <img src="images/tech-agency-team.jpg" alt="Creative tech agency team collaborating at a desk with laptops">
-                <div class="overlay"></div>
-                <div class="content"><span>Tech Agencies</span><h3>Triage client requests and route tickets without dropping context.</h3></div>
+            <div class="re-item" style="--i:2">
+                <h3>A shareable page per property</h3>
+                <p>Every listing gets a public link you can send anywhere &mdash; portals, ads, WhatsApp forwards &mdash; with enquiries flowing back into your lead list.</p>
             </div>
-            <div class="industry-card" style="--i:3">
-                <img src="images/healthcare-consult.jpg" alt="Healthcare receptionist assisting a patient over a call">
-                <div class="overlay"></div>
-                <div class="content"><span>Healthcare</span><h3>Confirm appointments and send reminders that patients actually read.</h3></div>
+            <div class="re-item" style="--i:3">
+                <h3>Buyers separated from browsers</h3>
+                <p>Budget, area and timeline are established in conversation, and each lead is marked Cold, Warm or Hot &mdash; so your team spends the day on people ready to buy.</p>
             </div>
-            <div class="industry-card wide" style="--i:4">
-                <img src="images/retail-storefront.jpg" alt="Modern retail storefront and ecommerce packaging on a shelf">
-                <div class="overlay"></div>
-                <div class="content"><span>Retail & E-commerce</span><h3>Recover carts, confirm orders and handle support — and many more.</h3></div>
-            </div>
+        </div>
+
+        <div class="re-soon reveal">
+            <span class="k">Coming next</span>
+            <span>The same engine extends to <strong>Import &amp; Export</strong> and <strong>Share Market</strong>, both on our roadmap.</span>
         </div>
     </div>
 </section>
@@ -492,26 +576,26 @@ footer{ background:var(--dark); color:rgba(255,255,255,.55); padding:64px 0 30px
     <div class="wrap">
         <div class="section-head reveal">
             <div class="eyebrow">Under the hood</div>
-            <h2>Everything a real operations team needs.</h2>
+            <h2>Everything the journey needs, in one place.</h2>
         </div>
         <div class="feature-grid reveal stagger">
-            <div class="feature-card" style="--i:0"><span class="num">01</span><h3>Context memory</h3><p>Every session, profile and history persists across channels — nothing resets.</p></div>
-            <div class="feature-card" style="--i:1"><span class="num">02</span><h3>NLU + generative replies</h3><p>Intent detection where it's reliable, LLM generation where it's flexible.</p></div>
-            <div class="feature-card" style="--i:2"><span class="num">03</span><h3>Flow builder</h3><p>Conditional routing, fallbacks and human escalation, no code required.</p></div>
-            <div class="feature-card" style="--i:3"><span class="num">04</span><h3>Template management</h3><p>Manage approved WhatsApp templates and transactional email in one place.</p></div>
-            <div class="feature-card" style="--i:4"><span class="num">05</span><h3>Live analytics</h3><p>Volume, resolution rate and response time, tracked per channel and flow.</p></div>
-            <div class="feature-card" style="--i:5"><span class="num">06</span><h3>Open integrations</h3><p>Connect your CRM, database or internal tools through a simple API.</p></div>
+            <div class="feature-card" style="--i:0"><span class="num">01</span><h3>Lead workspace</h3><p>Import from CSV or Excel, segment, filter, and track every lead Cold to Hot in one place.</p></div>
+            <div class="feature-card" style="--i:1"><span class="num">02</span><h3>Flow builder</h3><p>Drag-and-drop sequences &mdash; WhatsApp, Email, Call, Wait, Condition &mdash; running on broadcast or a trigger.</p></div>
+            <div class="feature-card" style="--i:2"><span class="num">03</span><h3>Eva voice agents</h3><p>Agents with their own voice and script. Test them in writing first, with no minutes used.</p></div>
+            <div class="feature-card" style="--i:3"><span class="num">04</span><h3>Property inventory</h3><p>Listings with photos, video and brochure, each with a shareable page, matched to buyer budget.</p></div>
+            <div class="feature-card" style="--i:4"><span class="num">05</span><h3>Site visits &amp; meetings</h3><p>Set your availability once. Eva offers free slots, books, reschedules and reminds both sides.</p></div>
+            <div class="feature-card" style="--i:5"><span class="num">06</span><h3>Team &amp; mobile</h3><p>Replies shared round-robin across your agents, with a phone alert the moment a lead lands.</p></div>
         </div>
     </div>
 </section>
 
 <!-- ================= HOW IT WORKS (dark) ================= -->
-<section class="flow-section">
+<section class="flow-section" id="how">
     <div class="wrap">
         <div class="section-head reveal">
             <div class="eyebrow" style="color:#7fd4ff;">How it flows</div>
-            <h2>From first message to resolution.</h2>
-            <p>One pipeline, four movements — built to feel instant on the outside and stay orderly underneath.</p>
+            <h2>From first enquiry to booked site visit.</h2>
+            <p>Four steps that run on their own. Your agents step in at the last one, when the buyer is ready.</p>
         </div>
         <div class="flow-steps reveal stagger">
             <svg class="flow-line-svg" viewBox="0 0 1000 6" preserveAspectRatio="none">
@@ -521,10 +605,10 @@ footer{ background:var(--dark); color:rgba(255,255,255,.55); padding:64px 0 30px
                 </line>
                 <defs><linearGradient id="flowLineGrad" x1="0" y1="0" x2="1" y2="0"><stop stop-color="#155eef"/><stop offset="1" stop-color="#00b8d9"/></linearGradient></defs>
             </svg>
-            <div class="flow-step" style="--i:0"><div class="dot">01</div><h3>Message arrives</h3><p>From WhatsApp, email, a call, or your website — captured the same way.</p></div>
-            <div class="flow-step" style="--i:1"><div class="dot">02</div><h3>Context loads</h3><p>Prior history, profile and open tasks attach instantly.</p></div>
-            <div class="flow-step" style="--i:2"><div class="dot">03</div><h3>Flow decides</h3><p>Intent routes to an automated reply, a workflow, or a human.</p></div>
-            <div class="flow-step" style="--i:3"><div class="dot">04</div><h3>Resolution flows back</h3><p>Answer, booking or handoff — delivered on whichever channel fits best.</p></div>
+            <div class="flow-step" style="--i:0"><div class="dot">01</div><h3>Enquiry arrives</h3><p>On WhatsApp, by phone, or through the chat widget on your website.</p></div>
+            <div class="flow-step" style="--i:1"><div class="dot">02</div><h3>Eva replies at once</h3><p>Day or night, weekends included. No queue, no missed message.</p></div>
+            <div class="flow-step" style="--i:2"><div class="dot">03</div><h3>Qualifies and helps</h3><p>Checks budget and area, answers questions, sends matching listings.</p></div>
+            <div class="flow-step" style="--i:3"><div class="dot">04</div><h3>Offers a slot, hands over</h3><p>Site visit offered and confirmed, then passed to the right agent.</p></div>
         </div>
     </div>
 </section>
@@ -533,11 +617,40 @@ footer{ background:var(--dark); color:rgba(255,255,255,.55); padding:64px 0 30px
 <section class="stats">
     <div class="wrap">
         <div class="stats-grid reveal stagger">
-            <div class="stat" style="--i:0"><h3 data-count="63">0</h3><p>% faster first response</p></div>
-            <div class="stat" style="--i:1"><h3 data-count="41">0</h3><p>% lower cost per contact</p></div>
-            <div class="stat" style="--i:2"><h3 data-count="4">0</h3><p>Channels, one context</p></div>
-            <div class="stat" style="--i:3"><h3 data-count="100">0</h3><p>+ businesses onboard</p></div>
+            <div class="stat" style="--i:0"><h3 data-count="30">0</h3><p>Seconds to first reply</p></div>
+            <div class="stat" style="--i:1"><h3 data-count="24">0</h3><p>/7 &mdash; nights and weekends</p></div>
+            <div class="stat" style="--i:2"><h3 data-count="4">0</h3><p>Channels, one lead record</p></div>
+            <div class="stat" style="--i:3"><h3 data-count="0">0</h3><p>Extra headcount needed</p></div>
         </div>
+    </div>
+</section>
+
+<!-- ================= GETTING LIVE ================= -->
+<section class="section golive" id="getstarted">
+    <div class="wrap">
+        <div class="section-head center reveal" style="margin-left:auto;margin-right:auto;">
+            <div class="eyebrow">Getting started</div>
+            <h2>You don&rsquo;t set this up. We do.</h2>
+            <p>There is nothing for you to build. We configure PravahAI around how your business already works, and most clients are live within days &mdash; not months.</p>
+        </div>
+        <div class="live-grid reveal stagger">
+                <div class="live-step" style="--i:0">
+                    <span class="n">01</span>
+                    <h3>Discovery call</h3>
+                    <p>We learn how your leads arrive today, what you sell, and which channels are worth automating first.</p>
+                </div>
+                <div class="live-step" style="--i:1">
+                    <span class="n">02</span>
+                    <h3>We set it up for you</h3>
+                    <p>We configure WhatsApp, your Eva voice agent, your flows and your listings &mdash; trained on your business, not a template.</p>
+                </div>
+                <div class="live-step" style="--i:2">
+                    <span class="n">03</span>
+                    <h3>Go live</h3>
+                    <p>You approve it, we switch it on, and you watch the leads land on your dashboard. Add channels whenever you are ready.</p>
+                </div>
+        </div>
+        <p class="live-note reveal">Already using a CRM or a lead source like 99acres, Housing or MagicBricks? Bring your leads in by CSV or Excel on day one.</p>
     </div>
 </section>
 
@@ -547,55 +660,105 @@ footer{ background:var(--dark); color:rgba(255,255,255,.55); padding:64px 0 30px
         <div class="section-head center reveal" style="margin-left:auto;margin-right:auto;">
             <div class="eyebrow">Pricing</div>
             <h2>Simple plans that scale with your flow.</h2>
-            <p>Start free. Upgrade when your conversations outgrow the basics.</p>
+            <p>Launch pricing for our first real-estate clients, held until 31 December 2026. Extra Eva voice minutes are &#8377;4.80 each.</p>
         </div>
         <div class="pricing-grid reveal stagger">
             <div class="price-card" style="--i:0">
-                <div class="plan">Starter</div>
-                <div class="price">₹2999<span>/month</span></div>
-                <div class="desc">For small teams testing the waters.</div>
+                <div class="plan">Trial</div>
+                <span class="was">&#8377;499</span>
+                <div class="price">&#8377;99<span>one-time</span></div>
+                <span class="save">Launch price &middot; 80% off</span>
+                <div class="desc">Try it on your own leads before committing.</div>
                 <ul>
-                    <li><svg viewBox="0 0 24 24" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><polyline points="20 6 9 17 4 12"/></svg>1 channel</li>
-                    <li><svg viewBox="0 0 24 24" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><polyline points="20 6 9 17 4 12"/></svg>500 conversations/mo</li>
-                    <li><svg viewBox="0 0 24 24" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><polyline points="20 6 9 17 4 12"/></svg>Basic analytics</li>
+                    <li><svg viewBox="0 0 24 24" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><polyline points="20 6 9 17 4 12"/></svg>Up to 1,000 leads</li>
+                    <li><svg viewBox="0 0 24 24" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><polyline points="20 6 9 17 4 12"/></svg>1 flow &middot; 50 IVR calls</li>
+                    <li><svg viewBox="0 0 24 24" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><polyline points="20 6 9 17 4 12"/></svg>20 AI WhatsApp chats</li>
                 </ul>
-                <a href="/signup" class="btn btn-ghost">Start Free</a>
+                <a href="/signup" class="btn btn-ghost">Start trial</a>
             </div>
-            <div class="price-card featured" style="--i:1">
+            <div class="price-card" style="--i:1">
+                <div class="plan">Starter</div>
+                <span class="was">&#8377;3,999</span>
+                <div class="price">&#8377;1,999<span>/month</span></div>
+                <span class="save">Launch price &middot; 50% off</span>
+                <div class="desc">For small teams getting their first follow-up running.</div>
+                <ul>
+                    <li><svg viewBox="0 0 24 24" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><polyline points="20 6 9 17 4 12"/></svg>Unlimited leads &middot; full CRM</li>
+                    <li><svg viewBox="0 0 24 24" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><polyline points="20 6 9 17 4 12"/></svg>10 flows &middot; 500 IVR calls</li>
+                    <li><svg viewBox="0 0 24 24" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><polyline points="20 6 9 17 4 12"/></svg>200 Eva voice minutes</li>
+                    <li><svg viewBox="0 0 24 24" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><polyline points="20 6 9 17 4 12"/></svg>1 AI agent &middot; 5 team members</li>
+                </ul>
+                <a href="/signup" class="btn btn-ghost">Choose Starter</a>
+            </div>
+            <div class="price-card featured" style="--i:2">
                 <div class="price-badge">Most Popular</div>
                 <div class="plan">Growth</div>
-                <div class="price">₹4,999<span>/month</span></div>
-                <div class="desc">For teams running real support & sales ops.</div>
+                <span class="was">&#8377;7,999</span>
+                <div class="price">&#8377;4,999<span>/month</span></div>
+                <span class="save">Launch price &middot; 38% off</span>
+                <div class="desc">For teams scaling outreach across every channel.</div>
                 <ul>
-                    <li><svg viewBox="0 0 24 24" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><polyline points="20 6 9 17 4 12"/></svg>All 4 channels</li>
-                    <li><svg viewBox="0 0 24 24" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><polyline points="20 6 9 17 4 12"/></svg>10,000 conversations/mo</li>
-                    <li><svg viewBox="0 0 24 24" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><polyline points="20 6 9 17 4 12"/></svg>Flow builder + escalation</li>
-                    <li><svg viewBox="0 0 24 24" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><polyline points="20 6 9 17 4 12"/></svg>Full analytics suite</li>
+                    <li><svg viewBox="0 0 24 24" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><polyline points="20 6 9 17 4 12"/></svg>15 flows &middot; 1,500 IVR calls</li>
+                    <li><svg viewBox="0 0 24 24" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><polyline points="20 6 9 17 4 12"/></svg>600 Eva voice minutes</li>
+                    <li><svg viewBox="0 0 24 24" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><polyline points="20 6 9 17 4 12"/></svg>5 AI agents &middot; 10 team members</li>
+                    <li><svg viewBox="0 0 24 24" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><polyline points="20 6 9 17 4 12"/></svg>Notifications &middot; full analytics</li>
                 </ul>
-                <a href="/signup" class="btn btn-primary">Get Started</a>
+                <a href="/signup" class="btn btn-primary">Choose Growth</a>
             </div>
-            <div class="price-card" style="--i:2">
-                <div class="plan">Enterprise</div>
-                <div class="price">Custom</div>
-                <div class="desc">For high-volume, multi-team operations.</div>
+            <div class="price-card" style="--i:3">
+                <div class="plan">Scale</div>
+                <span class="was">&#8377;14,999</span>
+                <div class="price">&#8377;8,999<span>/month</span></div>
+                <span class="save">Launch price &middot; 40% off</span>
+                <div class="desc">For high-volume operations with several teams.</div>
                 <ul>
-                    <li><svg viewBox="0 0 24 24" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><polyline points="20 6 9 17 4 12"/></svg>Unlimited conversations</li>
-                    <li><svg viewBox="0 0 24 24" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><polyline points="20 6 9 17 4 12"/></svg>Dedicated infra & SLA</li>
-                    <li><svg viewBox="0 0 24 24" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><polyline points="20 6 9 17 4 12"/></svg>Custom integrations</li>
+                    <li><svg viewBox="0 0 24 24" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><polyline points="20 6 9 17 4 12"/></svg>Unlimited flows &middot; 2,500 IVR calls</li>
+                    <li><svg viewBox="0 0 24 24" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><polyline points="20 6 9 17 4 12"/></svg>1,500 Eva voice minutes</li>
+                    <li><svg viewBox="0 0 24 24" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><polyline points="20 6 9 17 4 12"/></svg>10 AI agents &middot; 20 team members</li>
+                    <li><svg viewBox="0 0 24 24" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><polyline points="20 6 9 17 4 12"/></svg>Full reporting with AI Q&amp;A</li>
                 </ul>
-                <a href="#contact" class="btn btn-ghost">Talk to Sales</a>
+                <a href="#contact" class="btn btn-ghost">Talk to us</a>
             </div>
         </div>
+
+        <details class="cmp reveal">
+            <summary>
+                <span class="s-txt"><strong>Feature by feature</strong> &mdash; every plan, side by side</span>
+                <span class="s-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span>
+            </summary>
+            <div class="cmp-body">
+                <table>
+                    <thead><tr><th class="f">Feature</th><th>Trial</th><th>Starter</th><th class="hl">Growth</th><th>Scale</th></tr></thead>
+                    <tbody>
+                        <tr><td class="f"><span class="fn">Monthly price</span><span class="fx">What you pay, at launch pricing.</span></td><td class="c" data-p="Trial">&#8377;99</td><td class="c" data-p="Starter">&#8377;1,999</td><td class="c hl" data-p="Growth">&#8377;4,999</td><td class="c" data-p="Scale">&#8377;8,999</td></tr>
+                        <tr><td class="f"><span class="fn">Leads</span><span class="fx">How many contacts you can keep and work on.</span></td><td class="c" data-p="Trial">1,000</td><td class="c" data-p="Starter">Unlimited</td><td class="c hl" data-p="Growth">Unlimited</td><td class="c" data-p="Scale">Unlimited</td></tr>
+                        <tr><td class="f"><span class="fn">Lead workspace</span><span class="fx">The list where every lead lives &mdash; edit, tag, filter, import, export.</span></td><td class="c" data-p="Trial"><span class="yes" aria-label="included">&#10003;</span></td><td class="c" data-p="Starter"><span class="yes" aria-label="included">&#10003;</span></td><td class="c hl" data-p="Growth"><span class="yes" aria-label="included">&#10003;</span></td><td class="c" data-p="Scale"><span class="yes" aria-label="included">&#10003;</span></td></tr>
+                        <tr><td class="f"><span class="fn">Automation flows</span><span class="fx">Drag-and-drop sequences that message, wait and call on their own.</span></td><td class="c" data-p="Trial">1</td><td class="c" data-p="Starter">10</td><td class="c hl" data-p="Growth">15</td><td class="c" data-p="Scale">Unlimited</td></tr>
+                        <tr><td class="f"><span class="fn">IVR calls per month</span><span class="fx">Press-a-digit phone menus that route the caller to the right place.</span></td><td class="c" data-p="Trial">50</td><td class="c" data-p="Starter">500</td><td class="c hl" data-p="Growth">1,500</td><td class="c" data-p="Scale">2,500</td></tr>
+                        <tr><td class="f"><span class="fn">Eva voice minutes</span><span class="fx">How long your AI agent can spend talking on calls each month.</span></td><td class="c" data-p="Trial"><span class="no" aria-label="not included">&ndash;</span></td><td class="c" data-p="Starter">200</td><td class="c hl" data-p="Growth">600</td><td class="c" data-p="Scale">1,500</td></tr>
+                        <tr><td class="f"><span class="fn">AI WhatsApp chats</span><span class="fx">Conversations the AI handles end to end, without anyone stepping in.</span></td><td class="c" data-p="Trial">20</td><td class="c" data-p="Starter">Unlimited</td><td class="c hl" data-p="Growth">Unlimited</td><td class="c" data-p="Scale">Unlimited</td></tr>
+                        <tr><td class="f"><span class="fn">AI agents</span><span class="fx">Separate AI personalities &mdash; say one for resale, one for new launches.</span></td><td class="c" data-p="Trial"><span class="no" aria-label="not included">&ndash;</span></td><td class="c" data-p="Starter">1</td><td class="c hl" data-p="Growth">5</td><td class="c" data-p="Scale">10</td></tr>
+                        <tr><td class="f"><span class="fn">Team members</span><span class="fx">How many of your people can log in and work leads.</span></td><td class="c" data-p="Trial">1</td><td class="c" data-p="Starter">5</td><td class="c hl" data-p="Growth">10</td><td class="c" data-p="Scale">20</td></tr>
+                        <tr><td class="f"><span class="fn">Property inventory</span><span class="fx">Your listings inside PravahAI, so the AI shares the right one.</span></td><td class="c" data-p="Trial"><span class="yes" aria-label="included">&#10003;</span></td><td class="c" data-p="Starter"><span class="yes" aria-label="included">&#10003;</span></td><td class="c hl" data-p="Growth"><span class="yes" aria-label="included">&#10003;</span></td><td class="c" data-p="Scale"><span class="yes" aria-label="included">&#10003;</span></td></tr>
+                        <tr><td class="f"><span class="fn">Site visits &amp; meetings</span><span class="fx">Slots offered, visit booked, confirmed and reminded.</span></td><td class="c" data-p="Trial"><span class="yes" aria-label="included">&#10003;</span></td><td class="c" data-p="Starter"><span class="yes" aria-label="included">&#10003;</span></td><td class="c hl" data-p="Growth"><span class="yes" aria-label="included">&#10003;</span></td><td class="c" data-p="Scale"><span class="yes" aria-label="included">&#10003;</span></td></tr>
+                        <tr><td class="f"><span class="fn">Push notifications</span><span class="fx">An alert on your phone the moment a lead comes in.</span></td><td class="c" data-p="Trial"><span class="no" aria-label="not included">&ndash;</span></td><td class="c" data-p="Starter"><span class="no" aria-label="not included">&ndash;</span></td><td class="c hl" data-p="Growth"><span class="yes" aria-label="included">&#10003;</span></td><td class="c" data-p="Scale"><span class="yes" aria-label="included">&#10003;</span></td></tr>
+                        <tr><td class="f"><span class="fn">Mobile app</span><span class="fx">Install PravahAI on your phone like any other app.</span></td><td class="c" data-p="Trial"><span class="yes" aria-label="included">&#10003;</span></td><td class="c" data-p="Starter"><span class="yes" aria-label="included">&#10003;</span></td><td class="c hl" data-p="Growth"><span class="yes" aria-label="included">&#10003;</span></td><td class="c" data-p="Scale"><span class="yes" aria-label="included">&#10003;</span></td></tr>
+                        <tr><td class="f"><span class="fn">Analytics</span><span class="fx">The reporting you get on what is working and what is not.</span></td><td class="c" data-p="Trial">Basic</td><td class="c" data-p="Starter">Standard</td><td class="c hl" data-p="Growth">Full</td><td class="c" data-p="Scale">Full + AI Q&amp;A</td></tr>
+                    </tbody>
+                </table>
+                <p class="cmp-note">Extra Eva voice minutes are &#8377;4.80 each. Phone numbers and WhatsApp sending are billed by your own provider.</p>
+            </div>
+        </details>
     </div>
 </section>
 
 <!-- ================= CTA BANNER ================= -->
 <section class="cta-banner">
     <div class="wrap reveal">
-        <h2>Ready to let your business flow?</h2>
-        <p>Set up your first channel in minutes — no credit card required.</p>
+        <h2>Ready to put your sales follow-up on autopilot?</h2>
+        <p>Start with a &#8377;99 trial on your own leads. No long contract.</p>
         <div class="cta-actions">
-            <a href="/signup" class="btn btn-primary btn-lg">Get Started Now</a>
+            <a href="#pricing" class="btn btn-primary btn-lg">See plans &amp; pricing</a>
             <a href="/login" class="btn btn-ghost btn-lg" style="border-color:rgba(255,255,255,.25); color:#fff;">Login</a>
         </div>
     </div>
@@ -606,14 +769,23 @@ footer{ background:var(--dark); color:rgba(255,255,255,.55); padding:64px 0 30px
     <div class="wrap">
         <div class="section-head reveal">
             <div class="eyebrow">Contact</div>
-            <h2>Let's talk about your flow.</h2>
-            <p>Tell us about your business and we'll help you map WhatsApp, email, voice and web into one system.</p>
+            <h2>See it answer one of your leads.</h2>
+            <p>Tell us how your leads arrive today and we will show you PravahAI answering one of them.</p>
         </div>
         <div class="contact-grid reveal">
             <div class="contact-info">
-                <div><h3>Email</h3><p>hello@pravahai.com</p></div>
-                <div><h3>Sales</h3><p>+91 98XXX XXXXX</p></div>
-                <div><h3>Office</h3><p>Meerut, Uttar Pradesh, India</p></div>
+                <div class="ci-card">
+                    <div class="ci-icon"><svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="m22 6-10 7L2 6"/></svg></div>
+                    <div class="ci-body"><h3>Email</h3><p><a href="mailto:admin@sanjivanitechno.com">admin@sanjivanitechno.com</a></p></div>
+                </div>
+                <div class="ci-card">
+                    <div class="ci-icon"><svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.127.96.362 1.903.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.907.338 1.85.573 2.81.7A2 2 0 0 1 22 16.92z"/></svg></div>
+                    <div class="ci-body"><h3>Phone</h3><p><a href="tel:+917987689874">+91 79876 89874</a><br><a href="tel:+919285389789">+91 92853 89789</a></p></div>
+                </div>
+                <div class="ci-card">
+                    <div class="ci-icon"><svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg></div>
+                    <div class="ci-body"><h3>Office</h3><p>9/1 Vijay Nagar, near C21,<br>Indore, Madhya Pradesh 452010</p></div>
+                </div>
             </div>
             <form class="contact-form">
                 <div class="form-row">
@@ -634,10 +806,10 @@ footer{ background:var(--dark); color:rgba(255,255,255,.55); padding:64px 0 30px
         <div class="footer-grid">
             <div>
                 <a href="#home" class="brand">
-                    <svg class="mark" viewBox="0 0 26 26" fill="none"><path d="M2 16C6 6 10 6 13 13S20 20 24 10" stroke="url(#footGrad)" stroke-width="2.4" stroke-linecap="round"/><defs><linearGradient id="footGrad" x1="0" y1="0" x2="26" y2="0"><stop stop-color="#155eef"/><stop offset="1" stop-color="#00b8d9"/></linearGradient></defs></svg>
+                    <img class="mark" src="{{ url_for('static', filename='img/pravah-mark.png') }}" alt="" width="34" height="20">
                     Pravah<em style="color:#7fd4ff;">AI</em>
                 </a>
-                <p>The complete BusinessOS for conversations — WhatsApp, Email, Voice and Web, in one continuous flow.</p>
+                <p>AI sales automation for real estate &mdash; WhatsApp, voice, email and web, answering every enquiry in seconds.</p>
             </div>
             <div class="footer-col">
                 <h4>Product</h4>
@@ -658,8 +830,8 @@ footer{ background:var(--dark); color:rgba(255,255,255,.55); padding:64px 0 30px
             </div>
         </div>
         <div class="footer-bottom">
-            <span>© 2026 PravahAI. All rights reserved.</span>
-            <span>Made to flow.</span>
+            <span>&copy; 2026 PravahAI &middot; Sanjivani Techno, Indore</span>
+            <span>Sales, in motion.</span>
         </div>
     </div>
 </footer>
