@@ -282,3 +282,4 @@ Message Types	text, image, video, audio, document
 Timeout	Webhook has 10-second timeout, respond quickly
 This setup gives you a fully integrated WhatsApp-to-CRM pipeline! Let me know if you need clarification on any part.
 
+

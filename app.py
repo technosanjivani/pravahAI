@@ -388,29 +388,62 @@ def delete_ivr_audio_from_cloudinary(public_id: str):
         print(f"[IVR] could not delete old audio {public_id}: {e}", flush=True)
 
 
-def build_ivr_summary(data: dict) -> dict:
-    """Result of an IVR call, computed by Eva (no LLM needed).
-    Any reply except a clear 'no' -> warm. No reply / 'no' -> cold."""
+def build_ivr_summary(data: dict, current_status: str = "pending", current_score: int = 0) -> dict:
+    """Result of an IVR call, computed by Eva (no LLM needed, so no Groq usage).
+    Latest explicit reply wins: yes -> warm (hot stays hot), no -> cold.
+    Silence is NOT a refusal: it never downgrades a lead that said yes earlier."""
     answered = bool(data.get("ivr_answered"))
     reply = (data.get("ivr_reply") or "").strip()
-    lead_status = data.get("ivr_lead_status")
-    if lead_status not in ("hot", "warm", "cold"):
-        lead_status = "warm" if answered else "cold"
+    said_no = data.get("ivr_lead_status") == "cold"
 
     if not answered:
-        outcome, score = "no_response", 5
+        outcome = "no_response"
+        keep = current_status in ("warm", "hot")
+        lead_status = current_status if keep else "cold"
+        score = current_score if keep else 5
         summary = "IVR message was played. The lead did not reply."
-    elif lead_status == "cold":
-        outcome, score = "not_interested", 10
+    elif said_no:
+        outcome, score, lead_status = "not_interested", 10, "cold"
         summary = f'IVR message was played. Lead replied: "{reply}" (not interested).'
     else:
         outcome, score = "interested", 60
+        lead_status = "hot" if current_status == "hot" else "warm"
         summary = f'IVR message was played. Lead replied: "{reply}".'
     return {
         "summary": summary, "outcome": outcome, "lead_status": lead_status, "ai_score": score,
         "followup_required": False, "followup_hours": 24,
         "send_whatsapp": False, "whatsapp_message": "",
     }
+
+
+CALL_RESULT_TEXT = {
+    "not_answered": "Call was not answered.",
+    "cut_by_user": "Lead cut the call.",
+    "failed": "Call could not be connected.",
+    "answered_no_reply": "Call was answered but the lead did not say anything.",
+}
+
+
+def derive_call_result(c):
+    """answered | answered_no_reply | cut_by_user | not_answered | failed | in_progress
+    (also works for old call docs that have no call_result field)"""
+    r = c.get("call_result")
+    if r:
+        return r
+    if c.get("status") in ("initiating", "queued", "ringing", "in-progress"):
+        created = c.get("created_at")
+        if created and (datetime.utcnow() - created).total_seconds() < 900:
+            return "in_progress"
+        return "not_answered"
+    try:
+        dur = float(c.get("duration_secs", 0) or 0)
+    except (TypeError, ValueError):
+        dur = 0.0
+    if dur <= 0:
+        return "failed" if c.get("status") == "failed" else "not_answered"
+    if any(t.get("role") in ("lead", "user") for t in (c.get("transcript") or [])):
+        return "answered"
+    return "answered_no_reply"
 
 # ----------------------------------
 # Agent opening-line audio (pre-generated, played instantly on call answer)
@@ -4235,7 +4268,15 @@ def api_lead_detail(lead_id):
         "outcome": c.get("outcome", ""),
         "recording_url": c.get("recording_url", ""),
         "transcript": c.get("transcript", []) or [],
+        "call_result": derive_call_result(c),
+        "hangup_reason": c.get("hangup_reason", ""),
+        "call_mode": c.get("call_mode", "ai"),
+        "lead_status_after": c.get("lead_status_after", ""),
+        "summary_pending": bool(c.get("summary_pending")),
+        "ended_at": _iso(c.get("ended_at")),
     } for c in calls]
+    calls_answered = sum(1 for o in calls_out if o["call_result"] in ("answered", "answered_no_reply"))
+    calls_missed = sum(1 for o in calls_out if o["call_result"] in ("not_answered", "cut_by_user", "failed"))
 
     # ---- whatsapp (widget chat excluded) ----
     msgs = list(messages_col.find({
@@ -4278,6 +4319,7 @@ def api_lead_detail(lead_id):
         "stage": _effective_stage(lead, has_activity),
         "stats": {
             "total_calls": len(calls), "calls_7d": calls_7d,
+            "calls_answered": calls_answered, "calls_missed": calls_missed,
             "total_duration_secs": total_secs, "avg_duration_secs": avg_secs,
             "whatsapp_total": len(msgs), "whatsapp_7d": wa_7d,
             "emails_total": emails_sent, "emails_7d": emails_7d,
@@ -7357,12 +7399,13 @@ def run_deferred_call_summary(call_id: str):
     if ObjectId.is_valid(call_doc.get("agent_id") or ""):
         agent = db["pravah-agents"].find_one({"_id": ObjectId(call_doc["agent_id"])})
 
-    summary = summarize_call(call_doc.get("transcript") or [], lead_ctx, agent)
+    history = call_history_digest(owner_id, call_doc.get("lead_id", ""), exclude_oid=oid)
+    summary = summarize_call(call_doc.get("transcript") or [], lead_ctx, agent, history=history)
 
     update = {
         "summary": summary["summary"], "outcome": summary["outcome"],
         "followup_required": summary["followup_required"], "followup_done": False,
-        "summary_pending": False,
+        "summary_pending": False, "lead_status_after": summary["lead_status"],
     }
     if summary["followup_required"]:
         update["followup_at"] = datetime.utcnow() + timedelta(hours=summary["followup_hours"])
@@ -7398,7 +7441,22 @@ def recover_pending_call_summaries():
         log("GROQ-QUEUE", f"recovery error: {e}")
 
 
-def summarize_call(transcript, lead, agent=None):
+def call_history_digest(owner_id, lead_id, exclude_oid=None, limit=4):
+    """Short one-line digests of this lead's earlier real conversations (oldest first).
+    Kept tiny on purpose so it adds almost nothing to the Groq token usage."""
+    if not lead_id:
+        return []
+    q = {"owner_id": owner_id, "lead_id": lead_id,
+         "summary": {"$nin": ["", None, "AI summary is being generated…"]},
+         "outcome": {"$nin": ["", None, "no_response"]}}
+    if exclude_oid:
+        q["_id"] = {"$ne": exclude_oid}
+    rows = list(db["pravah-calls"].find(q).sort("created_at", -1).limit(limit))
+    rows.reverse()
+    return [f"{r['created_at']:%d %b %H:%M} · {r.get('outcome','')} · {(r.get('summary') or '')[:200]}" for r in rows]
+
+
+def summarize_call(transcript, lead, agent=None, history=None):
     convo = "\n".join(f"{t.get('role')}: {t.get('text')}" for t in (transcript or []))
     whatsapp_details = (agent or {}).get("whatsapp_details", "").strip()
     system = (
@@ -7412,11 +7470,18 @@ def summarize_call(transcript, lead, agent=None):
         '"followup_hours": number of hours from now to retry (use 24 if unsure), '
         '"send_whatsapp": true or false — true only if the lead explicitly asked to receive '
         'information/details/pricing over WhatsApp, '
-        '"whatsapp_message": "" or a short WhatsApp-ready message with the requested details}'
+        '"whatsapp_message": "" or a short WhatsApp-ready message with the requested details}. '
+        "RULE: lead_status must reflect the lead's CURRENT interest. Judge mainly THIS call. "
+        "If earlier calls were a refusal but THIS call shows interest, raise the status (warm/hot). "
+        "If THIS call is a clear refusal, set cold even if earlier calls were positive."
     )
+    hist_text = ""
+    if history:
+        hist_text = "Earlier calls with this lead (oldest first):\n" + "\n".join(f"- {h}" for h in history) + "\n\n"
     user_prompt = (
-        f"Lead: {lead.get('name','')} ({lead.get('business_name','')})\n\n"
-        f"Transcript:\n{convo or '(no speech captured)'}\n\n"
+        hist_text +
+        f"Lead: {lead.get('name','')} ({lead.get('business_name','')}) — current status: {lead.get('status','pending')}\n\n"
+        f"THIS call transcript:\n{convo or '(no speech captured)'}\n\n"
         f"Information you're allowed to send over WhatsApp if the lead asked for it "
         f"(leave whatsapp_message empty if none applies):\n{whatsapp_details or '(none configured)'}"
     )
@@ -7424,7 +7489,7 @@ def summarize_call(transcript, lead, agent=None):
     if not result.get("success"):
         return {
             "summary": "Summary unavailable.", "outcome": "unclear",
-            "lead_status": lead.get("status", "cold"), "ai_score": 0,
+            "lead_status": lead.get("status", "cold"), "ai_score": lead.get("ai_score", 0),
             "followup_required": False, "followup_hours": 24,
             "send_whatsapp": False, "whatsapp_message": "",
         }
@@ -8603,88 +8668,94 @@ def init_eva(app, db, users_col, leads_col):
     def api_eva_webhook_call_result():
         if not EVA_API_SECRET or request.headers.get("X-Eva-Secret") != EVA_API_SECRET:
             return jsonify({"error": "Invalid or missing X-Eva-Secret"}), 401
- 
+
         data = request.get_json(silent=True) or {}
         call_id = data.get("call_id")
         try:
             oid = ObjectId(call_id)
         except (InvalidId, TypeError):
             return jsonify({"error": "Invalid call_id"}), 400
- 
+
         call_doc = calls_col.find_one({"_id": oid})
         if not call_doc:
             return jsonify({"error": "Unknown call_id"}), 404
- 
+        if call_doc.get("ended_at"):
+            return jsonify({"received": True, "duplicate": True})   # never double-charge minutes
+
         status = data.get("status", "completed")
-        transcript = data.get("transcript", [])
+        transcript = data.get("transcript", []) or []
         duration_secs = float(data.get("duration_secs", 0) or 0)
         minutes_used = round(duration_secs / 60.0, 3)
         is_ivr = (data.get("call_mode") == "ivr")
- 
-        lead = leads_col.find_one({"_id": ObjectId(call_doc["lead_id"])}) or {"name": call_doc.get("lead_name", "")}
-        agent = agents_col.find_one({"_id": ObjectId(call_doc["agent_id"])}) if call_doc.get("agent_id") else None
+        call_result = data.get("call_result") or ("answered" if status == "completed" else "not_answered")
+        lead_spoke = any(t.get("role") in ("lead", "user") for t in transcript)
 
+        lead = None
+        if ObjectId.is_valid(call_doc.get("lead_id") or ""):
+            lead = leads_col.find_one({"_id": ObjectId(call_doc["lead_id"])})
+        lead = lead or {"name": call_doc.get("lead_name", "")}
+
+        lead_current = lead.get("status", "pending")
+        base = {
+            "summary": "", "outcome": "no_response", "lead_status": lead_current,
+            "ai_score": lead.get("ai_score", 0), "followup_required": False, "followup_hours": 24,
+            "send_whatsapp": False, "whatsapp_message": "",
+        }
+        touch_lead = False        # only change the lead's status when a real conversation happened
         defer_ai_summary = False
-        if is_ivr:
-            # IVR: Eva already decided (reply -> warm, no reply / "no" -> cold). No LLM needed.
-            summary = build_ivr_summary(data)
-        elif status == "completed" and transcript:
-            # AI summary goes through the Groq queue (20 req/min) so this webhook returns instantly
+
+        if call_result in ("not_answered", "cut_by_user", "failed"):
+            summary = {**base, "summary": CALL_RESULT_TEXT.get(call_result, "")}
+        elif is_ivr:
+            summary = build_ivr_summary(data, lead_current, lead.get("ai_score", 0))
+            touch_lead = True
+        elif lead_spoke:
+            # Groq is used ONLY when the lead actually said something (queue = 20 req/min)
             defer_ai_summary = True
-            summary = {
-                "summary": "AI summary is being generated…", "outcome": "unclear",
-                "lead_status": lead.get("status", "cold"), "ai_score": lead.get("ai_score", 0),
-                "followup_required": False, "followup_hours": 24,
-                "send_whatsapp": False, "whatsapp_message": "",
-            }
-        elif status == "completed":
-            summary = {
-                "summary": "No speech captured.", "outcome": "no_response",
-                "lead_status": lead.get("status", "cold"), "ai_score": 0,
-                "followup_required": False, "followup_hours": 24,
-                "send_whatsapp": False, "whatsapp_message": "",
-            }
+            summary = {**base, "summary": "AI summary is being generated…", "outcome": "unclear"}
         else:
-            summary = {
-                "summary": "", "outcome": "no_response", "lead_status": lead.get("status", "cold"),
-                "ai_score": 0, "followup_required": False, "followup_hours": 24,
-                "send_whatsapp": False, "whatsapp_message": "",
-            }
- 
+            summary = {**base, "summary": CALL_RESULT_TEXT["answered_no_reply"]}
+
         recording_url = (data.get("recording_url") or "").strip()
         if not recording_url.lower().startswith(("http://", "https://")):
             recording_url = ""
 
         update = {
             "status": status, "hangup_reason": data.get("hangup_reason", status),
+            "hangup_cause": data.get("hangup_cause", ""),
+            "call_result": call_result, "answered": bool(data.get("answered", call_result in ("answered", "answered_no_reply"))),
             "duration_secs": duration_secs, "minutes_used": minutes_used, "transcript": transcript,
             "recording_url": recording_url,
             "summary": summary["summary"], "outcome": summary["outcome"],
             "followup_required": summary["followup_required"], "followup_done": False,
             "ended_at": datetime.utcnow(),
         }
+        if touch_lead:
+            update["lead_status_after"] = summary["lead_status"]
         if is_ivr:
             update["call_mode"] = "ivr"
         if summary["followup_required"]:
             update["followup_at"] = datetime.utcnow() + timedelta(hours=summary["followup_hours"])
- 
         if defer_ai_summary:
             update["summary_pending"] = True
+
         calls_col.update_one({"_id": oid}, {"$set": update})
         if defer_ai_summary:
             enqueue_groq_job(run_deferred_call_summary, str(oid))
- 
+
         if lead.get("_id"):
-            old_status = lead.get("status", "cold")
-            leads_col.update_one({"_id": lead["_id"]}, {"$set": {
-                "status": summary["lead_status"], "ai_score": summary["ai_score"],
-                "updated_at": datetime.utcnow(),
-            }})
+            old_status = lead.get("status", "pending")
+            if touch_lead:
+                leads_col.update_one({"_id": lead["_id"]}, {"$set": {
+                    "status": summary["lead_status"], "ai_score": summary["ai_score"],
+                    "updated_at": datetime.utcnow(),
+                }})
             fresh_lead = leads_col.find_one({"_id": lead["_id"]})
-            fire_trigger_campaigns(call_doc["owner_id"], fresh_lead, "call_ended")                      # 🔔 trigger campaigns
-            fire_status_trigger(call_doc["owner_id"], fresh_lead, old_status, summary["lead_status"])    # 🔔 trigger campaigns
+            fire_trigger_campaigns(call_doc["owner_id"], fresh_lead, "call_ended")
+            if touch_lead:
+                fire_status_trigger(call_doc["owner_id"], fresh_lead, old_status, summary["lead_status"])
         else:
-            fire_trigger_campaigns(call_doc["owner_id"], lead, "call_ended")                             # 🔔 trigger campaigns (ad-hoc/test call)
+            fire_trigger_campaigns(call_doc["owner_id"], lead, "call_ended")
 
         if summary["send_whatsapp"] and summary["whatsapp_message"] and lead.get("phone"):
             owner = users_col.find_one({"_id": ObjectId(call_doc["owner_id"])})
@@ -8697,10 +8768,10 @@ def init_eva(app, db, users_col, leads_col):
                         "text": summary["whatsapp_message"], "ai_generated": True,
                         "created_at": datetime.utcnow(),
                     })
- 
+
         if minutes_used > 0:
             users_col.update_one({"_id": ObjectId(call_doc["owner_id"])}, {"$inc": {"eva_minutes_used": minutes_used}})
- 
+
         if call_doc.get("campaign_id"):
             bump_field = "stats.completed" if status == "completed" else "stats.failed"
             try:
@@ -8710,9 +8781,8 @@ def init_eva(app, db, users_col, leads_col):
                 )
             except Exception:
                 pass
- 
+
         return jsonify({"received": True}) 
- 
  #new apis 
      
      

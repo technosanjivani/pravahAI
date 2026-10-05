@@ -776,6 +776,14 @@ body.nav-collapsed .collapse-btn svg { transform: rotate(180deg); }
 .ld-filter-grid { display:grid; grid-template-columns:repeat(3,1fr); gap:10px; }
 @media (max-width: 700px) { .ld-filter-grid { grid-template-columns:1fr; } }
 
+.cr-badge{font-size:11px;font-weight:700;padding:3px 9px;border-radius:99px;white-space:nowrap;display:inline-block;}
+.cr-answered{background:rgba(8,145,178,.12);color:var(--green);}
+.cr-answered_no_reply{background:rgba(59,130,246,.14);color:var(--yellow);}
+.cr-cut_by_user{background:rgba(245,158,11,.16);color:#b45309;}
+.cr-not_answered{background:rgba(92,107,138,.14);color:var(--text-b);}
+.cr-failed{background:rgba(220,38,38,.12);color:var(--red);}
+.ld-call-row{cursor:pointer;} .ld-call-row:hover td{background:var(--bg-hover);}
+
 /* ═════════ SETTINGS (sub-nav layout) ═════════ */
 .st-layout{display:grid;grid-template-columns:240px minmax(0,1fr);gap:20px;align-items:start;}
 .st-nav{background:var(--bg-card);border:1px solid var(--border);border-radius:var(--radius);padding:10px;box-shadow:var(--shadow-sm);position:sticky;top:0;}
@@ -2542,6 +2550,15 @@ body.nav-collapsed .collapse-btn svg { transform: rotate(180deg); }
       <button class="btn btn-ghost" onclick="closeModal('cs-callerid-modal')">Cancel</button>
       <button class="btn btn-primary" onclick="csCreateCallerId()">Add caller ID</button>
     </div>
+  </div>
+</div>
+
+<!-- Lead workspace: single call details -->
+<div class="modal-overlay" id="ld-call-modal">
+  <div class="modal-box wide" style="max-width:700px;">
+    <div class="modal-title">📞 Call Details</div>
+    <div id="ld-call-body"></div>
+    <div class="modal-actions"><button class="btn btn-ghost" onclick="closeModal('ld-call-modal')">Close</button></div>
   </div>
 </div>
 
@@ -5803,7 +5820,7 @@ function ldRender() {
 
   // stats
   const stats = [
-    ["📞", "Total Calls", s.total_calls, `${s.calls_7d} in last 7 days`],
+    ["📞", "Total Calls", s.total_calls, `${s.calls_answered || 0} answered · ${s.calls_missed || 0} missed`],
     ["⏱", "Total Call Duration", ldDur(s.total_duration_secs), `avg ${ldDur(s.avg_duration_secs)}`],
     ["💬", "WhatsApp Messages", s.whatsapp_total, `${s.whatsapp_7d} in last 7 days`],
     ["📧", "Emails Sent", s.emails_total, `${s.emails_7d} in last 7 days`],
@@ -5893,18 +5910,55 @@ function ldRender() {
       <div class="ld-item-sub">${esc(n.by || "")} · ${ldFmt(n.created_at)}</div></div></div>`).join("") : ldEmpty("No notes yet."));
 }
 
+const LD_RESULT = {
+  answered:          ["Answered", "answered"],
+  answered_no_reply: ["Answered · no reply", "answered_no_reply"],
+  cut_by_user:       ["Cut by user", "cut_by_user"],
+  not_answered:      ["Not answered", "not_answered"],
+  failed:            ["Failed", "failed"],
+  in_progress:       ["In progress", "answered_no_reply"],
+};
+function ldResultBadge(r) {
+  const x = LD_RESULT[r] || [r || "—", "not_answered"];
+  return `<span class="cr-badge cr-${x[1]}">${x[0]}</span>`;
+}
+
 function ldCallsTable(calls, full) {
-  return `<table class="ld-mini-table"><thead><tr><th>Date &amp; Time</th><th>Duration</th><th>Status</th>${full ? "<th>Summary</th>" : ""}<th>Action</th></tr></thead><tbody>` +
-    calls.map(c => `<tr><td>${ldFmt(c.created_at)}</td><td>${ldDur(c.duration_secs)}</td>
-      <td><span class="log-status ${c.status === "completed" ? "log-sent" : (c.status === "failed" ? "log-failed" : "log-pending")}">${esc(c.status)}</span></td>
-      ${full ? `<td style="max-width:260px;">${esc(c.summary || "—")}</td>` : ""}
-      <td>${c.recording_url ? `<a class="ld-play" href="${esc(c.recording_url)}" target="_blank">▶</a>` : "—"}</td></tr>`).join("") + `</tbody></table>`;
+  const phone = (ldData && ldData.lead && ldData.lead.phone) || "—";
+  return `<table class="ld-mini-table"><thead><tr><th>Date &amp; Time</th>${full ? "<th>Number</th>" : ""}<th>Duration</th><th>Result</th>${full ? "<th>Status after</th><th>Summary</th>" : ""}<th>Rec</th><th></th></tr></thead><tbody>` +
+    calls.map(c => `<tr class="ld-call-row" onclick="ldOpenCall('${c._id}')"><td>${ldFmt(c.created_at)}</td>
+      ${full ? `<td>${esc(phone)}</td>` : ""}
+      <td>${ldDur(c.duration_secs)}</td>
+      <td>${ldResultBadge(c.call_result)}</td>
+      ${full ? `<td>${c.lead_status_after ? ldStatusPill(c.lead_status_after) : "—"}</td>
+      <td style="max-width:260px;">${c.summary_pending ? "⏳ generating…" : esc(c.summary || "—")}</td>` : ""}
+      <td>${c.recording_url ? `<a class="ld-play" href="${esc(c.recording_url)}" target="_blank" onclick="event.stopPropagation()">▶</a>` : "—"}</td>
+      <td style="color:var(--accent-1);font-weight:600;">View ›</td></tr>`).join("") + `</tbody></table>`;
 }
 
 function ldShowTranscript(callId) {
   const c = ldData ? ldData.calls.find(x => x._id === callId) : null;
   ldSet("ld-tr-body", ldTranscriptHtml(c, ldData ? ldData.lead.name : "Lead") +
     (c && c.summary ? `<div style="margin-top:12px;font-size:12.5px;color:var(--text-b);"><b style="color:var(--text-h);">AI Summary:</b> ${esc(c.summary)}</div>` : ""));
+}
+
+function ldOpenCall(callId) {
+  const c = ldData ? ldData.calls.find(x => x._id === callId) : null;
+  if (!c) return;
+  const L = ldData.lead;
+  ldSet("ld-call-body", `
+    <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:12px;">
+      ${ldResultBadge(c.call_result)}
+      <span style="font-size:12.5px;color:var(--text-b);">${ldFmt(c.created_at)} · ${ldDur(c.duration_secs)} · ${esc(L.phone || "")} · ${c.call_mode === "ivr" ? "IVR call" : "AI call"}</span>
+      ${c.lead_status_after ? `<span style="font-size:12px;color:var(--text-b);">Lead status after: ${ldStatusPill(c.lead_status_after)}</span>` : ""}
+    </div>
+    <div class="ld-card" style="margin-bottom:12px;"><h4>Summary</h4>
+      <div style="font-size:13px;color:var(--text-h);">${c.summary_pending ? "⏳ AI summary is being generated… reopen in a minute." : esc(c.summary || "—")}</div>
+      ${c.outcome ? `<div class="ld-item-sub" style="margin-top:6px;">Outcome: ${esc(c.outcome)}${c.hangup_reason ? " · " + esc(c.hangup_reason) : ""}</div>` : ""}</div>
+    <div class="ld-card" style="margin-bottom:12px;"><h4>Recording</h4>
+      ${c.recording_url ? `<audio controls src="${esc(c.recording_url)}" style="width:100%;"></audio>` : ldEmpty("No recording for this call.")}</div>
+    <div class="ld-card" style="margin-bottom:0;"><h4>Transcript</h4>${ldTranscriptHtml(c, L.name)}</div>`);
+  document.getElementById("ld-call-modal").classList.add("open");
 }
 
 /* ── actions ── */
