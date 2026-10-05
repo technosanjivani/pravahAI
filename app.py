@@ -8916,7 +8916,7 @@ def _scheduled_calls_scanner():
 
 RUN_WORKERS = os.getenv("RUN_WORKERS", "1") == "1"   # set to "0" on scaled-out web replicas
 log("STARTUP", f"Background schedulers {'ENABLED' if RUN_WORKERS else 'DISABLED'} on this process (RUN_WORKERS={os.getenv('RUN_WORKERS','1')})")
-
+#new
 if RUN_WORKERS:
     threading.Thread(target=_wa_campaign_scheduler, daemon=True, name="PravaahCampaignScheduler").start()
     threading.Thread(target=_meeting_reminder_scanner, daemon=True, name="PravaahMeetingReminderScanner").start()
