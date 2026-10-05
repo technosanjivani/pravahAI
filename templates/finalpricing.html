@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pricing – Choose your plan</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+:root{
+  --ink:#10182b;
+  --muted:#6b7688;
+  --faint:#a6afbd;
+  --paper:#f5f7fb;
+  --card:#ffffff;
+  --line:rgba(16,24,43,.08);
+  --accent-1:#155eef;
+  --accent-2:#00b8d9;
+  --accent-3:#22c55e;
+  --dark:#0b1220;
+  --dark-card:#141c2e;
+  --dark-line:rgba(255,255,255,.08);
+  --shadow-sm:0 1px 2px rgba(16,24,40,.04);
+  --shadow-lg:0 24px 48px -16px rgba(16,24,40,.16);
+  --ease:cubic-bezier(.22,1,.36,1);
+  --container:1180px;
+  --tint:rgba(21,94,239,.05);
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]){--ink:#eef2f9;--muted:#9aa5b8;--faint:#5d6980;--paper:#0b1220;--card:#141c2e;--line:rgba(255,255,255,.08);--tint:rgba(21,94,239,.12)}
+}
+:root[data-theme="dark"]{--ink:#eef2f9;--muted:#9aa5b8;--faint:#5d6980;--paper:#0b1220;--card:#141c2e;--line:rgba(255,255,255,.08);--tint:rgba(21,94,239,.12)}
+
+*{box-sizing:border-box;margin:0}
+:root{padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{font-family:'Manrope',system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;background:var(--paper);color:var(--ink);line-height:1.55;-webkit-font-smoothing:antialiased}
+.wrap{max-width:var(--container);margin:0 auto;padding:0 20px}
+
+/* hero */
+.hero{padding:72px 0 40px;text-align:center}
+.hero h1{font-size:clamp(32px,5.2vw,54px);line-height:1.08;font-weight:800;letter-spacing:-.025em;max-width:16ch;margin:0 auto}
+.hero p{color:var(--muted);font-size:clamp(16px,2vw,18px);max-width:52ch;margin:18px auto 0}
+
+/* plan cards */
+.plans{display:grid;grid-template-columns:repeat(4,1fr);gap:18px;align-items:stretch;padding-bottom:28px}
+.plan{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:28px 24px;display:flex;flex-direction:column;box-shadow:var(--shadow-sm);position:relative;transition:transform .35s var(--ease),box-shadow .35s var(--ease)}
+.plan:hover{transform:translateY(-4px);box-shadow:var(--shadow-lg)}
+.plan h2{font-size:18px;font-weight:700}
+.plan .sub{color:var(--muted);font-size:14px;margin-top:2px;min-height:21px}
+.price{display:flex;align-items:baseline;gap:4px;margin:20px 0 22px}
+.price .cur{font-size:22px;font-weight:700;color:var(--muted)}
+.price .amt{font-size:46px;font-weight:800;letter-spacing:-.03em;line-height:1}
+.btn{display:block;text-align:center;text-decoration:none;font-weight:700;font-size:15px;padding:13px 18px;border-radius:12px;border:1px solid var(--line);color:var(--ink);background:transparent;transition:background .25s var(--ease),color .25s var(--ease),border-color .25s var(--ease)}
+.btn:hover{border-color:var(--accent-1);color:var(--accent-1)}
+.btn:focus-visible{outline:3px solid var(--accent-2);outline-offset:3px}
+.eva{margin:24px 0 6px;padding-top:20px;border-top:1px dashed var(--line)}
+.eva .row{display:flex;justify-content:space-between;font-size:13px;color:var(--muted);font-weight:600}
+.eva .row b{color:var(--ink)}
+.bar{height:8px;border-radius:99px;background:var(--line);margin-top:9px;overflow:hidden}
+.bar i{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,var(--accent-1),var(--accent-2))}
+.hl{list-style:none;padding:0;margin:16px 0 0;display:grid;gap:11px;font-size:14.5px}
+.hl li{display:flex;gap:10px;align-items:flex-start}
+.hl svg{flex:none;margin-top:3px}
+.hl small{display:block;color:var(--muted);font-size:12.5px}
+
+/* featured plan */
+.plan.pop{background:var(--dark);border-color:var(--dark-line);color:#eef2f9;box-shadow:var(--shadow-lg)}
+.plan.pop .sub,.plan.pop .price .cur,.plan.pop .eva .row,.plan.pop .hl small{color:#9aa5b8}
+.plan.pop .eva .row b{color:#fff}
+.plan.pop .eva{border-color:var(--dark-line)}
+.plan.pop .bar{background:var(--dark-line)}
+.plan.pop .btn{background:var(--accent-1);border-color:var(--accent-1);color:#fff}
+.plan.pop .btn:hover{background:#2f73ff;color:#fff}
+.badge{position:absolute;top:-12px;left:24px;background:linear-gradient(90deg,var(--accent-1),var(--accent-2));color:#fff;font-size:12.5px;font-weight:700;padding:5px 12px;border-radius:99px}
+
+/* add-on */
+.addon{display:flex;align-items:center;gap:18px;flex-wrap:wrap;justify-content:space-between;background:var(--card);border:1px solid var(--line);border-radius:18px;padding:20px 24px;margin-bottom:64px;box-shadow:var(--shadow-sm)}
+.addon .l{display:flex;align-items:center;gap:14px}
+.addon .ic{width:44px;height:44px;border-radius:12px;display:grid;place-items:center;background:linear-gradient(135deg,var(--accent-1),var(--accent-2));color:#fff;flex:none}
+.addon strong{display:block;font-size:16px}
+.addon span{color:var(--muted);font-size:14px}
+.addon .p{font-size:26px;font-weight:800;letter-spacing:-.02em}
+.addon .p small{font-size:14px;font-weight:600;color:var(--muted)}
+
+/* comparison */
+.cmp h2{font-size:clamp(24px,3.2vw,34px);font-weight:800;letter-spacing:-.02em;margin-bottom:6px}
+.cmp>p{color:var(--muted);margin-bottom:24px}
+.scroll{overflow-x:auto;border:1px solid var(--line);border-radius:20px;background:var(--card);box-shadow:var(--shadow-sm);-webkit-overflow-scrolling:touch}
+table{width:100%;min-width:820px;border-collapse:separate;border-spacing:0}
+th,td{padding:16px 18px;text-align:left;font-size:14.5px;border-bottom:1px solid var(--line);vertical-align:middle}
+tbody tr:last-child th,tbody tr:last-child td{border-bottom:0}
+thead th{font-size:15px;font-weight:700;background:var(--card);position:sticky;top:0}
+thead th small{display:block;font-weight:500;color:var(--muted);font-size:13px}
+th[scope=row]{font-weight:600;position:sticky;left:0;background:var(--card);z-index:1;min-width:200px;box-shadow:1px 0 0 var(--line)}
+thead th:first-child{position:sticky;left:0;z-index:2;box-shadow:1px 0 0 var(--line)}
+td.pop,thead th.pop{background:linear-gradient(var(--tint),var(--tint)),var(--card)}
+td small{display:block;color:var(--muted);font-size:12.5px}
+tbody tr:hover td,tbody tr:hover th{background:linear-gradient(var(--tint),var(--tint)),var(--card)}
+.yes{color:var(--accent-3)}
+.no{color:var(--faint)}
+.foot{padding:48px 0 64px;text-align:center;color:var(--muted);font-size:14px}
+
+@media (max-width:1020px){.plans{grid-template-columns:repeat(2,1fr)}}
+@media (max-width:620px){
+  .hero{padding:48px 0 28px}
+  .plans{grid-template-columns:1fr}
+  .addon{padding:18px}
+  .addon .p{font-size:22px}
+  th,td{padding:14px}
+}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+
+<header class="hero wrap">
+  <h1>Simple pricing that grows with your business</h1>
+  <p>Start with a trial, then pick the plan that fits your leads, calls and team. Every plan includes the mobile app.</p>
+</header>
+
+<main class="wrap">
+  <section class="plans" id="plans" aria-label="Plans"></section>
+
+  <section class="addon" aria-label="Add-on">
+    <div class="l">
+      <div class="ic" aria-hidden="true">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 1.9.7 2.8a2 2 0 0 1-.5 2.1L8.1 9.9a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.8.7a2 2 0 0 1 1.7 2z"/></svg>
+      </div>
+      <div>
+        <strong>Need more Eva AI call minutes?</strong>
+        <span>Add extra minutes to any paid plan whenever you need them.</span>
+      </div>
+    </div>
+    <div class="p">₹4.8 <small>per extra minute</small></div>
+  </section>
+
+  <section class="cmp" aria-labelledby="cmp-h">
+    <h2 id="cmp-h">Compare every feature</h2>
+    <p>See exactly what each plan includes and where the limits are.</p>
+    <div class="scroll" tabindex="0" role="region" aria-label="Feature comparison table">
+      <table id="table"></table>
+    </div>
+  </section>
+</main>
+
+<footer class="foot wrap">Prices are in Indian Rupees (₹). WhatsApp template charges from Meta are deducted from your wallet, and the Voicelink calling number is billed separately. Fair-use limits apply to AI lead summaries, AI inventory matching and web widget chats.</footer>
+
+<script>
+const plans = [
+  {name:'Trial',  price:'99',   sub:'Try the platform'},
+  {name:'Starter',price:'1,999',sub:'For small teams getting started'},
+  {name:'Growth', price:'4,999',sub:'For teams scaling up outreach', pop:true},
+  {name:'Scale',  price:'8,999',sub:'For high-volume operations'}
+];
+const Y = true, N = false;
+const rows = [
+  ['Leads',                 '1,000 leads','Unlimited leads','Unlimited leads','Unlimited leads'],
+  ['CRM',                   N,Y,Y,Y],
+  ['Flow builder',          '1 flow','10 flows','15 flows','Unlimited'],
+  ['IVR calls',             '50 calls','500 calls','1,500 calls','2,500 calls'],
+  ['AI calls (Eva)',        N,'200 minutes','600 minutes','1500 minutes'],
+  ['WhatsApp conversations','20|60 messages','1,000|Unlimited messages','3,000|Unlimited messages','10,000|Unlimited messages'],
+  ['AI-replied WhatsApp chats|Conversations answered by your AI agent','20','200','600','1,200'],
+  ['Email conversations',   '100 emails','1,500 emails','3,000 emails','5,000 emails'],
+  ['AI agents',             N,'1','5','10'],
+  ['Notifications',         N,N,Y,Y],
+  ['Team invites',          N,'Up to 5 users','10 users','20 users'],
+  ['Real estate features|Auto site visits and visit reminders',N,Y,Y,Y],
+  ['App install',           Y,Y,Y,Y],
+  ['Analytics dashboard',   'Basic','Basic + calling stats','Complete analytics for every step','Full report with AI Q&A']
+];
+const evaMin = [0,200,600,1500];
+const cardRows = [0,2,5,10,13]; // rows shown as highlights on each card
+
+const check = '<svg class="yes" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-label="Included"><path d="M20 6 9 17l-5-5"/></svg>';
+const cross = '<svg class="no" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-label="Not included"><path d="M18 6 6 18M6 6l12 12"/></svg>';
+
+function val(v){
+  if(v===true) return check;
+  if(v===false) return cross;
+  const [a,b] = v.split('|');
+  return a + (b ? '<small>'+b+'</small>' : '');
+}
+
+// cards
+document.getElementById('plans').innerHTML = plans.map((p,i)=>{
+  const pct = Math.max(evaMin[i]/600*100, evaMin[i]?4:0);
+  const evaTxt = evaMin[i] ? evaMin[i].toLocaleString('en-IN')+' min' : 'Not included';
+  const items = cardRows.map(r=>{
+    const v = rows[r][i+1], label = rows[r][0].split('|')[0];
+    const icon = v===false ? cross : check;
+    const text = v===true ? label : v===false ? '<span style="color:var(--muted)">'+label+'</span>' : label+': '+val(v);
+    return '<li>'+icon+'<div>'+text+'</div></li>';
+  }).join('');
+  return '<article class="plan'+(p.pop?' pop':'')+'">'+
+    (p.pop?'<span class="badge">Most popular</span>':'')+
+    '<h2>'+p.name+'</h2><p class="sub">'+p.sub+'</p>'+
+    '<div class="price"><span class="cur">₹</span><span class="amt">'+p.price+'</span></div>'+
+    '<a class="btn" href="#">Choose '+p.name+'</a>'+
+    '<div class="eva"><div class="row"><span>Eva AI calls</span><b>'+evaTxt+'</b></div>'+
+    '<div class="bar" aria-hidden="true"><i style="width:'+pct+'%"></i></div></div>'+
+    '<ul class="hl">'+items+'</ul></article>';
+}).join('');
+
+// table
+document.getElementById('table').innerHTML =
+  '<thead><tr><th scope="col">Features</th>'+
+  plans.map(p=>'<th scope="col"'+(p.pop?' class="pop"':'')+'>'+p.name+'<small>₹'+p.price+'</small></th>').join('')+
+  '</tr></thead><tbody>'+
+  rows.map(r=>{
+    const [l,s] = r[0].split('|');
+    return '<tr><th scope="row">'+l+(s?'<small style="color:var(--muted);font-weight:500;font-size:12.5px;display:block">'+s+'</small>':'')+'</th>'+
+      r.slice(1).map((v,i)=>'<td'+(plans[i].pop?' class="pop"':'')+'>'+val(v)+'</td>').join('')+'</tr>';
+  }).join('')+'</tbody>';
+</script>
+</body>
+</html>

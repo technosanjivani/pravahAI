@@ -38,6 +38,8 @@ import string
 import threading
 import time
 import json
+import queue
+from collections import deque
 from pywebpush import webpush, WebPushException
 import pandas as pd
 
@@ -1111,6 +1113,10 @@ def serialize_campaign(c):
         "stats": c.get("stats", {"sent": 0, "failed": 0, "pending": 0}),
         "trigger_enabled": bool(c.get("trigger_enabled", False)),
         "trigger_type": c.get("trigger_type", ""),
+        "waiting_until": c.get("waiting_until").isoformat() if c.get("waiting_until") else None,
+        "send_window_start": fmt_minutes(get_send_window(c)["start"]),
+        "send_window_end": fmt_minutes(get_send_window(c)["end"]),
+        "send_window_custom": bool(c.get("send_window_start") or c.get("send_window_end")),
     }
 
 
@@ -1498,8 +1504,7 @@ def generate_chat_reply(lead: dict, incoming_message: str, history: list, task_p
 
 def generate_agent_test_reply(agent: dict, incoming_message: str, history: list) -> dict:
     """Lets the owner chat (in text) with a voice agent's persona straight
-    from the dashboard, using that agent's own system prompt, to sanity-check
-    tone/behavior before spending any real Eva calling minutes on it."""
+    from the dashboard, using that agent's own system prompt (Groq gpt-oss-120b)."""
     recent_history = (history or [])[-10:]
     history_text = "\n".join(
         f"{'You' if h.get('role') == 'user' else 'Agent'}: {h.get('text', '')}"
@@ -1524,7 +1529,8 @@ def generate_agent_test_reply(agent: dict, incoming_message: str, history: list)
         f"Latest message: {incoming_message}\n\nReply now."
     )
 
-    result = _mistral_chat(system, user_prompt, force_json=False)
+    result = groq_chat(system, user_prompt, force_json=False, temperature=0.7) if GROQ_API_KEY \
+        else _mistral_chat(system, user_prompt, force_json=False)
     if not result.get("success"):
         return {"success": False, "error": result.get("error", "AI reply generation failed")}
     return {"success": True, "message": result["text"]}
@@ -1778,14 +1784,18 @@ def auto_call_new_lead(owner_id: str, lead: dict):
     if not agent:
         return
 
-    if is_within_office_hours(agent):
+    window = get_send_window(None)
+    if is_within_office_hours(agent) and is_within_send_window(window):
         voip = db["pravah-voip"].find_one({"owner_id": owner_id})
         place_outbound_call(
             owner_id, lead, agent, voip,
             db["pravah-call-campaigns"], db["pravah-calls"], campaign_id=None,
         )
     else:
-        scheduled_at = next_office_hours_start_utc(agent)
+        candidates = [next_send_window_open_utc(window)]
+        if agent.get("office_hours_enabled"):
+            candidates.append(next_office_hours_start_utc(agent))
+        scheduled_at = max(candidates)
         scheduled_calls_col.insert_one({
             "owner_id": owner_id,
             "lead_id": str(lead.get("_id", "")),
@@ -1794,6 +1804,108 @@ def auto_call_new_lead(owner_id: str, lead: dict):
             "status": "pending",
             "created_at": datetime.utcnow(),
         })
+
+# ----------------------------------
+# SEND WINDOW (IST) — campaigns / calls / emails / WhatsApp never go out outside it
+# Default 09:00–22:00 IST. A campaign can override it with its own start/end.
+# ----------------------------------
+SEND_WINDOW_START = os.getenv("SEND_WINDOW_START", "09:00")   # IST
+SEND_WINDOW_END   = os.getenv("SEND_WINDOW_END", "22:00")     # IST (exclusive)
+_ALL_WEEKDAYS = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"]
+
+
+def _parse_hhmm(value, fallback=None):
+    try:
+        h, m = [int(x) for x in str(value).strip().split(":")[:2]]
+        if 0 <= h <= 24 and 0 <= m < 60:
+            return min(h * 60 + m, 1440)
+    except Exception:
+        pass
+    return fallback
+
+
+def fmt_minutes(m: int) -> str:
+    m = min(int(m), 1439)
+    return f"{m // 60:02d}:{m % 60:02d}"
+
+
+def get_send_window(src=None) -> dict:
+    """src = a campaign doc (or None). Falls back to the default window."""
+    src = src or {}
+    start = _parse_hhmm(src.get("send_window_start") or SEND_WINDOW_START, 540)
+    end = _parse_hhmm(src.get("send_window_end") or SEND_WINDOW_END, 1320)
+    if end <= start:
+        start, end = 540, 1320
+    days = [d for d in (src.get("send_window_days") or []) if d in _ALL_WEEKDAYS] or list(_ALL_WEEKDAYS)
+    return {"start": start, "end": end, "days": days}
+
+
+def describe_send_window(window: dict) -> str:
+    return f"{fmt_minutes(window['start'])}–{fmt_minutes(window['end'])} IST"
+
+
+def is_within_send_window(window: dict, now_ist=None) -> bool:
+    now_ist = now_ist or _now_ist()
+    if now_ist.strftime("%A").lower() not in window["days"]:
+        return False
+    mins = now_ist.hour * 60 + now_ist.minute
+    return window["start"] <= mins < window["end"]
+
+
+def next_send_window_open_utc(window: dict, now_ist=None) -> datetime:
+    """Naive UTC datetime of the next moment the window is open (now, if already open)."""
+    now_ist = now_ist or _now_ist()
+    if is_within_send_window(window, now_ist):
+        return now_ist - IST_OFFSET
+    for i in range(0, 9):
+        day = (now_ist + timedelta(days=i)).date()
+        if day.strftime("%A").lower() not in window["days"]:
+            continue
+        open_ist = datetime.combine(day, datetime.min.time()) + timedelta(minutes=window["start"])
+        if open_ist > now_ist:
+            return open_ist - IST_OFFSET
+    return now_ist - IST_OFFSET + timedelta(days=1)
+
+
+def wait_for_send_window(window: dict, collection=None, doc_id=None):
+    """Blocks the calling campaign thread until the window opens (e.g. next morning 9 AM IST).
+    Pending leads simply resume from where they stopped."""
+    announced = False
+    while not is_within_send_window(window):
+        open_utc = next_send_window_open_utc(window)
+        if collection is not None and doc_id is not None and not announced:
+            try:
+                collection.update_one({"_id": doc_id}, {"$set": {"waiting_until": open_utc}})
+            except Exception:
+                pass
+            announced = True
+        secs = (open_utc - datetime.utcnow()).total_seconds()
+        time.sleep(min(max(secs, 5), 300))
+    if announced:
+        try:
+            collection.update_one({"_id": doc_id}, {"$unset": {"waiting_until": ""}})
+        except Exception:
+            pass
+
+
+def clean_send_window_payload(data):
+    """Returns (fields_to_save, error). Empty start+end = reset to default."""
+    out = {}
+    if "send_window_start" in data or "send_window_end" in data:
+        s = (data.get("send_window_start") or "").strip()
+        e = (data.get("send_window_end") or "").strip()
+        if not s and not e:
+            out["send_window_start"] = ""
+            out["send_window_end"] = ""
+        else:
+            sm, em = _parse_hhmm(s), _parse_hhmm(e)
+            if sm is None or em is None or em <= sm:
+                return None, "Send window end must be after start (HH:MM, Indian time)"
+            out["send_window_start"] = s
+            out["send_window_end"] = e
+    if isinstance(data.get("send_window_days"), list):
+        out["send_window_days"] = [d for d in data["send_window_days"] if d in _ALL_WEEKDAYS]
+    return out, ""
 
 
 def assign_round_robin(owner_id: str):
@@ -2218,6 +2330,7 @@ def execute_campaign_for_lead(campaign, lead, user, owner_id):
 
     current_id = _find_next_node(edges_by_source, start_node["id"])
     hops = 0
+    window = get_send_window(campaign)   # campaign's own window, or default 09:00–22:00 IST
 
     while current_id and hops < 200:  # safety cap against accidental loops
         hops += 1
@@ -2254,6 +2367,7 @@ def execute_campaign_for_lead(campaign, lead, user, owner_id):
             current_id = _find_next_node(edges_by_source, current_id, "true" if result else "false")
 
         elif node_type == "whatsapp":
+            wait_for_send_window(window, campaigns_col, campaign["_id"])
             phone   = lead.get("phone", "")
             message = data.get("message", "")
 
@@ -2286,7 +2400,49 @@ def execute_campaign_for_lead(campaign, lead, user, owner_id):
             current_id = _find_next_node(edges_by_source, current_id)
 
         elif node_type == "email":
+            wait_for_send_window(window, campaigns_col, campaign["_id"])
             provider = data.get("provider") or "default"
+            if provider == "default":
+                provider = creds.get("active_email_provider", "gmail")   # account-level toggle from Settings
+            if provider not in ("gmail", "smtp", "resend"):
+                provider = "gmail"
+            to_addr  = lead.get("email", "")
+            subject  = data.get("subject", "")
+            body     = data.get("body", "")
+
+            if data.get("use_ai"):
+                throttle_ai_call(owner_id)
+                ai_result = generate_ai_content(lead, "email", data.get("ai_instructions", ""), ai_email_prompt)
+                if ai_result.get("success"):
+                    subject = ai_result.get("subject", subject)
+                    body    = ai_result.get("body", body)
+
+            subject = render_template_vars(subject, lead)
+            body    = render_template_vars(body, lead)
+            channel_name = f"email_{provider}"
+
+            if not to_addr:
+                _log_execution(owner_id, campaign_id, lead_id, lead.get("name", ""), current_id, "failed", channel_name, "Lead has no email address")
+                _bump_campaign_stat(campaign["_id"], "failed")
+            else:
+                try:
+                    if provider == "resend":
+                        if not resend_key or not resend_from:
+                            raise Exception("Resend not configured in Settings")
+                        send_resend_email(resend_key, resend_from, to_addr, subject, body)
+                    elif provider == "smtp":
+                        send_smtp_email(creds, to_addr, subject, body)
+                    else:
+                        if not gmail_addr or not gmail_pass:
+                            raise Exception("Gmail not configured in Settings")
+                        send_gmail(gmail_addr, gmail_pass, to_addr, subject, body)
+                    _log_execution(owner_id, campaign_id, lead_id, lead.get("name", ""), current_id, "sent", channel_name)
+                    _bump_campaign_stat(campaign["_id"], "sent")
+                except Exception as e:
+                    _log_execution(owner_id, campaign_id, lead_id, lead.get("name", ""), current_id, "failed", channel_name, str(e))
+                    _bump_campaign_stat(campaign["_id"], "failed")
+
+            current_id = _find_next_node(edges_by_source, current_id)
             if provider == "default":
                 provider = creds.get("active_email_provider", "gmail")   # account-level toggle from Settings
             if provider not in ("gmail", "smtp", "resend"):
@@ -2366,6 +2522,7 @@ def execute_campaign_for_lead(campaign, lead, user, owner_id):
             current_id = _find_next_node(edges_by_source, current_id)
 
         elif node_type == "call":
+            wait_for_send_window(window, campaigns_col, campaign["_id"])
             agent_id = data.get("agent_id", "")
             agent = None
             if agent_id:
@@ -2388,6 +2545,7 @@ def execute_campaign_for_lead(campaign, lead, user, owner_id):
                     owner_id, lead, agent, voip,
                     db["pravah-call-campaigns"], db["pravah-calls"],
                     campaign_id=campaign_id,
+                    send_window=window,
                 )
                 if call_result.get("success"):
                     _log_execution(owner_id, campaign_id, lead_id, lead.get("name", ""), current_id, "sent", "call")
@@ -5086,6 +5244,10 @@ def api_update_campaign(campaign_id):
         update["nodes"] = nodes
     if "edges" in data:       update["edges"]       = data["edges"]
     if "lead_ids" in data:    update["lead_ids"]    = data["lead_ids"]
+    win_fields, win_err = clean_send_window_payload(data)
+    if win_err:
+        return jsonify({"error": win_err}), 400
+    update.update(win_fields)
     if "status" in data and data["status"] in ("draft", "active", "paused", "completed", "scheduled"):
         update["status"] = data["status"]
 
@@ -7077,6 +7239,165 @@ def _mistral_chat(system_prompt, user_prompt, force_json=False):
         return {"success": False, "error": str(e)}
  
  
+# ----------------------------------
+# GROQ — gpt-oss-120b, free tier 20 req/min. Sliding-window limiter + FIFO job queue:
+# anything over the limit waits and is processed as soon as the minute frees up.
+# ----------------------------------
+GROQ_API_KEY = os.getenv("GROQ_API_KEY", "")
+GROQ_API_URL = "https://api.groq.com/openai/v1/chat/completions"
+GROQ_MODEL   = os.getenv("GROQ_MODEL", "openai/gpt-oss-120b")
+GROQ_RPM     = int(os.getenv("GROQ_RPM", "20"))
+
+_groq_lock = threading.Lock()
+_groq_stamps = deque()
+
+
+def _groq_acquire():
+    """Blocks until we're allowed to send one more request (max GROQ_RPM per rolling 60s)."""
+    while True:
+        with _groq_lock:
+            now = time.time()
+            while _groq_stamps and now - _groq_stamps[0] >= 60:
+                _groq_stamps.popleft()
+            if len(_groq_stamps) < GROQ_RPM:
+                _groq_stamps.append(now)
+                return
+            wait = 60 - (now - _groq_stamps[0]) + 0.3
+        time.sleep(max(wait, 0.3))
+
+
+def _extract_json(text: str):
+    m = re.search(r"\{.*\}", text, re.S)
+    return _json.loads(m.group(0) if m else text)
+
+
+def groq_chat(system_prompt: str, user_prompt: str, force_json: bool = False, temperature: float = 0.3):
+    if not GROQ_API_KEY:
+        return {"success": False, "error": "GROQ_API_KEY not configured"}
+    last_err = "Groq request failed"
+    for _attempt in range(4):
+        _groq_acquire()
+        try:
+            resp = requests.post(
+                GROQ_API_URL,
+                headers={"Authorization": f"Bearer {GROQ_API_KEY}", "Content-Type": "application/json"},
+                json={
+                    "model": GROQ_MODEL,
+                    "messages": [
+                        {"role": "system", "content": system_prompt},
+                        {"role": "user", "content": user_prompt},
+                    ],
+                    "temperature": temperature,
+                    "max_tokens": 2048,
+                    "reasoning_effort": "low",
+                },
+                timeout=60,
+            )
+            if resp.status_code == 429:   # rate limited — wait for Groq's own retry hint, then try again
+                try:
+                    retry_after = float(resp.headers.get("retry-after", 20))
+                except ValueError:
+                    retry_after = 20
+                last_err = "Groq rate limit hit"
+                time.sleep(min(max(retry_after, 1), 65))
+                continue
+            resp.raise_for_status()
+            text = (resp.json()["choices"][0]["message"].get("content") or "").strip()
+            if force_json:
+                return {"success": True, "data": _extract_json(text)}
+            return {"success": True, "text": text}
+        except Exception as e:
+            last_err = str(e)
+            time.sleep(2)
+    return {"success": False, "error": last_err}
+
+
+_groq_jobs = queue.Queue()
+_groq_worker_started = False
+_groq_worker_lock = threading.Lock()
+
+
+def _groq_worker():
+    while True:
+        fn, args = _groq_jobs.get()
+        try:
+            fn(*args)
+        except Exception as e:
+            log("GROQ-QUEUE", f"job failed: {e}")
+        finally:
+            _groq_jobs.task_done()
+
+
+def enqueue_groq_job(fn, *args):
+    """Runs fn(*args) on the single background worker, in order (FIFO)."""
+    global _groq_worker_started
+    with _groq_worker_lock:
+        if not _groq_worker_started:
+            threading.Thread(target=_groq_worker, daemon=True, name="GroqQueueWorker").start()
+            _groq_worker_started = True
+    _groq_jobs.put((fn, args))
+
+
+def run_deferred_call_summary(call_id: str):
+    """Post-call AI work (summary, lead status/score, follow-up, WhatsApp details) — runs from the queue."""
+    if not ObjectId.is_valid(call_id):
+        return
+    calls_ = db["pravah-calls"]
+    oid = ObjectId(call_id)
+    call_doc = calls_.find_one({"_id": oid})
+    if not call_doc or not call_doc.get("summary_pending"):
+        return
+    owner_id = call_doc.get("owner_id")
+
+    lead = None
+    if ObjectId.is_valid(call_doc.get("lead_id") or ""):
+        lead = leads_col.find_one({"_id": ObjectId(call_doc["lead_id"])})
+    lead_ctx = lead or {"name": call_doc.get("lead_name", "")}
+    agent = None
+    if ObjectId.is_valid(call_doc.get("agent_id") or ""):
+        agent = db["pravah-agents"].find_one({"_id": ObjectId(call_doc["agent_id"])})
+
+    summary = summarize_call(call_doc.get("transcript") or [], lead_ctx, agent)
+
+    update = {
+        "summary": summary["summary"], "outcome": summary["outcome"],
+        "followup_required": summary["followup_required"], "followup_done": False,
+        "summary_pending": False,
+    }
+    if summary["followup_required"]:
+        update["followup_at"] = datetime.utcnow() + timedelta(hours=summary["followup_hours"])
+    calls_.update_one({"_id": oid}, {"$set": update})
+
+    if lead and lead.get("_id"):
+        old_status = lead.get("status", "cold")
+        leads_col.update_one({"_id": lead["_id"]}, {"$set": {
+            "status": summary["lead_status"], "ai_score": summary["ai_score"], "updated_at": datetime.utcnow(),
+        }})
+        fresh = leads_col.find_one({"_id": lead["_id"]})
+        fire_status_trigger(owner_id, fresh, old_status, summary["lead_status"])
+
+        if summary["send_whatsapp"] and summary["whatsapp_message"] and lead.get("phone"):
+            owner = users_col.find_one({"_id": ObjectId(owner_id)}) if ObjectId.is_valid(owner_id or "") else None
+            if owner:
+                send_result = send_whatsapp_dispatch(owner, lead["phone"], summary["whatsapp_message"])
+                if send_result.get("success"):
+                    messages_col.insert_one({
+                        "owner_id": owner_id, "lead_id": str(lead["_id"]), "direction": "out",
+                        "channel": (owner.get("integrations", {}) or {}).get("active_provider", "evo"),
+                        "text": summary["whatsapp_message"], "ai_generated": True,
+                        "created_at": datetime.utcnow(),
+                    })
+
+
+def recover_pending_call_summaries():
+    """After a restart, re-queue any call whose AI summary never finished."""
+    try:
+        for c in db["pravah-calls"].find({"summary_pending": True}, {"_id": 1}):
+            enqueue_groq_job(run_deferred_call_summary, str(c["_id"]))
+    except Exception as e:
+        log("GROQ-QUEUE", f"recovery error: {e}")
+
+
 def summarize_call(transcript, lead, agent=None):
     convo = "\n".join(f"{t.get('role')}: {t.get('text')}" for t in (transcript or []))
     whatsapp_details = (agent or {}).get("whatsapp_details", "").strip()
@@ -7099,7 +7420,7 @@ def summarize_call(transcript, lead, agent=None):
         f"Information you're allowed to send over WhatsApp if the lead asked for it "
         f"(leave whatsapp_message empty if none applies):\n{whatsapp_details or '(none configured)'}"
     )
-    result = _mistral_chat(system, user_prompt, force_json=True)
+    result = groq_chat(system, user_prompt, force_json=True) if GROQ_API_KEY else _mistral_chat(system, user_prompt, force_json=True)
     if not result.get("success"):
         return {
             "summary": "Summary unavailable.", "outcome": "unclear",
@@ -7404,11 +7725,19 @@ def api_link_orphan_calls():
     return jsonify({"linked_calls": linked, "leads": leads_touched})
 
 
-def place_outbound_call(owner_id, lead, agent, voip, campaigns_col, calls_col, campaign_id=None, call_mode=None):
+def place_outbound_call(owner_id, lead, agent, voip, campaigns_col, calls_col, campaign_id=None, call_mode=None, send_window=None):
     raw_phone = lead.get("phone", "")
     to_number_e164 = _e164(raw_phone)
     if not to_number_e164:
         return {"success": False, "error": "Missing phone number"}
+
+    # HARD RULE: no call is ever placed outside the send window (default 09:00–22:00 IST)
+    _window = send_window or get_send_window(None)
+    if not is_within_send_window(_window):
+        return {
+            "success": False, "outside_window": True,
+            "error": f"Calls are only placed between {describe_send_window(_window)}. No call was placed now.",
+        }
 
     # call_mode: "ai" | "ivr" | None (None = follow the agent's IVR toggle, so IVR
     # applies to campaigns / call-now / auto-call / flow-builder calls too)
@@ -8026,6 +8355,8 @@ def init_eva(app, db, users_col, leads_col):
             "lead_ids": data.get("lead_ids", []),
             "status": "scheduled" if schedule_type == "schedule" else "draft",
             "scheduled_at": scheduled_at,
+            "send_window_start": (data.get("send_window_start") or "").strip(),
+            "send_window_end": (data.get("send_window_end") or "").strip(),
             "stats": {"total": 0, "completed": 0, "failed": 0, "pending": 0},
             "created_at": datetime.utcnow(), "updated_at": datetime.utcnow(), "last_run_at": None,
         }
@@ -8118,12 +8449,15 @@ def init_eva(app, db, users_col, leads_col):
         }})
 
         def run():
+            window = get_send_window(campaign)
             for lead in leads:
+                wait_for_send_window(window, campaigns_col, campaign["_id"])   # resumes next morning if time is over
                 fresh_user = users_col.find_one({"_id": ObjectId(owner_id)})
                 if get_remaining_minutes(fresh_user) <= 0:
                     log("CAMPAIGN", f"{campaign_id}: out of minutes, stopping")
                     break
-                place_outbound_call(owner_id, lead, agent, voip, campaigns_col, calls_col, campaign_id=str(campaign["_id"]))
+                place_outbound_call(owner_id, lead, agent, voip, campaigns_col, calls_col,
+                                    campaign_id=str(campaign["_id"]), send_window=window)
                 time.sleep(3)
             remaining_running = calls_col.count_documents({
                 "campaign_id": str(campaign["_id"]),
@@ -8290,11 +8624,26 @@ def init_eva(app, db, users_col, leads_col):
         lead = leads_col.find_one({"_id": ObjectId(call_doc["lead_id"])}) or {"name": call_doc.get("lead_name", "")}
         agent = agents_col.find_one({"_id": ObjectId(call_doc["agent_id"])}) if call_doc.get("agent_id") else None
 
+        defer_ai_summary = False
         if is_ivr:
-            # IVR: Eva already decided (reply -> warm, no reply / "no" -> cold). No LLM summary needed.
+            # IVR: Eva already decided (reply -> warm, no reply / "no" -> cold). No LLM needed.
             summary = build_ivr_summary(data)
+        elif status == "completed" and transcript:
+            # AI summary goes through the Groq queue (20 req/min) so this webhook returns instantly
+            defer_ai_summary = True
+            summary = {
+                "summary": "AI summary is being generated…", "outcome": "unclear",
+                "lead_status": lead.get("status", "cold"), "ai_score": lead.get("ai_score", 0),
+                "followup_required": False, "followup_hours": 24,
+                "send_whatsapp": False, "whatsapp_message": "",
+            }
         elif status == "completed":
-            summary = summarize_call(transcript, lead, agent)
+            summary = {
+                "summary": "No speech captured.", "outcome": "no_response",
+                "lead_status": lead.get("status", "cold"), "ai_score": 0,
+                "followup_required": False, "followup_hours": 24,
+                "send_whatsapp": False, "whatsapp_message": "",
+            }
         else:
             summary = {
                 "summary": "", "outcome": "no_response", "lead_status": lead.get("status", "cold"),
@@ -8319,7 +8668,11 @@ def init_eva(app, db, users_col, leads_col):
         if summary["followup_required"]:
             update["followup_at"] = datetime.utcnow() + timedelta(hours=summary["followup_hours"])
  
+        if defer_ai_summary:
+            update["summary_pending"] = True
         calls_col.update_one({"_id": oid}, {"$set": update})
+        if defer_ai_summary:
+            enqueue_groq_job(run_deferred_call_summary, str(oid))
  
         if lead.get("_id"):
             old_status = lead.get("status", "cold")
@@ -8422,6 +8775,8 @@ def api_push_unsubscribe():
                 log("FOLLOWUP", f"scan error: {e}")
                 continue
             for call_doc in due:
+                if not is_within_send_window(get_send_window(None)):
+                    break   # leave follow-ups pending; they fire after the window opens
                 calls_col.update_one({"_id": call_doc["_id"]}, {"$set": {"followup_done": True}})
                 owner_id = call_doc.get("owner_id")
                 user = users_col.find_one({"_id": ObjectId(owner_id)}) if owner_id else None
@@ -8540,6 +8895,10 @@ def _scheduled_calls_scanner():
             log("SCHEDULED-CALL", f"scan error: {e}")
             continue
         for s in due:
+            _w = get_send_window(None)
+            if not is_within_send_window(_w):
+                scheduled_calls_col.update_one({"_id": s["_id"]}, {"$set": {"scheduled_at": next_send_window_open_utc(_w)}})
+                continue
             scheduled_calls_col.update_one({"_id": s["_id"]}, {"$set": {"status": "processed"}})
             try:
                 lead = leads_col.find_one({"_id": ObjectId(s["lead_id"])}) if ObjectId.is_valid(s.get("lead_id","")) else None
@@ -8564,5 +8923,7 @@ if RUN_WORKERS:
     threading.Thread(target=_scheduled_calls_scanner, daemon=True, name="PravaahScheduledCallScanner").start()
 
 init_eva(app, db, users_col, leads_col)
+if RUN_WORKERS:
+    recover_pending_call_summaries()
 if __name__ == "__main__":
     app.run(host="0.0.0.0", port=int(os.getenv("PORT", 6875)), debug=FLASK_DEBUG)

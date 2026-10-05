@@ -1087,6 +1087,7 @@ body.nav-collapsed .collapse-btn svg { transform: rotate(180deg); }
         </div>
 
         <button class="btn btn-ghost btn-sm" id="fb-assign-leads-btn" onclick="openLeadSelector()">👥 Assign Leads (<span id="fb-lead-count">0</span>)</button>
+        <button class="btn btn-ghost btn-sm" onclick="openSendWindowModal()">🕘 Send Window: <span id="fb-window-label">09:00–22:00 IST</span></button>
         <button class="btn btn-ghost btn-sm" onclick="saveFlow()">💾 Save Flow</button>
         <button class="btn btn-primary" id="launch-btn" onclick="openLaunchModal(currentCampaignId)">▶ Launch</button>
       </div>
@@ -2259,6 +2260,26 @@ body.nav-collapsed .collapse-btn svg { transform: rotate(180deg); }
   </div>
 </div>
 
+
+<!-- Send Window -->
+<div class="modal-overlay" id="send-window-modal">
+  <div class="modal-box">
+    <div class="modal-title">🕘 Sending Window (Indian Time)</div>
+    <div class="modal-sub">WhatsApp, Email and Calls from this campaign only go out inside this window. Anything pending when it closes resumes automatically when it opens again. Default: 9:00 AM – 10:00 PM IST.</div>
+    <div class="filter-row">
+      <div class="form-row"><label>Start (IST)</label><input class="form-input" type="time" id="sw-start" value="09:00"></div>
+      <div class="form-row"><label>End (IST)</label><input class="form-input" type="time" id="sw-end" value="22:00"></div>
+    </div>
+    <div class="modal-actions">
+      <button class="btn btn-ghost" onclick="saveSendWindow(true)">Reset to default</button>
+      <button class="btn btn-ghost" onclick="closeModal('send-window-modal')">Cancel</button>
+      <button class="btn btn-primary" onclick="saveSendWindow(false)">Save Window</button>
+    </div>
+  </div>
+</div>
+
+
+
 <!-- Launch Campaign -->
 <div class="modal-overlay" id="launch-modal">
   <div class="modal-box">
@@ -2708,6 +2729,8 @@ async function openFlowBuilder(campaignId) {
     currentCampaignLeadIds = c.lead_ids || [];
     campaignTriggerEnabled = !!c.trigger_enabled;
     campaignTriggerType = c.trigger_type || "";
+    campaignSendWindow = { start: c.send_window_start || "09:00", end: c.send_window_end || "22:00", custom: !!c.send_window_custom };
+    renderSendWindowBtn();
     renderTriggerBar();
     updateFbLeadCount();
     closeInspector();
@@ -3219,6 +3242,37 @@ async function sendTestWhatsApp() {
     closeModal("test-whatsapp-modal");
   } catch(err) { showToast(err.message, "error"); }
   finally { btn.disabled = false; btn.textContent = "🧪 Send Test"; }
+}
+
+/* ── send window (IST) ── */
+let campaignSendWindow = { start: "09:00", end: "22:00", custom: false };
+
+function renderSendWindowBtn() {
+  const el = document.getElementById("fb-window-label");
+  if (el) el.textContent = `${campaignSendWindow.start}–${campaignSendWindow.end} IST${campaignSendWindow.custom ? "" : " (default)"}`;
+}
+function openSendWindowModal() {
+  document.getElementById("sw-start").value = campaignSendWindow.start;
+  document.getElementById("sw-end").value = campaignSendWindow.end;
+  document.getElementById("send-window-modal").classList.add("open");
+}
+async function saveSendWindow(reset) {
+  const body = reset
+    ? { send_window_start: "", send_window_end: "" }
+    : { send_window_start: document.getElementById("sw-start").value, send_window_end: document.getElementById("sw-end").value };
+  if (!reset && (!body.send_window_start || !body.send_window_end)) { showToast("Pick both start and end time", "error"); return; }
+  try {
+    const res = await fetch(`/api/campaigns/${currentCampaignId}`, {
+      method: "PATCH", headers: {"Content-Type":"application/json"}, body: JSON.stringify(body)
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || "Could not save window");
+    const c = data.campaign;
+    campaignSendWindow = { start: c.send_window_start, end: c.send_window_end, custom: !!c.send_window_custom };
+    renderSendWindowBtn();
+    closeModal("send-window-modal");
+    showToast(reset ? "Back to default 9 AM – 10 PM IST ✓" : "Send window saved ✓", "success");
+  } catch (err) { showToast(err.message, "error"); }
 }
 
 /* ── save flow ── */
