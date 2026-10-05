@@ -3692,7 +3692,29 @@ def api_list_leads():
     if status in LEAD_STATUSES:
         query["status"] = status
     query = _apply_leads_date_filter(query, request.args)
-    leads = list(leads_col.find(query).sort("created_at", -1))
+    cursor = leads_col.find(query).sort("created_at", -1)
+
+    # Paginated mode: only when ?page= is sent (My Leads + Lead Workspace).
+    # Without ?page= it still returns everything (campaign selector, meeting picker etc.)
+    if request.args.get("page") is not None:
+        try:
+            page = max(1, int(request.args.get("page", 1)))
+        except ValueError:
+            page = 1
+        try:
+            per_page = max(1, min(int(request.args.get("per_page", 100)), 200))
+        except ValueError:
+            per_page = 100
+        total = leads_col.count_documents(query)
+        pages = max(1, -(-total // per_page))   # ceil division
+        page = min(page, pages)
+        page_leads = list(cursor.skip((page - 1) * per_page).limit(per_page))
+        return jsonify({
+            "leads": [serialize_lead(l) for l in page_leads],
+            "total": total, "page": page, "pages": pages, "per_page": per_page,
+        })
+
+    leads = list(cursor)
     return jsonify({"leads": [serialize_lead(l) for l in leads]})
 
 
@@ -7138,8 +7160,27 @@ def api_dashboard_stats():
         my_lead_ids = [str(l["_id"]) for l in leads_col.find(leads_query, {"_id": 1})]
         exec_query["lead_id"] = {"$in": my_lead_ids}
 
-    messages_sent = executions_col.count_documents({**exec_query, "status": "sent"})
-    messages_failed = executions_col.count_documents({**exec_query, "status": "failed"})
+    # Messages = WhatsApp + Email only. Calls are counted separately below.
+    msg_filter = {"channel": {"$ne": "call"}}
+    messages_sent = executions_col.count_documents({**exec_query, **msg_filter, "status": "sent"})
+    messages_failed = executions_col.count_documents({**exec_query, **msg_filter, "status": "failed"})
+
+    # Calls (every call placed: call-now, campaigns, auto-call, flow steps, test calls)
+    calls_col_ = db["pravah-calls"]
+    calls_query = {"owner_id": owner_id}
+    if "lead_id" in exec_query:                      # team members: only their assigned leads
+        calls_query["lead_id"] = exec_query["lead_id"]
+    today_start = datetime.utcnow().replace(hour=0, minute=0, second=0, microsecond=0)
+    month_start = today_start.replace(day=1)
+    calls_total = calls_col_.count_documents(calls_query)
+    calls_today = calls_col_.count_documents({**calls_query, "created_at": {"$gte": today_start}})
+    calls_answered = calls_col_.count_documents({**calls_query, "call_result": {"$in": ["answered", "answered_no_reply"]}})
+
+    channel_breakdown = {
+        "whatsapp": executions_col.count_documents({**exec_query, "status": "sent", "channel": "whatsapp", "executed_at": {"$gte": month_start}}),
+        "email": executions_col.count_documents({**exec_query, "status": "sent", "channel": {"$regex": "^email"}, "executed_at": {"$gte": month_start}}),
+        "voice": calls_col_.count_documents({**calls_query, "created_at": {"$gte": month_start}}),
+    }
 
     # Last 14 days sent-message timeseries for the chart
     since = datetime.utcnow() - timedelta(days=14)
@@ -7162,6 +7203,10 @@ def api_dashboard_stats():
         "with_website": with_website,
         "messages_sent": messages_sent,
         "messages_failed": messages_failed,
+        "calls_total": calls_total,
+        "calls_today": calls_today,
+        "calls_answered": calls_answered,
+        "channel_breakdown": channel_breakdown,
         "status_counts": status_counts,
         "timeseries": timeseries,
     })
@@ -8685,8 +8730,8 @@ def init_eva(app, db, users_col, leads_col):
         status = data.get("status", "completed")
         transcript = data.get("transcript", []) or []
         duration_secs = float(data.get("duration_secs", 0) or 0)
-        minutes_used = round(duration_secs / 60.0, 3)
-        is_ivr = (data.get("call_mode") == "ivr")
+        is_ivr = (data.get("call_mode") == "ivr") or (call_doc.get("call_mode") == "ivr")
+        minutes_used = 0.0 if is_ivr else round(duration_secs / 60.0, 3)   # IVR calls are FREE — no Eva minutes charged
         call_result = data.get("call_result") or ("answered" if status == "completed" else "not_answered")
         lead_spoke = any(t.get("role") in ("lead", "user") for t in transcript)
 

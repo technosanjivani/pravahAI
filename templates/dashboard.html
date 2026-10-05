@@ -853,6 +853,19 @@ body.nav-collapsed .collapse-btn svg { transform: rotate(180deg); }
 .ev-inline-check input{accent-color:var(--accent-1);}
 .form-input:disabled{opacity:.7;cursor:not-allowed;}
 
+
+/* ═════════ PAGINATION ═════════ */
+.pager { display:flex; align-items:center; gap:6px; flex-wrap:wrap; }
+.pager-btn {
+  min-width:34px; height:34px; padding:0 10px; border-radius:var(--radius-sm);
+  border:1px solid var(--border); background:var(--bg-card); color:var(--text-b);
+  font-size:13px; font-weight:600; font-family:inherit; cursor:pointer;
+  transition: background .15s, color .15s, border-color .15s, transform .15s;
+}
+.pager-btn:hover:not([disabled]):not(.active) { background:var(--bg-hover); color:var(--accent-1); border-color:rgba(37,99,235,.3); transform:translateY(-1px); }
+.pager-btn.active { background:var(--accent-grad); color:#fff; border-color:transparent; box-shadow:0 4px 10px rgba(37,99,235,.3); }
+.pager-btn[disabled] { opacity:.4; cursor:not-allowed; }
+.pager-gap { color:var(--text-dim); padding:0 2px; font-weight:700; }
 </style>
 </head>
 <body>
@@ -1048,6 +1061,7 @@ body.nav-collapsed .collapse-btn svg { transform: rotate(180deg); }
         </div>
         <div class="sheet-footer">
           <span style="font-size:12px;color:var(--text-dim);" id="row-count-label">0 leads</span>
+          <div class="pager" id="leads-pager"></div>
         </div>
       </div>
     </div>
@@ -1247,6 +1261,7 @@ body.nav-collapsed .collapse-btn svg { transform: rotate(180deg); }
          </div>
          <div style="font-size:11.5px;color:var(--text-dim);margin-bottom:8px;" id="ld-leads-count"></div>
          <div style="border:1px solid var(--border);border-radius:var(--radius-sm);max-height:520px;overflow-y:auto;" id="ld-leads-list"></div>
+         <div class="pager" id="ld-leads-pager" style="margin-top:12px;justify-content:center;"></div>
        </div>
      </div>
    </div>
@@ -1300,6 +1315,8 @@ body.nav-collapsed .collapse-btn svg { transform: rotate(180deg); }
 
   </div>
  </div>
+
+
 </div>
 
     <!-- ═══ PAGE: TEAM ═══ -->
@@ -2583,6 +2600,8 @@ let campFilterSegment  = "";   // campaign "Assign Leads" modal filter (independ
 let campFilterStatus   = "";
 let searchDebounce = null;
 let myRole        = "owner";
+const LEADS_PER_PAGE = 100;
+let leadsPage = 1, leadsTotal = 0, leadsPages = 1, leadsLastSig = "";
 let chatLeadId    = null;
 let timeseriesChart = null;
 let statusChart      = null;
@@ -3795,10 +3814,10 @@ async function loadDashboardStats() {
     const stats = [
       { icon: ICON_USERS, label: "Total Leads",        value: d.total_leads ?? 0,          sub: "Across all channels" },
       { icon: ICON_TREND, label: "New This Week",      value: d.new_this_week ?? 0,        sub: "vs last week" },
-      { icon: ICON_CHECK, label: "Messages Sent",      value: d.messages_sent ?? 0,        sub: "this month", cls: "green" },
+      { icon: ICON_CHECK, label: "Messages Sent",      value: d.messages_sent ?? 0,        sub: "WhatsApp & Email (calls not included)", cls: "green" },
       { icon: ICON_X,     label: "Failed Sends",       value: d.messages_failed ?? 0,      sub: "Check Integrations →", cls: "red", subClass: "is-red" },
       { icon: ICON_BOT,   label: "Active Agents",      value: d.active_agents_count ?? 0,  sub: (d.active_agent_names && d.active_agent_names.length) ? d.active_agent_names.join(", ") : "" },
-      { icon: ICON_PHONE, label: "Calls Handled Today", value: d.calls_handled_today ?? 0, sub: "By Eva & agents" },
+      { icon: ICON_PHONE, label: "Calls Made",          value: d.calls_total ?? 0,         sub: `${d.calls_today ?? 0} today · ${d.calls_answered ?? 0} answered` },
     ];
     document.getElementById("dash-stats-row").innerHTML = stats.map((s,i) => `
       <div class="stat-card reveal" style="transition-delay:${i*70}ms;">
@@ -4146,7 +4165,13 @@ async function submitNewMeeting() {
 ════════════════════════════════════════════════ */
 async function loadLeads() {
   try {
+    // if search/filters changed, go back to page 1
+    const sig = [searchQuery, leadsFilterSegment, leadsFilterStatus, leadsFilterDatePreset, leadsFilterDateFrom, leadsFilterDateTo].join("|");
+    if (sig !== leadsLastSig) { leadsPage = 1; leadsLastSig = sig; }
+
     const params = new URLSearchParams();
+    params.set("page", leadsPage);
+    params.set("per_page", LEADS_PER_PAGE);
     if (searchQuery) params.set("q", searchQuery);
     if (leadsFilterSegment) params.set("segment_id", leadsFilterSegment);
     if (leadsFilterStatus) params.set("status", leadsFilterStatus);
@@ -4155,13 +4180,22 @@ async function loadLeads() {
       if (leadsFilterDateFrom) params.set("date_from", leadsFilterDateFrom);
       if (leadsFilterDateTo) params.set("date_to", leadsFilterDateTo);
     }
-    const qs = params.toString();
-    const res = await fetch(`/api/leads${qs ? "?" + qs : ""}`);
+    const res = await fetch(`/api/leads?${params.toString()}`);
     if (!res.ok) throw new Error("Failed to load leads");
     const data = await res.json();
     leads = data.leads;
+    leadsTotal = data.total ?? leads.length;
+    leadsPages = data.pages ?? 1;
+    leadsPage  = data.page ?? leadsPage;
     renderSheet();
   } catch (err) { showToast("Could not load leads. " + err.message, "error"); }
+}
+
+function goLeadsPage(n) {
+  if (n < 1 || n > leadsPages || n === leadsPage) return;
+  leadsPage = n;
+  loadLeads();
+  const c = document.getElementById("content"); if (c) c.scrollTo({ top: 0, behavior: "smooth" });
 }
 
 function exportFilteredLeads() {
@@ -4230,7 +4264,8 @@ function renderLeadsFilterBadge() {
 function renderSheet() {
   const tbody = document.getElementById("sheet-tbody");
   const empty = document.getElementById("empty-state");
-  document.getElementById("row-count-label").textContent = `${leads.length} lead${leads.length===1?"":"s"}`;
+  document.getElementById("row-count-label").textContent = pagerRangeText(leadsPage, LEADS_PER_PAGE, leadsTotal, "leads");
+  document.getElementById("leads-pager").innerHTML = pagerHtml(leadsPage, leadsPages, "goLeadsPage");
   if (!leads.length) { tbody.innerHTML = ""; empty.style.display = "block"; }
   else { empty.style.display = "none"; tbody.innerHTML = leads.map((l,i) => rowHtml(l,i)).join(""); }
 }
@@ -5576,6 +5611,28 @@ async function csDeleteCallerId(id) {
 /* ════════════════════════════════════════════════
    UTILITIES
 ════════════════════════════════════════════════ */
+function pagerHtml(page, pages, fn) {
+  if (pages <= 1) return "";
+  const nums = [];
+  const add = n => { if (n >= 1 && n <= pages && !nums.includes(n)) nums.push(n); };
+  add(1); add(page - 1); add(page); add(page + 1); add(pages);
+  nums.sort((a, b) => a - b);
+  let html = `<button class="pager-btn" ${page <= 1 ? "disabled" : ""} onclick="${fn}(${page - 1})">‹</button>`;
+  let prev = 0;
+  nums.forEach(n => {
+    if (n - prev > 1) html += `<span class="pager-gap">…</span>`;
+    html += `<button class="pager-btn ${n === page ? "active" : ""}" onclick="${fn}(${n})">${n}</button>`;
+    prev = n;
+  });
+  html += `<button class="pager-btn" ${page >= pages ? "disabled" : ""} onclick="${fn}(${page + 1})">›</button>`;
+  return html;
+}
+function pagerRangeText(page, perPage, total, noun) {
+  if (!total) return `0 ${noun}`;
+  const from = (page - 1) * perPage + 1, to = Math.min(total, page * perPage);
+  return `Showing ${from}–${to} of ${total} ${noun}`;
+}
+
 function closeModal(id) { document.getElementById(id).classList.remove("open"); }
 function timeAgo(iso) {
   const diff = Date.now() - new Date(iso).getTime();
@@ -6032,6 +6089,11 @@ async function ldFollowupDone(fid) {
 }
 
 /* ── Leads & Filters sub-tab ── */
+let ldPage = 1, ldLastSig = "";
+const LD_PER_PAGE = 100;
+
+function goLdPage(n) { ldPage = n; ldLoadLeadList(); }
+
 async function ldLoadLeadList() {
   const segSel = document.getElementById("ld-f-segment");
   if (segSel && segSel.options.length - 1 !== segments.length) {
@@ -6046,7 +6108,13 @@ async function ldLoadLeadList() {
   const active = [time, status, segment].filter(Boolean).length;
   ldSet("ld-filter-count", active ? `(${active})` : "");
 
+  // filters/search changed -> back to page 1
+  const sig = [time, status, segment, q].join("|");
+  if (sig !== ldLastSig) { ldPage = 1; ldLastSig = sig; }
+
   const p = new URLSearchParams();
+  p.set("page", ldPage);
+  p.set("per_page", LD_PER_PAGE);
   if (time) p.set("date_preset", time);
   if (status) p.set("status", status);
   if (segment) p.set("segment_id", segment);
@@ -6055,13 +6123,15 @@ async function ldLoadLeadList() {
     const res = await fetch(`/api/leads?${p.toString()}`);
     const data = await res.json();
     const list = data.leads || [];
-    ldSet("ld-leads-count", `${list.length} lead${list.length === 1 ? "" : "s"}`);
+    ldPage = data.page || ldPage;
+    ldSet("ld-leads-count", pagerRangeText(ldPage, LD_PER_PAGE, data.total ?? list.length, "leads"));
     ldSet("ld-leads-list", list.length ? list.map(l => `
       <div class="ld-lead-row ${l._id === ldLeadId ? "active" : ""}" onclick="openLeadDetail('${l._id}')">
         <div class="lead-avatar" style="width:34px;height:34px;font-size:12px;">${esc(((l.name || "?").trim()[0] || "?").toUpperCase())}</div>
         <div style="min-width:0;flex:1;"><div style="font-size:13px;font-weight:600;color:var(--text-h);">${esc(l.name)}</div>
           <div style="font-size:11px;color:var(--text-b);">${esc(l.phone || l.business_name || "")}</div></div>
         ${ldStatusPill(l.status || "pending")}</div>`).join("") : ldEmpty("No leads match these filters."));
+    ldSet("ld-leads-pager", pagerHtml(ldPage, data.pages || 1, "goLdPage"));
   } catch { /* silent */ }
 }
 function ldClearFilters() {
