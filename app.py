@@ -4874,6 +4874,144 @@ def api_public_caller_id_config(number):
             "max_duration_secs": agent.get("max_duration_secs", 600),
         },
     })
+    
+# ==================================================================
+# VOICELINK INBOUND CALL  (called by Eva when a customer dials our DID)
+# ==================================================================
+
+def _find_did_row(number, provider=None):
+    """Matches a dialed DID against saved caller IDs on its last 10 digits, so
+    '919429397264', '+919429397264' and '9429397264' all find the same row."""
+    target = normalize_phone(number)
+    if not target:
+        return None
+    q = {"status": "active"}
+    if provider:
+        q["provider"] = provider
+    for r in caller_ids_col.find(q):
+        if normalize_phone(r.get("number", "")) == target:
+            return r
+    return None
+
+
+@app.route("/api/eva-webhook/inbound-call", methods=["POST"])
+def api_eva_webhook_inbound_call():
+    """Eva calls this the moment VoiceLink opens the websocket for an inbound call.
+    We find which agent owns the dialed DID, find/create the lead for the caller,
+    create the call record, and return everything Eva needs to answer the call."""
+    if not EVA_API_SECRET or request.headers.get("X-Eva-Secret") != EVA_API_SECRET:
+        return jsonify({"error": "Invalid or missing X-Eva-Secret"}), 401
+
+    data = request.get_json(silent=True) or {}
+    did_number   = (data.get("did_number") or "").strip()
+    from_number  = (data.get("from_number") or "").strip()
+    provider_ref = (data.get("provider_call_ref") or "").strip()
+    if not did_number:
+        return jsonify({"error": "did_number is required"}), 400
+
+    row = _find_did_row(did_number, "voicelink")
+    if not row or row.get("direction") not in ("inbound", "both"):
+        return jsonify({"error": "No inbound agent configured for this number"}), 404
+    owner_id = row["owner_id"]
+
+    try:
+        agent = db["pravah-agents"].find_one({"_id": ObjectId(row["agent_id"]), "owner_id": owner_id})
+    except InvalidId:
+        agent = None
+    if not agent:
+        return jsonify({"error": "Configured agent no longer exists"}), 404
+
+    owner = users_col.find_one({"_id": ObjectId(owner_id)})
+    if not owner or owner.get("status") != "active":
+        return jsonify({"error": "Account inactive"}), 403
+    if not get_plan_status(owner)["active"]:
+        return jsonify({"error": "Plan is inactive or expired"}), 402
+
+    # IVR toggle on the agent applies to inbound exactly like outbound
+    call_mode = "ivr" if (agent.get("ivr_enabled") and agent.get("ivr_audio_url")) else "ai"
+    if call_mode == "ai":
+        remaining = float(owner.get("eva_minutes", 0) or 0) - float(owner.get("eva_minutes_used", 0) or 0)
+        if remaining <= 0:
+            return jsonify({"error": "Owner is out of Eva minutes"}), 402
+
+    # find (fast regex on indexed owner+phone) or create the lead for this caller
+    digits = normalize_phone(from_number)
+    lead = None
+    if digits:
+        lead = leads_col.find_one({"owner_id": owner_id, "phone": {"$regex": re.escape(digits[-9:])}})
+        if not lead:
+            now = datetime.utcnow()
+            ins = leads_col.insert_one({
+                "owner_id": owner_id, "name": from_number, "business_name": "", "email": "",
+                "phone": from_number, "website": "", "description": "", "source": "inbound_call",
+                "status": "pending", "assigned_to": None, "ai_task_prompt": "", "segment_id": "",
+                "created_at": now, "updated_at": now,
+            })
+            lead = leads_col.find_one({"_id": ins.inserted_id})
+    lead = lead or {"name": "", "phone": "", "business_name": "", "email": "", "website": "", "description": ""}
+    lead_id = str(lead.get("_id") or "")
+
+    inserted = db["pravah-calls"].insert_one({
+        "owner_id": owner_id, "campaign_id": None,
+        "lead_id": lead_id, "lead_name": lead.get("name", ""),
+        "agent_id": str(agent["_id"]), "agent_name": agent.get("name", ""),
+        "call_mode": call_mode, "direction": "inbound",
+        "status": "in-progress", "call_sid": provider_ref or None,
+        "created_at": datetime.utcnow(),
+    })
+    call_id = str(inserted.inserted_id)
+
+    meeting_ctx = get_meeting_context(owner_id) if call_mode == "ai" else None
+    agent_system_prompt = agent.get("system_prompt", "")
+    if meeting_ctx:
+        agent_system_prompt += (
+            "\n\nYou can also book meetings on the account owner's calendar. "
+            f"Meetings are {meeting_ctx['duration_minutes']} minutes long. "
+            f"Available windows: {meeting_ctx['availability_text']}. "
+            "The caller's phone number is already known — never ask for it again. "
+            "If the caller wants to schedule a meeting, ask for their preferred date and time, "
+            "then confirm it by calling the booking webhook with that date/time in IST (Indian Standard Time). "
+            "If the webhook says the slot isn't available, offer one of the alternatives it returns."
+        )
+
+    send_push_notification(
+        owner_id, "📞 Incoming Call",
+        f"{lead.get('name') or from_number or 'Unknown caller'} is calling {agent.get('name', 'your agent')}",
+    )
+
+    return jsonify({
+        "call_id": call_id,
+        "owner_id": owner_id,
+        "call_mode": call_mode,
+        "callback_url": f"{PRAVAAH_PUBLIC_BASE_URL}/api/eva-webhook/call-result",
+        "ivr": ({
+            "audio_url": agent.get("ivr_audio_url", ""),
+            "wait_secs": IVR_WAIT_SECS,
+            "text": agent.get("ivr_text", ""),
+            "language": agent.get("ivr_language", "auto"),
+        } if call_mode == "ivr" else None),
+        "agent": {
+            "name": agent.get("name", ""),
+            "system_prompt": agent_system_prompt,
+            "gender": agent.get("gender", "female"),
+            "language": agent.get("language", "auto"),
+            "speaker": agent.get("speaker", ""),
+            "opening_line": agent.get("opening_line", ""),
+            "opening_audio_url": agent.get("opening_audio_url", ""),
+            "opening_audio_text": agent.get("opening_audio_text", ""),
+            "min_duration_secs": agent.get("min_duration_secs", 20),
+            "max_duration_secs": agent.get("max_duration_secs", 180),
+        },
+        "lead": {
+            "name": lead.get("name", ""), "business_name": lead.get("business_name", ""),
+            "email": lead.get("email", ""), "phone": lead.get("phone", "") or from_number,
+            "website": lead.get("website", ""), "description": lead.get("description", ""),
+        },
+        "meeting": ({
+            "owner_id": owner_id, "lead_id": lead_id, "agent_id": str(agent["_id"]),
+            **meeting_ctx,
+        } if meeting_ctx else None),
+    }) 
 
 # ==================================================================
 # MEETING TEMPLATES API  (owner only)
