@@ -5795,6 +5795,161 @@ def api_save_profile():
 
 
 # ==================================================================
+# ACCOUNT SECURITY — change password (current password) + forgot password (email OTP)
+# ==================================================================
+
+PASSWORD_MIN_LENGTH   = 6
+RESET_OTP_TTL_MIN     = 10      # OTP validity
+RESET_OTP_COOLDOWN    = 60      # seconds between "send OTP" requests
+RESET_OTP_MAX_TRIES   = 5       # wrong attempts before the OTP is burned
+
+
+def _validate_new_password(new_password: str, confirm_password: str) -> str:
+    """Returns an error message, or '' if the new password is acceptable."""
+    if not new_password or len(new_password) < PASSWORD_MIN_LENGTH:
+        return f"New password must be at least {PASSWORD_MIN_LENGTH} characters"
+    if new_password != confirm_password:
+        return "New password and confirm password do not match"
+    return ""
+
+
+def _mask_email(email: str) -> str:
+    try:
+        name, domain = email.split("@", 1)
+    except ValueError:
+        return email
+    if len(name) <= 2:
+        masked = name[:1] + "*"
+    else:
+        masked = name[0] + "*" * (len(name) - 2) + name[-1]
+    return f"{masked}@{domain}"
+
+
+def _hash_reset_otp(user_id: str, otp: str) -> str:
+    """OTP is never stored in plain text — only an HMAC of it."""
+    return hmac.new(app.secret_key.encode(), f"{user_id}:{otp}".encode(), hashlib.sha256).hexdigest()
+
+
+@app.route("/api/account/change-password", methods=["POST"])
+@login_required
+@owner_required
+@limiter.limit(os.getenv("RATELIMIT_CHANGE_PASSWORD", "10 per hour"))
+def api_change_password():
+    """Option 1 — user knows their current password."""
+    data = request.get_json(silent=True) or {}
+    current_password = data.get("current_password") or ""
+    new_password     = data.get("new_password") or ""
+    confirm_password = data.get("confirm_password") or ""
+
+    if not current_password:
+        return jsonify({"error": "Enter your current password"}), 400
+    err = _validate_new_password(new_password, confirm_password)
+    if err:
+        return jsonify({"error": err}), 400
+
+    user = users_col.find_one({"_id": ObjectId(current_user_id())})
+    if not user:
+        return jsonify({"error": "User not found"}), 404
+    if not check_password_hash(user["password"], current_password):
+        return jsonify({"error": "Current password is incorrect"}), 400
+    if check_password_hash(user["password"], new_password):
+        return jsonify({"error": "New password must be different from your current password"}), 400
+
+    users_col.update_one(
+        {"_id": user["_id"]},
+        {"$set": {"password": generate_password_hash(new_password), "password_changed_at": datetime.utcnow()},
+         "$unset": {"reset_otp_hash": "", "reset_otp_expires_at": "", "reset_otp_sent_at": "", "reset_otp_attempts": ""}},
+    )
+    return jsonify({"success": True})
+
+
+@app.route("/api/account/forgot-password/send-otp", methods=["POST"])
+@login_required
+@owner_required
+@limiter.limit(os.getenv("RATELIMIT_RESET_OTP", "5 per hour"))
+def api_forgot_password_send_otp():
+    """Option 2 (step 1) — email a 10-minute OTP to the account's own email."""
+    user = users_col.find_one({"_id": ObjectId(current_user_id())})
+    if not user:
+        return jsonify({"error": "User not found"}), 404
+    if not user.get("email"):
+        return jsonify({"error": "No email is saved on this account"}), 400
+    if not is_admin_resend_configured():
+        return jsonify({"error": "Email sending is not configured on the server"}), 500
+
+    last_sent = user.get("reset_otp_sent_at")
+    if last_sent:
+        elapsed = (datetime.utcnow() - last_sent).total_seconds()
+        if elapsed < RESET_OTP_COOLDOWN:
+            wait = int(RESET_OTP_COOLDOWN - elapsed) + 1
+            return jsonify({"error": f"Please wait {wait}s before requesting another code", "wait": wait}), 429
+
+    otp_code = generate_otp()
+    now = datetime.utcnow()
+    users_col.update_one({"_id": user["_id"]}, {"$set": {
+        "reset_otp_hash": _hash_reset_otp(str(user["_id"]), str(otp_code)),
+        "reset_otp_expires_at": now + timedelta(minutes=RESET_OTP_TTL_MIN),
+        "reset_otp_sent_at": now,
+        "reset_otp_attempts": 0,
+    }})
+
+    result = send_otp_email(user["email"], otp_code, purpose="reset your password")
+    if not result.get("success"):
+        users_col.update_one({"_id": user["_id"]}, {"$unset": {
+            "reset_otp_hash": "", "reset_otp_expires_at": "", "reset_otp_sent_at": "", "reset_otp_attempts": "",
+        }})
+        return jsonify({"error": result.get("error", "Could not send the OTP email")}), 500
+
+    return jsonify({"success": True, "email": _mask_email(user["email"]), "cooldown": RESET_OTP_COOLDOWN})
+
+
+@app.route("/api/account/forgot-password/reset", methods=["POST"])
+@login_required
+@owner_required
+@limiter.limit(os.getenv("RATELIMIT_RESET_VERIFY", "20 per hour"))
+def api_forgot_password_reset():
+    """Option 2 (step 2) — verify the emailed OTP and set the new password."""
+    data = request.get_json(silent=True) or {}
+    otp              = (data.get("otp") or "").strip()
+    new_password     = data.get("new_password") or ""
+    confirm_password = data.get("confirm_password") or ""
+
+    if not otp:
+        return jsonify({"error": "Enter the OTP sent to your email"}), 400
+    err = _validate_new_password(new_password, confirm_password)
+    if err:
+        return jsonify({"error": err}), 400
+
+    user = users_col.find_one({"_id": ObjectId(current_user_id())})
+    if not user:
+        return jsonify({"error": "User not found"}), 404
+
+    stored_hash = user.get("reset_otp_hash")
+    expires_at  = user.get("reset_otp_expires_at")
+    if not stored_hash or not expires_at:
+        return jsonify({"error": "No OTP was requested. Please send a new one."}), 400
+    if expires_at <= datetime.utcnow():
+        return jsonify({"error": "This OTP has expired. Please request a new one."}), 400
+    if int(user.get("reset_otp_attempts", 0) or 0) >= RESET_OTP_MAX_TRIES:
+        users_col.update_one({"_id": user["_id"]}, {"$unset": {"reset_otp_hash": "", "reset_otp_expires_at": ""}})
+        return jsonify({"error": "Too many wrong attempts. Please request a new OTP."}), 400
+
+    if not hmac.compare_digest(stored_hash, _hash_reset_otp(str(user["_id"]), otp)):
+        users_col.update_one({"_id": user["_id"]}, {"$inc": {"reset_otp_attempts": 1}})
+        return jsonify({"error": "Incorrect OTP. Please try again."}), 400
+
+    if check_password_hash(user["password"], new_password):
+        return jsonify({"error": "New password must be different from your current password"}), 400
+
+    users_col.update_one(
+        {"_id": user["_id"]},
+        {"$set": {"password": generate_password_hash(new_password), "password_changed_at": datetime.utcnow()},
+         "$unset": {"reset_otp_hash": "", "reset_otp_expires_at": "", "reset_otp_sent_at": "", "reset_otp_attempts": ""}},
+    )
+    return jsonify({"success": True})
+
+
+# ==================================================================
 # TEAM MANAGEMENT API  (owner only)
 # ==================================================================
 

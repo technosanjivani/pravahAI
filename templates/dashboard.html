@@ -1853,6 +1853,9 @@ body.nav-collapsed .collapse-btn svg { transform: rotate(180deg); }
           <div class="st-nav-item" data-tab="email" onclick="stSwitchTab('email')">
             <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/></svg> Email Settings
           </div>
+          <div class="st-nav-item" data-tab="security" onclick="stSwitchTab('security')">
+            <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/><path d="M12 15v2"/></svg> Security
+          </div>
           <div class="st-nav-item" data-tab="faqs" onclick="stSwitchTab('faqs')">
             <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3"/><path d="M12 17h.01"/></svg> FAQs
           </div>
@@ -2014,6 +2017,74 @@ body.nav-collapsed .collapse-btn svg { transform: rotate(180deg); }
                 <div class="settings-actions">
                   <button class="btn btn-ghost btn-sm" onclick="testResend()">🔌 Test Key</button>
                   <button class="btn btn-primary btn-sm" onclick="saveIntegrations()">Save</button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- ── Security (change / reset password) ── -->
+          <div class="st-pane" id="st-pane-security">
+            <div class="st-panel">
+              <div class="st-title">Security</div>
+              <div class="st-sub">Change your account password. Use your current password, or verify your email with an OTP if you forgot it.</div>
+
+              <div class="segmented" id="sec-mode-segmented">
+                <div class="segmented-opt active" data-val="current" onclick="secSetMode('current')">🔑 Use current password</div>
+                <div class="segmented-opt" data-val="forgot" onclick="secSetMode('forgot')">📧 Forgot password?</div>
+              </div>
+
+              <!-- Option 1: current password -->
+              <div class="st-section st-form" id="sec-form-current">
+                <div class="st-subtitle">🔑 Change password</div>
+                <div class="st-sub">Enter your current password, then choose a new one.</div>
+                <div class="form-row"><label>Current password</label>
+                  <input class="form-input" type="password" id="sec-cur-pass" autocomplete="current-password" placeholder="••••••••"></div>
+                <div class="form-row"><label>New password <span style="color:var(--text-dim);font-size:11px;">(min 6 characters)</span></label>
+                  <input class="form-input" type="password" id="sec-cur-new" autocomplete="new-password" placeholder="••••••••"></div>
+                <div class="form-row"><label>Confirm new password</label>
+                  <input class="form-input" type="password" id="sec-cur-confirm" autocomplete="new-password" placeholder="••••••••"
+                         onkeydown="if(event.key==='Enter') secChangePassword()"></div>
+                <div class="settings-actions">
+                  <button class="btn btn-primary btn-sm" id="sec-cur-btn" onclick="secChangePassword()">Update password</button>
+                  <button class="btn btn-ghost btn-sm" onclick="secSetMode('forgot')">Forgot current password?</button>
+                </div>
+              </div>
+
+              <!-- Option 2: forgot password (email OTP) -->
+              <div class="st-section st-form" id="sec-form-forgot" style="display:none;">
+                <div class="st-subtitle">📧 Reset with email OTP</div>
+                <div class="st-sub">We'll send a one-time code to the email registered on your account to verify it's really you.</div>
+
+                <!-- Step 1 -->
+                <div id="sec-otp-step1">
+                  <div class="ev-box" style="margin-bottom:12px;">
+                    <div style="font-size:12.5px;color:var(--text-h);line-height:1.6;">Click <b>Send OTP</b> and we'll email a 6-digit code to your account email. The code is valid for 10 minutes.</div>
+                  </div>
+                  <div class="settings-actions">
+                    <button class="btn btn-primary btn-sm" id="sec-send-otp-btn" onclick="secSendOtp()">📨 Send OTP to my email</button>
+                  </div>
+                </div>
+
+                <!-- Step 2 -->
+                <div id="sec-otp-step2" style="display:none;">
+                  <div class="ev-box" style="margin-bottom:14px;">
+                    <div style="font-size:12.5px;color:var(--text-h);line-height:1.7;">
+                      ✅ We've sent an OTP to <b id="sec-otp-email">your email</b>.<br>
+                      <span style="color:var(--text-b);">If you don't see it in your inbox, please check your <b>Spam / Junk</b> folder.</span>
+                    </div>
+                  </div>
+                  <div class="form-row"><label>Enter OTP</label>
+                    <input class="form-input" id="sec-otp-input" inputmode="numeric" autocomplete="one-time-code" maxlength="8" placeholder="Enter the code from your email"></div>
+                  <div class="form-row"><label>New password <span style="color:var(--text-dim);font-size:11px;">(min 6 characters)</span></label>
+                    <input class="form-input" type="password" id="sec-otp-new" autocomplete="new-password" placeholder="••••••••"></div>
+                  <div class="form-row"><label>Confirm new password</label>
+                    <input class="form-input" type="password" id="sec-otp-confirm" autocomplete="new-password" placeholder="••••••••"
+                           onkeydown="if(event.key==='Enter') secResetPassword()"></div>
+                  <div class="settings-actions" style="align-items:center;">
+                    <button class="btn btn-primary btn-sm" id="sec-reset-btn" onclick="secResetPassword()">Reset password</button>
+                    <button class="btn btn-ghost btn-sm" id="sec-resend-btn" onclick="secSendOtp()">Resend OTP</button>
+                    <span class="ev-hint" id="sec-resend-timer" style="margin:0;"></span>
+                  </div>
                 </div>
               </div>
             </div>
@@ -5451,6 +5522,7 @@ function stSwitchTab(tab) {
   document.querySelectorAll('.st-nav-item').forEach(n => n.classList.toggle('active', n.dataset.tab === tab));
   document.querySelectorAll('.st-pane').forEach(p => p.classList.toggle('active', p.id === 'st-pane-' + tab));
   if (tab === 'calls') loadCallSettings();
+  if (tab === 'security') secSetMode(secMode);
 }
 
 /* ── Email provider toggle ── */
@@ -5595,6 +5667,112 @@ async function csDeleteCallerId(id) {
   if (!confirm("Remove this caller ID?")) return;
   try { await csJson("/api/caller-ids/" + id, {method:"DELETE"}); loadCallSettings(); }
   catch (err) { showToast(err.message, "error"); }
+}
+
+/* ── Security: change password / forgot password (email OTP) ── */
+let secMode = "current";
+let secCooldownTimer = null;
+
+function secSetMode(mode) {
+  secMode = mode;
+  document.querySelectorAll('#sec-mode-segmented .segmented-opt').forEach(el => el.classList.toggle('active', el.dataset.val === mode));
+  const cur = document.getElementById('sec-form-current');
+  const fg  = document.getElementById('sec-form-forgot');
+  if (cur) cur.style.display = mode === 'current' ? 'block' : 'none';
+  if (fg)  fg.style.display  = mode === 'forgot'  ? 'block' : 'none';
+}
+
+async function secPost(url, body) {
+  const res = await fetch(url, { method: "POST", headers: {"Content-Type":"application/json"}, body: JSON.stringify(body) });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) { const e = new Error(data.error || "Request failed"); e.data = data; e.status = res.status; throw e; }
+  return data;
+}
+
+async function secChangePassword() {
+  const current = document.getElementById("sec-cur-pass").value;
+  const np      = document.getElementById("sec-cur-new").value;
+  const cp      = document.getElementById("sec-cur-confirm").value;
+  if (!current) { showToast("Enter your current password", "error"); return; }
+  if (np.length < 6) { showToast("New password must be at least 6 characters", "error"); return; }
+  if (np !== cp) { showToast("New password and confirm password do not match", "error"); return; }
+  const btn = document.getElementById("sec-cur-btn");
+  btn.disabled = true; btn.textContent = "Updating…";
+  try {
+    await secPost("/api/account/change-password", { current_password: current, new_password: np, confirm_password: cp });
+    ["sec-cur-pass","sec-cur-new","sec-cur-confirm"].forEach(id => document.getElementById(id).value = "");
+    showToast("Password updated ✓", "success");
+  } catch (err) { showToast(err.message, "error"); }
+  finally { btn.disabled = false; btn.textContent = "Update password"; }
+}
+
+function secStartCooldown(secs) {
+  clearInterval(secCooldownTimer);
+  const btn = document.getElementById("sec-resend-btn");
+  const label = document.getElementById("sec-resend-timer");
+  let left = secs;
+  btn.disabled = true;
+  const tick = () => {
+    if (left <= 0) {
+      clearInterval(secCooldownTimer);
+      btn.disabled = false; label.textContent = "";
+      return;
+    }
+    label.textContent = `You can resend in ${left}s`;
+    left--;
+  };
+  tick();
+  secCooldownTimer = setInterval(tick, 1000);
+}
+
+async function secSendOtp() {
+  const sendBtn = document.getElementById("sec-send-otp-btn");
+  const resendBtn = document.getElementById("sec-resend-btn");
+  sendBtn.disabled = true; resendBtn.disabled = true;
+  const oldLabel = sendBtn.textContent;
+  sendBtn.textContent = "Sending…";
+  try {
+    const data = await secPost("/api/account/forgot-password/send-otp", {});
+    document.getElementById("sec-otp-email").textContent = data.email || "your email";
+    document.getElementById("sec-otp-step1").style.display = "none";
+    document.getElementById("sec-otp-step2").style.display = "block";
+    document.getElementById("sec-otp-input").value = "";
+    document.getElementById("sec-otp-input").focus();
+    secStartCooldown(data.cooldown || 60);
+    showToast("OTP sent ✓ — check your inbox (or spam folder)", "success");
+  } catch (err) {
+    if (err.status === 429 && err.data && err.data.wait) {
+      document.getElementById("sec-otp-step1").style.display = "none";
+      document.getElementById("sec-otp-step2").style.display = "block";
+      secStartCooldown(err.data.wait);
+    } else {
+      resendBtn.disabled = false;
+    }
+    showToast(err.message, "error");
+  } finally {
+    sendBtn.disabled = false; sendBtn.textContent = oldLabel;
+  }
+}
+
+async function secResetPassword() {
+  const otp = document.getElementById("sec-otp-input").value.trim();
+  const np  = document.getElementById("sec-otp-new").value;
+  const cp  = document.getElementById("sec-otp-confirm").value;
+  if (!otp) { showToast("Enter the OTP sent to your email", "error"); return; }
+  if (np.length < 6) { showToast("New password must be at least 6 characters", "error"); return; }
+  if (np !== cp) { showToast("New password and confirm password do not match", "error"); return; }
+  const btn = document.getElementById("sec-reset-btn");
+  btn.disabled = true; btn.textContent = "Resetting…";
+  try {
+    await secPost("/api/account/forgot-password/reset", { otp, new_password: np, confirm_password: cp });
+    ["sec-otp-input","sec-otp-new","sec-otp-confirm"].forEach(id => document.getElementById(id).value = "");
+    clearInterval(secCooldownTimer);
+    document.getElementById("sec-resend-timer").textContent = "";
+    document.getElementById("sec-otp-step2").style.display = "none";
+    document.getElementById("sec-otp-step1").style.display = "block";
+    showToast("Password reset successfully ✓", "success");
+  } catch (err) { showToast(err.message, "error"); }
+  finally { btn.disabled = false; btn.textContent = "Reset password"; }
 }
 
 /* Deep link: /dashboard?tab=settings-calls  or  /dashboard?tab=eva */
