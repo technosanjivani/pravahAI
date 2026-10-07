@@ -3950,7 +3950,14 @@ def api_import_preview():
     if ext not in ALLOWED_IMPORT_EXTENSIONS:
         return jsonify({"error": "Unsupported file type. Please upload .csv, .xlsx or .xls"}), 400
     try:
-        df = pd.read_csv(file) if ext == "csv" else pd.read_excel(file)
+        if ext == "csv":
+            try:
+                df = pd.read_csv(file, dtype=str, keep_default_na=False)
+            except UnicodeDecodeError:
+                file.seek(0)
+                df = pd.read_csv(file, dtype=str, keep_default_na=False, encoding="latin-1")
+        else:
+            df = pd.read_excel(file, dtype=str, keep_default_na=False)
     except Exception as e:
         return jsonify({"error": f"Could not read file: {e}"}), 400
     if df.empty or len(df.columns) == 0:
@@ -3977,9 +3984,8 @@ def api_import_preview():
 @app.route("/api/leads/import", methods=["POST"])
 @login_required
 def api_import_leads():
-    """Step 2 of import: actually insert leads, using the column mapping the
-    user confirmed on the preview screen. Falls back to auto-detected
-    aliases if no mapping is sent, so older callers still work."""
+    """Step 2 of import. ONLY phone is required. Name/others are optional.
+    Fast bulk insert — no per-lead triggers/auto-calls for big files."""
     if "file" not in request.files: return jsonify({"error": "No file uploaded"}), 400
     file = request.files["file"]
     if not file.filename: return jsonify({"error": "No file selected"}), 400
@@ -3987,71 +3993,103 @@ def api_import_leads():
     if ext not in ALLOWED_IMPORT_EXTENSIONS:
         return jsonify({"error": "Unsupported file type. Please upload .csv, .xlsx or .xls"}), 400
     try:
-        df = pd.read_csv(file) if ext == "csv" else pd.read_excel(file)
+        if ext == "csv":
+            try:
+                df = pd.read_csv(file, dtype=str, keep_default_na=False)
+            except UnicodeDecodeError:
+                file.seek(0)
+                df = pd.read_csv(file, dtype=str, keep_default_na=False, encoding="latin-1")
+        else:
+            df = pd.read_excel(file, dtype=str, keep_default_na=False)
     except Exception as e:
         return jsonify({"error": f"Could not read file: {e}"}), 400
+
+    owner_id = current_user_id()
 
     segment_id = (request.form.get("segment_id") or "").strip()
     if segment_id:
         try:
-            if not segments_col.find_one({"_id": ObjectId(segment_id), "owner_id": current_user_id()}):
+            if not segments_col.find_one({"_id": ObjectId(segment_id), "owner_id": owner_id}):
                 segment_id = ""
         except InvalidId:
             segment_id = ""
 
+    # field -> source column (first column wins if user mapped two to the same field)
+    field_to_col = {}
     mapping_raw = request.form.get("mapping", "")
-    column_map = {}
     if mapping_raw:
         try:
-            user_mapping = _json.loads(mapping_raw)  # {"<source column>": "name" | "phone" | ...}
+            user_mapping = _json.loads(mapping_raw)
         except Exception:
             return jsonify({"error": "Invalid column mapping"}), 400
         for col in df.columns:
             target = (user_mapping.get(str(col)) or "").strip()
-            if target in TARGET_LEAD_FIELDS:
-                column_map[col] = target
+            if target in TARGET_LEAD_FIELDS and target not in field_to_col:
+                field_to_col[target] = col
     else:
         for col in df.columns:
             key = normalize_header(col)
-            if key in IMPORT_HEADER_ALIASES:
-                column_map[col] = IMPORT_HEADER_ALIASES[key]
+            target = IMPORT_HEADER_ALIASES.get(key)
+            if target and target not in field_to_col:
+                field_to_col[target] = col
 
-    if "name" not in column_map.values():
-        return jsonify({"error": "Please map a column to 'Name'."}), 400
-    if "phone" not in column_map.values():
-        return jsonify({"error": "Please map a column to 'Phone'. Name and Phone are required for every lead."}), 400
+    if "phone" not in field_to_col:
+        return jsonify({"error": "Please map a column to 'Phone'. Phone is the only required field."}), 400
 
-    df = df.rename(columns=column_map)
+    def _clean(val):
+        v = "" if val is None else str(val).strip()
+        return "" if v.lower() in ("nan", "none", "null") else v
+
+    def _clean_phone(val):
+        v = _clean(val)
+        if v.endswith(".0") and v[:-2].isdigit():
+            v = v[:-2]
+        return v
+
     inserted, skipped, now, docs = 0, 0, datetime.utcnow(), []
-    for _, row in df.iterrows():
-        def clean(field):
-            val = row.get(field, "")
-            return "" if pd.isna(val) else str(val).strip()
-        name  = clean("name")
-        phone = clean("phone")
-        if not name or name.lower() == "nan" or not phone or phone.lower() == "nan":
+    for row in df.to_dict("records"):
+        phone = _clean_phone(row.get(field_to_col["phone"]))
+        if not phone:
             skipped += 1
             continue
+        name = _clean(row.get(field_to_col["name"])) if "name" in field_to_col else ""
+        business = _clean(row.get(field_to_col["business_name"])) if "business_name" in field_to_col else ""
         docs.append({
-            "owner_id": current_user_id(), "name": name,
-            "business_name": clean("business_name"), "email": clean("email").lower(),
-            "phone": phone, "website": clean("website"),
-            "description": clean("description"), "source": "import",
-            "status": "pending", "assigned_to": None, "ai_task_prompt": "",
-            "segment_id": segment_id,
-            "created_at": now, "updated_at": now,
+            "owner_id": owner_id,
+            "name": name or business or phone,
+            "business_name": business,
+            "email": (_clean(row.get(field_to_col["email"])) if "email" in field_to_col else "").lower(),
+            "phone": phone,
+            "website": _clean(row.get(field_to_col["website"])) if "website" in field_to_col else "",
+            "description": _clean(row.get(field_to_col["description"])) if "description" in field_to_col else "",
+            "source": "import", "status": "pending", "assigned_to": None, "ai_task_prompt": "",
+            "segment_id": segment_id, "created_at": now, "updated_at": now,
         })
-        inserted += 1
+
+    CHUNK = 2000
+    for i in range(0, len(docs), CHUNK):
+        chunk = docs[i:i + CHUNK]
+        leads_col.insert_many(chunk, ordered=False)
+        inserted += len(chunk)
+
+    triggers_skipped = False
     if docs:
-        leads_col.insert_many(docs)
-        for d in docs:
-            fire_trigger_campaigns(current_user_id(), d, "lead_added")   # 🔔 trigger campaigns
-            auto_call_new_lead(current_user_id(), d)                    # 📞 auto-call (office-hours aware)
+        if len(docs) <= 50:
+            def _post_import(owner, items):
+                for d in items:
+                    try:
+                        fire_trigger_campaigns(owner, d, "lead_added")
+                        auto_call_new_lead(owner, d)
+                    except Exception as e:
+                        log("IMPORT", f"post-import hook failed: {e}")
+            threading.Thread(target=_post_import, args=(owner_id, docs), daemon=True).start()
+        else:
+            triggers_skipped = True   # never auto-call / trigger thousands of imported leads
         send_push_notification(
-            current_user_id(), "📥 Leads Imported",
+            owner_id, "📥 Leads Imported",
             f"{len(docs)} new lead{'s' if len(docs)!=1 else ''} imported from your file",
         )
-    return jsonify({"inserted": inserted, "skipped": skipped})
+    return jsonify({"inserted": inserted, "skipped": skipped, "triggers_skipped": triggers_skipped})
 
 
 @app.route("/api/leads/template", methods=["GET"])

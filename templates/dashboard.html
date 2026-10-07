@@ -2182,7 +2182,7 @@ body.nav-collapsed .collapse-btn svg { transform: rotate(180deg); }
 <div class="modal-overlay" id="import-mapping-modal">
   <div class="modal-box wide">
     <div class="modal-title">Map Your Columns</div>
-    <div class="modal-sub">Match each column from your file to a field in PravaahAI. <strong>Name</strong> and <strong>Phone</strong> are required — everything else is optional and can be left as "Don't import".</div>
+    <div class="modal-sub">Match each column from your file to a field in PravaahAI. Only <strong>Phone</strong> is required — everything else (even Name) is optional and can be left as "Don't import".</div>
 
     <div class="form-row">
       <label>Import into Segment <span style="color:var(--text-dim);font-size:11px;">(optional)</span></label>
@@ -4611,7 +4611,7 @@ async function deleteSegment(id) {
 ════════════════════════════════════════════════ */
 const LEAD_TARGET_FIELDS = [
   { value: "",              label: "Don't import" },
-  { value: "name",          label: "Name *" },
+  { value: "name",          label: "Name" },
   { value: "business_name", label: "Business Name" },
   { value: "email",         label: "Email" },
   { value: "phone",         label: "Phone *" },
@@ -4632,7 +4632,8 @@ async function handleImportFileSelected(event) {
   showToast("Reading file…");
   try {
     const res = await fetch("/api/leads/import/preview", { method: "POST", body: fd });
-    const data = await res.json();
+    const data = await res.json().catch(() => null);
+    if (!data) throw new Error(`Server error (${res.status}) while reading the file.`);
     if (!res.ok) throw new Error(data.error || "Could not read file");
     importColumns = data.columns;
     importPreviewRows = data.preview_rows || [];
@@ -4684,20 +4685,29 @@ function validateImportMapping() {
 
 async function confirmImport() {
   if (!pendingImportFile) return;
-  if (!validateImportMapping()) { showToast("Please map a column to both Name and Phone.", "error"); return; }
+  if (!validateImportMapping()) { showToast("Please map a column to Phone.", "error"); return; }
   const btn = document.getElementById("im-confirm-btn");
-  btn.disabled = true; btn.textContent = "Importing…";
+  btn.disabled = true; btn.textContent = "Importing… (large files can take a minute)";
   try {
     const fd = new FormData();
     fd.append("file", pendingImportFile);
     fd.append("mapping", JSON.stringify(currentImportMapping()));
     fd.append("segment_id", document.getElementById("im-segment").value);
     const res = await fetch("/api/leads/import", { method: "POST", body: fd });
-    const data = await res.json();
+    const raw = await res.text();
+    let data = null;
+    try { data = JSON.parse(raw); } catch (_) { /* server returned HTML */ }
+    if (!data) {
+      throw new Error(res.status === 413 ? "File is too large for the server (413)."
+        : (res.status === 502 || res.status === 504) ? "Server timed out while importing. Try a smaller file or ask admin to raise the timeout."
+        : `Server error (${res.status}). Please try again.`);
+    }
     if (!res.ok) throw new Error(data.error || "Import failed");
-    showToast(`Imported ${data.inserted} lead${data.inserted===1?"":"s"}${data.skipped?` (${data.skipped} skipped — missing Name/Phone)`:""}`, "success");
+    showToast(`Imported ${data.inserted} lead${data.inserted===1?"":"s"}${data.skipped?` (${data.skipped} skipped — no phone number)`:""}`, "success");
     closeModal("import-mapping-modal");
     pendingImportFile = null;
+    allLeadsCache = [];
+    await loadSegments();
     await loadLeads();
   } catch (err) {
     showToast(err.message, "error");
