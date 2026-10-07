@@ -1,0 +1,331 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>PravaahAI – User Guide</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet" />
+<meta name="color-scheme" content="only light" />
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{--bg-base:#eef3fb;--bg-surface:#fff;--bg-hover:#e9f1fc;--border:rgba(29,78,216,.10);--a1:#2563eb;--a2:#1e3a8a;--a3:#0ea5e9;
+--grad:linear-gradient(135deg,#38bdf8 0%,#2563eb 55%,#1e3a8a 100%);--th:#0b1e3d;--tb:#5c6b8a;--td:#93a3c2;--green:#0891b2;
+--sw:250px;--r:14px;--rs:9px;--gap:16px;--sh:0 1px 2px rgba(11,30,61,.05),0 2px 6px rgba(11,30,61,.06)}
+html{scroll-behavior:smooth;color-scheme:only light}
+body{font-family:'Inter',sans-serif;background:var(--bg-base);color:var(--th);height:100vh;overflow:hidden;display:flex;gap:var(--gap);padding:var(--gap);
+background-image:radial-gradient(920px 760px at 250px -60px,rgba(37,99,235,.30),rgba(56,189,248,.14) 42%,transparent 68%),radial-gradient(560px 380px at 96% 0%,rgba(37,99,235,.08),transparent 55%)}
+::-webkit-scrollbar{width:6px;height:6px}::-webkit-scrollbar-thumb{background:#b9cdf0;border-radius:99px}
+:focus-visible{outline:2px solid var(--a1);outline-offset:2px;border-radius:4px}
+a{color:var(--a1)}
+/* sidebar */
+#sidebar{width:var(--sw);flex-shrink:0;height:100%;display:flex;flex-direction:column;gap:var(--gap);z-index:200;transition:width .28s,transform .3s}
+.logo,.navcard,#topbar,#content{background:var(--bg-surface);border:1px solid var(--border);border-radius:var(--r);box-shadow:var(--sh)}
+.logo{padding:14px 12px;flex-shrink:0}
+.logo-wrap{display:flex;align-items:center;gap:11px}
+.logo-icon{width:38px;height:38px;border-radius:11px;display:flex;align-items:center;justify-content:center;background:var(--grad);box-shadow:0 6px 16px rgba(37,99,235,.35);overflow:hidden}
+.logo-icon img{width:26px;height:auto;filter:brightness(0) invert(1)}
+.logo-text h2{font-family:'Space Grotesk',sans-serif;font-size:15.5px;font-weight:700;letter-spacing:-.2px}
+.logo-text p{font-size:10px;color:var(--tb);margin-top:1px}
+.navcard{flex:1;min-height:0;display:flex;flex-direction:column;overflow:hidden}
+.nav-search{padding:12px 10px 0}
+.nav-search input{width:100%;background:var(--bg-hover);border:1px solid var(--border);border-radius:99px;padding:8px 14px;font-size:12.5px;outline:none;font-family:inherit;color:var(--th)}
+.nav-search input:focus{border-color:var(--a1);box-shadow:0 0 0 3px rgba(37,99,235,.12)}
+#nav{padding:6px 10px 14px;flex:1;overflow-y:auto;scrollbar-width:none}
+#nav::-webkit-scrollbar{display:none}
+.nav-label{font-size:10px;text-transform:uppercase;letter-spacing:.1em;color:var(--td);font-weight:700;padding:14px 10px 6px}
+.nav-item{display:flex;align-items:center;gap:11px;padding:9px 10px;border-radius:var(--rs);cursor:pointer;color:var(--tb);font-size:13.5px;font-weight:500;transition:background .2s,color .2s,padding-left .2s;position:relative;text-decoration:none}
+.nav-item:hover{background:var(--bg-hover);color:var(--a2);padding-left:14px}
+.nav-item.active{background:linear-gradient(90deg,rgba(37,99,235,.12),rgba(37,99,235,.02));color:var(--a1);font-weight:600}
+.nav-item.active::before{content:'';position:absolute;left:0;top:18%;bottom:18%;width:3px;border-radius:0 4px 4px 0;background:var(--grad)}
+.nav-icon{width:20px;text-align:center;font-size:15px;flex-shrink:0}
+.side-foot{padding:12px 10px;border-top:1px solid var(--border)}
+/* main */
+#main{flex:1;min-width:0;height:100%;display:flex;flex-direction:column;gap:var(--gap)}
+#topbar{height:64px;display:flex;align-items:center;padding:0 22px;gap:12px;flex-shrink:0}
+.icon-btn{width:36px;height:36px;border-radius:var(--rs);background:var(--bg-hover);border:1px solid var(--border);cursor:pointer;color:var(--th);font-size:16px;display:flex;align-items:center;justify-content:center}
+.ham{display:none}
+.crumb{font-size:13px;color:var(--tb)}.crumb b{color:var(--th)}
+.spacer{flex:1}
+.btn{display:inline-flex;align-items:center;gap:7px;font-size:13px;font-weight:600;border-radius:var(--rs);padding:9px 16px;cursor:pointer;border:1px solid var(--border);font-family:inherit;text-decoration:none;transition:transform .15s,box-shadow .15s}
+.btn:hover{transform:translateY(-1px)}
+.btn-primary{background:var(--grad);color:#fff;border:none;box-shadow:0 4px 12px rgba(37,99,235,.3)}
+.btn-ghost{background:var(--bg-hover);color:var(--th)}
+.btn[disabled]{opacity:.4;pointer-events:none}
+#content{flex:1;min-height:0;overflow-y:auto;padding:28px 30px 40px;scrollbar-width:none}
+#content::-webkit-scrollbar{display:none}
+.doc{max-width:980px}
+.eyebrow{display:inline-flex;align-items:center;gap:6px;font-size:11px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:var(--a1);background:rgba(37,99,235,.08);border:1px solid rgba(37,99,235,.18);padding:5px 11px;border-radius:99px;margin-bottom:12px}
+.head{display:flex;gap:14px;align-items:flex-start;margin-bottom:22px}
+.page-icon{width:46px;height:46px;border-radius:14px;background:var(--grad);display:flex;align-items:center;justify-content:center;font-size:22px;flex-shrink:0;box-shadow:0 10px 22px rgba(37,99,235,.28)}
+h1{font-family:'Space Grotesk',sans-serif;font-size:26px;font-weight:700;letter-spacing:-.4px}
+.lead{font-size:14px;color:var(--tb);margin-top:5px;max-width:640px;line-height:1.6}
+/* video */
+.video-card{background:var(--bg-surface);border:1px solid var(--border);border-radius:var(--r);box-shadow:var(--sh);padding:14px;margin-bottom:18px}
+.video-title{font-family:'Space Grotesk',sans-serif;font-size:14px;font-weight:700;margin:0 0 10px 2px;display:flex;align-items:center;gap:8px}
+.ratio{position:relative;padding-top:56.25%;border-radius:var(--rs);overflow:hidden;background:#0b1e3d}
+.ratio iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
+.soon{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;color:#dbe9fc;font-size:13px;background:radial-gradient(circle at 30% 20%,#1e3a8a,#0b1e3d)}
+.soon span{font-size:42px}
+/* steps + tips */
+.grid{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:16px;align-items:start}
+.card{background:var(--bg-surface);border:1px solid var(--border);border-radius:var(--r);box-shadow:var(--sh);padding:20px}
+.card h3{font-family:'Space Grotesk',sans-serif;font-size:14.5px;font-weight:700;margin-bottom:14px}
+ol.steps{list-style:none;counter-reset:s}
+ol.steps li{counter-increment:s;display:flex;gap:12px;padding:10px 0;border-bottom:1px solid var(--border);font-size:13.5px;line-height:1.6;color:var(--tb)}
+ol.steps li:last-child{border-bottom:0}
+ol.steps li::before{content:counter(s);width:24px;height:24px;border-radius:50%;background:var(--grad);color:#fff;font-size:12px;font-weight:700;display:flex;align-items:center;justify-content:center;flex-shrink:0;margin-top:1px}
+ol.steps b,.tips b{color:var(--th)}
+.tips{background:linear-gradient(165deg,#fff,#f3f8ff)}
+.tips ul{list-style:none}
+.tips li{font-size:13px;line-height:1.6;color:var(--tb);padding:7px 0 7px 22px;position:relative}
+.tips li::before{content:'💡';position:absolute;left:0;font-size:13px}
+code{background:var(--bg-hover);border-radius:5px;padding:1px 6px;font-size:12px;color:var(--a2)}
+.pager{display:flex;justify-content:space-between;gap:10px;margin-top:22px}
+.empty{padding:30px;text-align:center;color:var(--td);font-size:13px}
+#ov{display:none;position:fixed;inset:0;background:rgba(11,30,61,.35);z-index:190}
+@media (min-width:901px){body.collapsed{--sw:76px}body.collapsed .logo-text,body.collapsed .nav-label,body.collapsed .nav-search,body.collapsed .nav-text,body.collapsed .side-foot{display:none}body.collapsed .nav-item{justify-content:center;padding:12px 0}body.collapsed .logo-wrap{justify-content:center}}
+@media (max-width:900px){#sidebar{position:fixed;top:var(--gap);left:var(--gap);bottom:var(--gap);width:260px;transform:translateX(-120%)}#sidebar.open{transform:none}#ov.open{display:block}.ham{display:flex}.col{display:none}#content{padding:20px 16px 50px}.grid{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div id="ov" onclick="toggleSide(false)"></div>
+
+<nav id="sidebar">
+  <div class="logo"><div class="logo-wrap">
+    <div class="logo-icon"><img src="/static/img/PravaahAI-logo.png" alt="PravaahAI" onerror="this.replaceWith(document.createTextNode('P'))"></div>
+    <div class="logo-text"><h2>PravaahAI</h2><p>User Guide</p></div>
+  </div></div>
+  <div class="navcard">
+    <div class="nav-search"><input id="q" placeholder="Search the guide…" oninput="buildNav()" /></div>
+    <div id="nav"></div>
+    <div class="side-foot"><a class="btn btn-primary" style="width:100%;justify-content:center;" href="/dashboard">← Back to Dashboard</a></div>
+  </div>
+</nav>
+
+<div id="main">
+  <header id="topbar">
+    <button class="icon-btn col" onclick="document.body.classList.toggle('collapsed')" title="Collapse menu">⇔</button>
+    <button class="icon-btn ham" onclick="toggleSide(true)">☰</button>
+    <div class="crumb">User Guide / <b id="crumb">—</b></div>
+    <div class="spacer"></div>
+    <a class="btn btn-ghost" href="/dashboard">Open Dashboard</a>
+  </header>
+  <main id="content"><div class="doc" id="doc"></div></main>
+</div>
+
+<script>
+/* ══════════════════════════════════════════════════════════════
+   HOW TO ADD YOUR VIDEOS
+   For each section below, paste your YouTube link (or just the 11-character ID)
+   into  video: "..."   e.g.  video: "https://youtu.be/AbCdEfGhIjK"  or  video: "AbCdEfGhIjK"
+   Leave it as "" and a "Video coming soon" placeholder is shown.
+══════════════════════════════════════════════════════════════ */
+const GUIDE = [
+/* ───────── GETTING STARTED ───────── */
+{id:"start",group:"Getting Started",icon:"🚀",title:"Welcome & First Setup",video:"",
+ desc:"Get from sign-up to your first automated conversation in about 10 minutes.",
+ steps:["<b>Create your account</b> on the Sign Up page with username, email, phone and password. You are logged in straight away.",
+  "<b>Verify your email</b> with the 6-digit OTP we send you (valid 10 minutes). Check Spam if you can't see it.",
+  "<b>Complete your profile</b> – business name, category (Real Estate, Share Market, Import/Export) and website. Open <b>Profile</b> any time to edit.",
+  "<b>Connect WhatsApp</b> from <b>Settings → WhatsApp Integration</b> by scanning the QR code.",
+  "<b>Create your first agent</b> under <b>Eva → Agents</b>, then add leads and launch a campaign."],
+ tips:["Your plan decides which features are unlocked – check <b>My Plan</b> first.","Choosing the right category unlocks extras such as Inventory and Site Visits for Real Estate."]},
+/* ───────── OVERVIEW ───────── */
+{id:"dashboard",group:"Overview",icon:"📊",title:"Dashboard",video:"",
+ desc:"A live snapshot of your outreach – leads, messages, calls and today's schedule.",
+ steps:["Open <b>Dashboard</b> from the left menu.","Read the six stat cards: <b>Total Leads, New This Week, Messages Sent, Failed Sends, Active Agents, Calls Made</b>.",
+  "<b>Channel Performance</b> compares WhatsApp, Email and Voice activity for this month.","<b>Lead Temperature</b> shows how many leads are Hot, Warm, Cold or Pending.",
+  "<b>Today's Activity</b> (right side) lists today's meetings and, for Real Estate, site visits. Click <b>View all Meetings</b> to open the calendar."],
+ tips:["A high <b>Failed Sends</b> number usually means a channel isn't connected – check Settings.","The <b>Eva minutes</b> bar in the top bar shows what is left of your voice minutes. Click it to open My Plan."]},
+/* ───────── LEADS ───────── */
+{id:"leads",group:"Leads",icon:"👥",title:"My Leads",video:"",
+ desc:"Your lead sheet – add, search, edit, call and message leads from one place.",
+ steps:["Open <b>My Leads</b>. Click <b>Add Lead</b>, fill in Name and Phone (required) plus any optional details, then <b>Save Lead</b>.",
+  "Use the <b>search box</b> to find a lead by name, business, email or phone.",
+  "Change a lead's <b>Status</b> (Pending / Cold / Warm / Hot) or <b>Segment</b> directly from the row – it saves instantly.",
+  "Row buttons: <b>📞 Call</b> (Eva calls the lead now), <b>💬 Conversation</b> (view history and send a WhatsApp), <b>✏️ Edit</b>, <b>🗑 Delete</b>.",
+  "Click a lead's <b>name</b> to open the full Lead Workspace.",
+  "The list shows 100 leads per page – use the page buttons at the bottom."],
+ tips:["Add an <b>AI Task</b> to a lead (e.g. \"Push our basmati offer\") to steer the WhatsApp auto-reply bot for that lead.","Team members only see leads assigned to them."]},
+{id:"import",group:"Leads",icon:"📥",title:"Import Leads (CSV / Excel)",video:"",
+ desc:"Bring in thousands of leads at once from a spreadsheet.",
+ steps:["Prepare a <code>.csv</code>, <code>.xlsx</code> or <code>.xls</code> file with a header row. Phone is a must.",
+  "On <b>My Leads</b> click <b>Import CSV / Excel</b> and choose your file.",
+  "In the <b>Map Your Columns</b> window match each file column to a PravaahAI field (Name, Business Name, Email, Phone, Website, Description). Common headers are matched automatically.",
+  "Optionally pick a <b>Segment</b> so every imported lead lands in that list.",
+  "Click <b>Import Leads</b> and wait – large files can take a minute. You'll see how many were imported and skipped."],
+ tips:["Rows without a phone number are skipped.","Files with more than 50 leads are imported without firing triggers or auto-calls, so nothing is dialled by accident.","Not sure about the format? The sample template is available at <code>/api/leads/template</code>."]},
+{id:"segments",group:"Leads",icon:"🗂",title:"Segments, Filters, Export & Bulk Delete",video:"",
+ desc:"Organise leads into lists, narrow them down and clean up in bulk.",
+ steps:["Click <b>Segments</b>, type a name (e.g. \"Dubai Expo 2026\") and press <b>Add</b>. Deleting a segment never deletes its leads.",
+  "Click <b>Filter</b> to narrow the sheet by <b>date added</b>, <b>segment</b> and <b>status</b>. A badge shows active filters; click ✕ to clear.",
+  "Click <b>Export My Leads</b> to download the currently filtered list as an Excel file.",
+  "To remove many leads, click <b>Bulk Delete</b>, choose at least one filter, check the count shown, type <code>DELETE</code> and confirm."],
+ tips:["Bulk delete is permanent and also removes the leads' WhatsApp messages.","Use segments to pick the exact audience for a campaign."]},
+{id:"workspace",group:"Leads",icon:"🧑‍💼",title:"Lead Workspace",video:"",
+ desc:"Everything about one lead – calls, chats, emails, follow-ups and notes.",
+ steps:["Click any lead's name to open the workspace.","Review the header stats: total calls, call duration, WhatsApp messages, emails and current stage.",
+  "Use the tabs: <b>Overview, Call Transcription, Call Logs, Call Recordings, WhatsApp Chats, Email, Followups</b>.",
+  "In <b>WhatsApp Chats</b>, type a manual message and press Send. Switch <b>AI Auto-Reply</b> off to mute the bot for this lead.",
+  "On the right, use <b>Update Status Manually</b> to change status, stage and add a note.",
+  "Click <b>Set Reminder</b> to schedule a call, WhatsApp or email follow-up."],
+ tips:["Turn the AI off once a human takes over a chat.","The <b>Leads &amp; Filters</b> tab lets you jump between leads without going back."]},
+/* ───────── CAMPAIGNS ───────── */
+{id:"campaigns",group:"Campaigns",icon:"🚀",title:"Campaigns & Flow Builder",video:"",
+ desc:"Design multi-step WhatsApp, Email and Call sequences on a drag-and-drop canvas.",
+ steps:["Open <b>Campaigns → New Campaign</b>, enter a name and click <b>Create &amp; Build Flow</b>.",
+  "Drag steps from the left palette onto the canvas: <b>WhatsApp, Email, Call (Eva), Wait, Condition</b>.",
+  "Connect steps: drag from the blue dot on a node's right edge to the next node's left dot. Click ✕ on a line to remove it.",
+  "Click a node to edit it. Use variables like <code>{{name}}</code> and <code>{{business_name}}</code>, or tick <b>Auto-generate with AI</b> to write a unique message per lead.",
+  "For a <b>Condition</b>, connect the green (TRUE) and red (FALSE) dots to different next steps.",
+  "Click <b>Assign Leads</b>, filter by segment/status, use <b>Select Filtered</b>, then confirm.",
+  "Click <b>Save Flow</b>, then <b>Launch</b>."],
+ tips:["Use <b>Send Test Message</b> on a WhatsApp step to try it before launching.","The <b>Call</b> step needs an agent with a caller ID on your active calling provider."]},
+{id:"launch",group:"Campaigns",icon:"🔔",title:"Launch, Schedule, Triggers & Send Window",video:"",
+ desc:"Choose how and when a campaign runs.",
+ steps:["<b>Launch Now</b> sends immediately, in bursts with short gaps so WhatsApp doesn't flag you.",
+  "<b>Schedule</b> lets you pick a future date and time – no need to keep the tab open.",
+  "Switch on <b>Trigger</b> mode and pick an event (New Lead Added, Call Ends, Status becomes Hot or Warm). The flow then runs automatically for each lead.",
+  "Click <b>Send Window</b> to set your sending hours in IST (default 9:00 AM – 10:00 PM). Anything pending resumes when the window reopens.",
+  "Click <b>Logs</b> on a campaign card to see every send, failure and error."],
+ tips:["Trigger campaigns can't be launched manually – turn the trigger off to broadcast instead.","Calls, WhatsApp and Email never go out outside the send window."]},
+/* ───────── EVA ───────── */
+{id:"agents",group:"Eva (AI Voice)",icon:"🤖",title:"Agents",video:"",
+ desc:"Your AI agent handles calls, WhatsApp, the web widget and AI emails.",
+ steps:["Open <b>Eva → Agents → Create New Agent</b>.",
+  "<b>Profile:</b> name, voice gender, language (including Hindi and regional languages), wait time, max call length and <b>Auto-call new leads</b>.",
+  "<b>Role:</b> write the opening line and the system prompt. Click <b>Generate &amp; save opening audio</b> so the greeting plays within about a second.",
+  "<b>Channels &amp; Tasks:</b> choose WhatsApp / Voice / Web Widget / Email, and enable <b>Book Meetings</b> or <b>Site Visits</b>.",
+  "<b>Office Hours:</b> restrict auto-calls to your working days and hours.",
+  "Click <b>Test Agent</b> to chat with it, then <b>Save</b>."],
+ tips:["A channel can belong to only one agent – enabling it on a new agent turns it off elsewhere.","Merge tags like <code>{{name}}</code> are skipped in the recorded greeting."]},
+{id:"ivr",group:"Eva (AI Voice)",icon:"🎙",title:"IVR (Voice Message Calls)",video:"",
+ desc:"Play a fixed recorded message instead of a live AI conversation.",
+ steps:["Open <b>Eva → IVR</b> and choose the agent.","<b>Option 1:</b> choose a language, type the message, pick voice and speed, then <b>Generate audio</b>.",
+  "<b>Option 2:</b> upload an audio file or record up to 60 seconds, preview it and <b>Save as IVR audio</b>.",
+  "Tick <b>Use IVR for ALL calls from this agent</b> to make every call play the message.",
+  "After playing, Eva waits about 5 seconds for a reply. Any reply marks the lead Warm; silence or \"no\" marks it Cold."],
+ tips:["IVR calls are free – no Eva minutes are used.","IVR currently works with VoiceLink as the active provider."]},
+{id:"testcall",group:"Eva (AI Voice)",icon:"📞",title:"Test Call",video:"",
+ desc:"Call any number right now to hear how your agent sounds.",
+ steps:["Open <b>Eva → Test Call</b>.","Choose <b>AI call</b> or <b>IVR call</b>, then pick the agent.","Enter a name and the phone number in the format shown under the box.",
+  "Click <b>Call now</b>. The call is saved to that lead's Call Logs."],
+ tips:["Test calls use Eva minutes (except IVR).","Make sure a caller ID is assigned to the agent in Settings → Call Settings."]},
+{id:"widget",group:"Eva (AI Voice)",icon:"💬",title:"Web Widget",video:"",
+ desc:"Put an AI chat bubble on your website that captures leads.",
+ steps:["Open <b>Eva → Web Widget</b> and create a widget.","Pick the agent, colour, icon, greeting and whether visitors must enter their details before chatting.",
+  "Optionally enable <b>auto-greet</b> with a message and delay.","Copy the embed snippet and paste it before <code>&lt;/body&gt;</code> on your site.",
+  "New visitors become leads automatically and you get a notification."],
+ tips:["Pause a widget any time without deleting it.","The widget agent can also book meetings if that task is on."]},
+/* ───────── ENGAGE ───────── */
+{id:"meetings",group:"Engage",icon:"📅",title:"Meetings & Templates",video:"",
+ desc:"Schedule meetings with leads and let AI book them for you.",
+ steps:["Open <b>Meetings</b>. Pick a date on the calendar to see that day's meetings.","Click <b>New Meeting</b>, choose a lead, date/time, duration and platform, then <b>Schedule &amp; Notify</b>. A WhatsApp confirmation is sent instantly.",
+  "Mark meetings <b>Completed</b> or <b>Missed</b> from the list.",
+  "Open the <b>Meeting Templates</b> tab to set your weekly availability (IST), duration, meeting link and admin WhatsApp number.",
+  "Turn on <b>Book Meetings</b> in the agent's tasks so Eva and the WhatsApp bot can book slots from your template."],
+ tips:["A reminder goes to the lead and you 10 minutes before the meeting.","If a slot is taken, the AI offers alternatives automatically."]},
+{id:"team",group:"Engage",icon:"🧑‍🤝‍🧑",title:"Team",video:"",
+ desc:"Invite teammates; replying leads are shared out automatically.",
+ steps:["Open <b>Team → Invite Team Member</b>.","Enter name and email. They receive a login email with a temporary password.",
+  "When a lead replies for the first time, it is assigned round-robin to active members.","Use <b>Disable</b> or <b>Remove</b> on a member at any time – their leads go back to the pool."],
+ tips:["Team members don't see Settings, Team or Meetings.","If the email fails, the temporary password is shown so you can share it."]},
+/* ───────── REAL ESTATE ───────── */
+{id:"realestate",group:"Real Estate",icon:"🏠",title:"Inventory & Site Visits",video:"",
+ desc:"For Real Estate accounts – list properties and track visit requests.",
+ steps:["Set <b>Category = Real Estate</b> in Profile; <b>Inventory</b> and <b>Site Visits</b> appear in the menu.",
+  "In <b>Inventory → Add Property</b> enter headline, price, city, area, features, photos, videos and a brochure PDF.",
+  "Each property gets a public <b>View</b> link you can share with leads.",
+  "Enable <b>Site Visits</b> in the agent's tasks: the bot asks budget and location, sends matching listings and books the visit.",
+  "Manage requests in <b>Site Visits</b>: Mark Read, Confirm, Done, Won, Lost or Reschedule."],
+ tips:["A red badge on Site Visits shows new, unread requests.","City is required – matching uses city and area."]},
+/* ───────── SETTINGS ───────── */
+{id:"wa",group:"Settings",icon:"🟢",title:"Connect WhatsApp",video:"",
+ desc:"Link your own number in one click, like WhatsApp Web.",
+ steps:["Go to <b>Settings → WhatsApp Integration</b> and click <b>Connect WhatsApp</b>.","On your phone open WhatsApp → Settings → <b>Linked Devices</b> → Link a Device.",
+  "Scan the QR code. The status turns green and shows your number.","Use <b>Check Status</b> to confirm the connection any time.",
+  "Edit the AI's behaviour in <b>Eva → Agents → Role</b>."],
+ tips:["The QR refreshes automatically – if it expires, click Connect again.","Your plan must include the WhatsApp feature."]},
+{id:"calls",group:"Settings",icon:"☎️",title:"Call Settings",video:"",
+ desc:"Choose which phone line Eva dials from.",
+ steps:["Open <b>Settings → Call Settings</b> and choose the <b>active provider</b> (VaniSetu, VoiceLink or Twilio).",
+  "Click <b>Add caller ID</b>, pick provider, enter the number, assign an agent and choose inbound, outbound or both.",
+  "For VoiceLink, save your username and password in <b>VoiceLink account</b>.","For Twilio, enter Account SID, Auth Token and the calling number."],
+ tips:["Only one provider places calls at a time.","No outbound call works until the agent has a caller ID on the active provider."]},
+{id:"email",group:"Settings",icon:"✉️",title:"Email Settings",video:"",
+ desc:"Pick the service that sends your campaign emails.",
+ steps:["Open <b>Settings → Email Settings</b> and choose <b>Gmail, SMTP or Resend</b>.",
+  "<b>Gmail:</b> enter your address and an App Password.","<b>SMTP:</b> pick a Zoho or Microsoft 365 preset (or enter host/port) and click <b>Save &amp; Test</b>.",
+  "<b>Resend:</b> enter the API key and verified From address, then <b>Test Key</b>.","Each Email step in a flow can use the account default or its own provider."],
+ tips:["Switching provider never deletes the others' saved details.","Use Resend or SMTP for high-volume, branded sending."]},
+{id:"security",group:"Settings",icon:"🔒",title:"Security & Password",video:"",
+ desc:"Change your password, or reset it with an email code.",
+ steps:["Open <b>Settings → Security</b>.","<b>Know your password:</b> enter current and new password, then <b>Update password</b>.",
+  "<b>Forgot it:</b> choose <b>Forgot password?</b>, click <b>Send OTP</b>, enter the 6-digit code and your new password.","The code lasts 10 minutes; you can resend after 60 seconds."],
+ tips:["Check Spam if the OTP email doesn't arrive.","After 5 wrong codes you need to request a new one."]},
+/* ───────── ACCOUNT ───────── */
+{id:"plan",group:"Account",icon:"💳",title:"My Plan & Recharge",video:"",
+ desc:"See your plan, usage and renewal date, and pay online.",
+ steps:["Open <b>My Plan</b> to see plan name, expiry, days remaining and Eva minutes used.","Click <b>Recharge Eva Minutes</b>, enter minutes and pay securely with Razorpay.",
+  "Under <b>Available Plans</b> click <b>Buy / Upgrade</b> to switch plans.","Prefer to pay offline? Use the call/WhatsApp buttons to contact support."],
+ tips:["Recharged minutes are added on top of what's left.","When a plan expires, feature actions show a recharge popup."]},
+{id:"scrape",group:"Account",icon:"🔎",title:"Scrape Emails",video:"",
+ desc:"Fill in missing emails and descriptions from lead websites.",
+ steps:["Click <b>Scrape Emails</b> in the menu.","Select leads (or all leads with a website) and start the job.","Watch live progress. Existing emails and descriptions are never overwritten.",
+  "Use the duplicate finder to remove leads sharing the same website."],
+ tips:["Leads without a website are skipped.","Scraped emails are ready for your Email campaigns."]}
+];
+
+/* ───────── ENGINE ───────── */
+const $ = id => document.getElementById(id);
+const ytEmbed = v => {
+  v = (v || "").trim(); if (!v) return "";
+  const m = v.match(/(?:v=|youtu\.be\/|embed\/|shorts\/)([\w-]{11})/) || v.match(/^([\w-]{11})$/);
+  return m ? "https://www.youtube.com/embed/" + m[1] + "?rel=0" : "";
+};
+let current = GUIDE[0].id;
+
+function buildNav() {
+  const q = $("q").value.trim().toLowerCase();
+  let html = "", last = "";
+  GUIDE.filter(s => !q || (s.title + s.group + s.desc).toLowerCase().includes(q)).forEach(s => {
+    if (s.group !== last) { html += `<div class="nav-label">${s.group}</div>`; last = s.group; }
+    html += `<a class="nav-item ${s.id === current ? "active" : ""}" href="#${s.id}"><span class="nav-icon">${s.icon}</span><span class="nav-text">${s.title}</span></a>`;
+  });
+  $("nav").innerHTML = html || `<div class="empty">No topics match.</div>`;
+}
+
+function show(id) {
+  const i = GUIDE.findIndex(s => s.id === id), s = GUIDE[i] || GUIDE[0], k = GUIDE.indexOf(s);
+  current = s.id;
+  const src = ytEmbed(s.video), prev = GUIDE[k - 1], next = GUIDE[k + 1];
+  $("crumb").textContent = s.title;
+  document.title = s.title + " – PravaahAI User Guide";
+  $("doc").innerHTML = `
+    <span class="eyebrow">${s.group}</span>
+    <div class="head"><span class="page-icon">${s.icon}</span><div><h1>${s.title}</h1><p class="lead">${s.desc}</p></div></div>
+    <div class="video-card"><div class="video-title">▶ Watch: ${s.title}</div>
+      <div class="ratio">${src
+        ? `<iframe src="${src}" title="${s.title}" loading="lazy" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen></iframe>`
+        : `<div class="soon"><span>🎬</span>Video coming soon</div>`}</div></div>
+    <div class="grid">
+      <div class="card"><h3>How to use it</h3><ol class="steps">${s.steps.map(t => `<li><div>${t}</div></li>`).join("")}</ol></div>
+      <div class="card tips"><h3>Good to know</h3><ul>${s.tips.map(t => `<li>${t}</li>`).join("")}</ul></div>
+    </div>
+    <div class="pager">
+      <a class="btn btn-ghost" ${prev ? `href="#${prev.id}"` : "disabled"}>← ${prev ? prev.title : "Start"}</a>
+      <a class="btn btn-primary" ${next ? `href="#${next.id}"` : "disabled"}>${next ? next.title : "End"} →</a>
+    </div>`;
+  $("content").scrollTo({ top: 0 });
+  buildNav(); toggleSide(false);
+}
+
+function toggleSide(open) {
+  $("sidebar").classList.toggle("open", open);
+  $("ov").classList.toggle("open", open);
+}
+window.addEventListener("hashchange", () => show(location.hash.slice(1)));
+show(location.hash.slice(1) || GUIDE[0].id);
+</script>
+</body>
+</html>

@@ -7205,10 +7205,22 @@ def api_wbapi_connect():
             return jsonify({"error": f"Could not create your WhatsApp workspace: {tenant['error']}"}), 400
 
         inst = wbapi.create_instance(owner_id, f"pravaah-{owner_id}", webhook_url)
-        if not inst["success"]:
+        instance = {}
+        if not inst["success"] and inst.get("status_code") == 409:
+            # Name already taken on Wirebase -> reuse that existing instance
+            lst = wbapi.list_tenant_instances(owner_id)
+            items = (lst.get("data") or {}) if lst.get("success") else {}
+            items = items.get("instances", items) if isinstance(items, dict) else items
+            for it in (items or []):
+                if isinstance(it, dict) and it.get("name") == f"pravaah-{owner_id}":
+                    instance = it
+                    break
+            if not instance:
+                return jsonify({"error": "Instance name already exists on Wirebase. Use 'Delete & Reset' and try again."}), 400
+        elif not inst["success"]:
             return jsonify({"error": f"Could not create your WhatsApp instance: {inst['error']}"}), 400
-
-        instance = ((inst.get("data") or {}).get("instance")) or {}
+        else:
+            instance = ((inst.get("data") or {}).get("instance")) or {}
         instance_id = instance.get("id") or instance.get("_id")
         if not instance_id:
             return jsonify({"error": "Wirebase did not return an instance id", "raw": inst.get("data")}), 500
@@ -7232,6 +7244,76 @@ def api_wbapi_connect():
     log_webhook_event(owner_id, "wirebase", "outbound", "info",
                       note="1-click connect started", payload={"instance_id": str(instance_id)})
     return jsonify({"started": True, "instance_id": str(instance_id)})
+
+
+@app.route("/api/wirebase-api/disconnect", methods=["POST"])
+@login_required
+@owner_required
+@limiter.limit("10 per hour")
+def api_wbapi_disconnect():
+    """Logs the WhatsApp device out and wipes the session. The instance is kept,
+    so 'Connect WhatsApp' will show a fresh QR."""
+    user, creds, instance_id = _wbapi_owner_and_instance()
+    if not user:
+        return jsonify({"error": "User not found"}), 404
+    if not instance_id:
+        return jsonify({"error": "No WhatsApp instance to disconnect"}), 400
+
+    res = wbapi.logout_instance(instance_id)
+    gone = (res.get("status_code") == 404)   # already deleted on Wirebase's side
+    if not res["success"] and not gone:
+        return jsonify({"error": f"Could not disconnect: {res['error']}"}), 400
+
+    update = {"$set": {
+        "integrations.wbapi_status": "logged_out",
+        "integrations.wbapi_phone": "",
+    }, "$unset": {
+        "integrations.wbapi_qr": "",
+        "integrations.wbapi_qr_at": "",
+        "integrations.wbapi_connect_at": "",
+    }}
+    if gone:
+        update["$unset"].update({
+            "integrations.wbapi_instance_id": "",
+            "integrations.wbapi_instance_name": "",
+        })
+        update["$set"]["integrations.wbapi_status"] = ""
+    users_col.update_one({"_id": user["_id"]}, update)
+
+    log_webhook_event(str(user["_id"]), "wirebase", "outbound", "info",
+                      note="WhatsApp disconnected (logout)", payload={"instance_id": str(instance_id)})
+    return jsonify({"disconnected": True, "instance_removed": gone})
+
+
+@app.route("/api/wirebase-api/reset", methods=["POST"])
+@login_required
+@owner_required
+@limiter.limit("5 per hour")
+def api_wbapi_reset():
+    """Permanently deletes the Wirebase instance (and its messages there), then clears it
+    locally. The next 'Connect WhatsApp' creates a brand-new instance + QR."""
+    user, creds, instance_id = _wbapi_owner_and_instance()
+    if not user:
+        return jsonify({"error": "User not found"}), 404
+    if not instance_id:
+        return jsonify({"error": "No WhatsApp instance to delete"}), 400
+
+    res = wbapi.delete_instance(instance_id)
+    if not res["success"] and res.get("status_code") != 404:   # 404 = already gone, fine
+        return jsonify({"error": f"Could not delete instance: {res['error']}"}), 400
+
+    users_col.update_one({"_id": user["_id"]}, {"$unset": {
+        "integrations.wbapi_instance_id": "",
+        "integrations.wbapi_instance_name": "",
+        "integrations.wbapi_status": "",
+        "integrations.wbapi_phone": "",
+        "integrations.wbapi_qr": "",
+        "integrations.wbapi_qr_at": "",
+        "integrations.wbapi_connect_at": "",
+    }})
+    log_webhook_event(str(user["_id"]), "wirebase", "outbound", "info",
+                      note="WhatsApp instance deleted (reset)", payload={"instance_id": str(instance_id)})
+    return jsonify({"deleted": True})
 
 
 @app.route("/api/wirebase-api/qr", methods=["GET"])
@@ -7395,6 +7477,10 @@ def wbapi_webhook_receive(token):
         if st == "connected" and phone:
             upd["integrations.wbapi_status"] = "connected"
             upd["integrations.wbapi_phone"] = phone
+        elif st in ("logged_out", "disconnected", "qr_expired"):
+            upd["integrations.wbapi_status"] = st
+            if st == "logged_out":
+                upd["integrations.wbapi_phone"] = ""
         if upd:
             users_col.update_one({"_id": user["_id"]}, {"$set": upd})
         log_webhook_event(owner_id, "wirebase", "inbound", "info",

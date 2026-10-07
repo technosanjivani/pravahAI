@@ -1873,9 +1873,14 @@ body.nav-collapsed .collapse-btn svg { transform: rotate(180deg); }
                 <div id="wbapi-qr-img" style="display:inline-flex;align-items:center;justify-content:center;padding:12px;background:#fff;border:1px solid var(--border);border-radius:var(--radius-sm);min-width:244px;min-height:244px;font-size:12px;color:var(--text-dim);">Generating QR…</div>
                 <div style="font-size:12px;color:var(--text-b);margin-top:8px;">Open WhatsApp → Settings → Linked Devices → Link a Device, then scan this code.</div>
               </div>
-              <div class="settings-actions">
+              <div class="settings-actions" style="flex-wrap:wrap;">
                 <button class="btn btn-primary btn-sm" id="wbapi-connect-btn" onclick="connectWbapi()">📱 Connect WhatsApp</button>
                 <button class="btn btn-ghost btn-sm" onclick="checkWbapiStatus(true)">🔌 Check Status</button>
+                <button class="btn btn-ghost btn-sm" id="wbapi-disconnect-btn" onclick="disconnectWbapi()" style="display:none;">⏏ Disconnect</button>
+                <button class="btn btn-danger btn-sm" id="wbapi-reset-btn" onclick="resetWbapi()" style="display:none;">🗑 Delete &amp; Reset</button>
+              </div>
+              <div class="ev-hint" id="wbapi-manage-hint" style="display:none;margin-top:8px;">
+                <b>Disconnect</b> unpairs your number but keeps the instance, so you can scan a new QR. <b>Delete &amp; Reset</b> permanently removes the instance and starts completely fresh.
               </div>
 
               <div class="st-section">
@@ -5854,6 +5859,14 @@ let wbapiLastQr = "";
 function renderWbapiCard(d) {
   const btn = document.getElementById("wbapi-connect-btn");
   if (!btn) return;
+  const discBtn  = document.getElementById("wbapi-disconnect-btn");
+  const resetBtn = document.getElementById("wbapi-reset-btn");
+  const hint     = document.getElementById("wbapi-manage-hint");
+  const hasInst  = !!d.wbapi_instance_id;
+  if (discBtn)  discBtn.style.display  = (hasInst && d.wbapi_status === "connected") ? "inline-flex" : "none";
+  if (resetBtn) resetBtn.style.display = hasInst ? "inline-flex" : "none";
+  if (hint)     hint.style.display     = hasInst ? "block" : "none";
+
   if (!d.wbapi_server_ready) {
     setStatus("wbapi-status", "error", "1-Click connect isn't enabled on the server yet");
     btn.disabled = true;
@@ -5863,14 +5876,14 @@ function renderWbapiCard(d) {
   if (d.wbapi_status === "connected") {
     setStatus("wbapi-status", "ok", `Connected${d.wbapi_phone ? " · +" + d.wbapi_phone : ""}`);
     btn.textContent = "🔄 Reconnect / Show QR";
-  } else if (d.wbapi_instance_id) {
+  } else if (hasInst) {
     setStatus("wbapi-status", "off", "Not connected — scan the QR to link");
     btn.textContent = "📱 Show QR";
   } else {
     setStatus("wbapi-status", "off", "Not connected");
     btn.textContent = "📱 Connect WhatsApp";
   }
-  if (d.wbapi_instance_id) checkWbapiStatus(false);   // refresh the cached status with the live one
+  if (hasInst) checkWbapiStatus(false);   // refresh the cached status with the live one
 }
 
 async function checkWbapiStatus(manual) {
@@ -5903,6 +5916,43 @@ async function connectWbapi() {
     btn.disabled = false;
     loadIntegrations();   // re-renders the button label + status
   }
+}
+
+function wbapiResetUi() {
+  stopWbapiPolling();
+  wbapiLastQr = "";
+  const box = document.getElementById("wbapi-qr-box");
+  if (box) box.style.display = "none";
+  const img = document.getElementById("wbapi-qr-img");
+  if (img) img.textContent = "Generating QR…";
+}
+
+async function disconnectWbapi() {
+  if (!confirm("Disconnect your WhatsApp number? AI replies and WhatsApp sends will stop until you scan a QR again.")) return;
+  const btn = document.getElementById("wbapi-disconnect-btn");
+  btn.disabled = true; const old = btn.textContent; btn.textContent = "Disconnecting…";
+  try {
+    const res = await fetch("/api/wirebase-api/disconnect", { method: "POST" });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || "Could not disconnect");
+    wbapiResetUi();
+    showToast("WhatsApp disconnected ✓ — click Connect WhatsApp to link again.", "success");
+  } catch (err) { showToast(err.message, "error"); }
+  finally { btn.disabled = false; btn.textContent = old; loadIntegrations(); }
+}
+
+async function resetWbapi() {
+  if (!confirm("Delete your WhatsApp instance permanently? Its stored session and messages on the gateway are removed, and you'll need to scan a QR again. Your leads and chat history in PravaahAI are NOT deleted.")) return;
+  const btn = document.getElementById("wbapi-reset-btn");
+  btn.disabled = true; const old = btn.textContent; btn.textContent = "Deleting…";
+  try {
+    const res = await fetch("/api/wirebase-api/reset", { method: "POST" });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || "Could not delete instance");
+    wbapiResetUi();
+    showToast("Instance deleted ✓ — click Connect WhatsApp to set up a fresh one.", "success");
+  } catch (err) { showToast(err.message, "error"); }
+  finally { btn.disabled = false; btn.textContent = old; loadIntegrations(); }
 }
 
 function startWbapiPolling() {

@@ -66,6 +66,22 @@ def connect_instance(instance_id):
     return _call("POST", f"/instances/{instance_id}/connect")
 
 
+def logout_instance(instance_id):
+    """Unpair the WhatsApp device and wipe the session. The instance stays,
+    so connect_instance() can pair it again."""
+    return _call("POST", f"/instances/{instance_id}/logout")
+
+
+def delete_instance(instance_id):
+    """Log out AND permanently delete the instance and its messages."""
+    return _call("DELETE", f"/instances/{instance_id}")
+
+
+def list_tenant_instances(external_user_id):
+    """Used to recover an instance that exists on Wirebase but is missing locally."""
+    return _call("GET", f"/tenants/{external_user_id}/instances")
+
+
 def get_status(instance_id):
     return _call("GET", f"/instances/{instance_id}/status")
 
