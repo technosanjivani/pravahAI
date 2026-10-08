@@ -865,6 +865,39 @@ def normalize_phone(phone: str) -> str:
     return digits[-10:] if len(digits) >= 10 else digits
 
 
+def wbapi_phone_format(phone: str) -> str:
+    """Send-time only (stored lead numbers are NEVER changed).
+    10 digits                      -> +91XXXXXXXXXX
+    leading 0 / extra digits       -> keep last 10 digits -> +91XXXXXXXXXX
+    91 + 10 digits                 -> +91XXXXXXXXXX
+    explicit non-India +country    -> kept as-is (e.g. +971...)
+    too short / invalid            -> '' """
+    raw = (phone or "").strip()
+    digits = re.sub(r"\D", "", raw)
+    if not digits:
+        return ""
+    if raw.startswith("+") and not digits.startswith("91") and len(digits) > 10:
+        return "+" + digits
+    digits = digits.lstrip("0")
+    if len(digits) == 12 and digits.startswith("91"):
+        return "+" + digits
+    if len(digits) >= 10:
+        return "+91" + digits[-10:]
+    return ""
+
+
+def send_whatsapp_campaign(user: dict, phone: str, message: str) -> dict:
+    """Campaign sends (real + test) ALWAYS go through the Wirebase Developer API (wbapi)."""
+    creds = (user or {}).get("integrations", {}) or {}
+    instance_id = creds.get("wbapi_instance_id", "")
+    if not instance_id:
+        return {"success": False, "error": "WhatsApp is not connected — open Integrations → Connect WhatsApp and scan the QR code"}
+    to_number = wbapi_phone_format(phone)
+    if not to_number:
+        return {"success": False, "error": "Invalid phone number"}
+    return wbapi.send_text(instance_id, to_number, message)
+
+
 def _wirebase_phone(phone: str) -> str:
     """Wirebase's /api/public/send expects a plain digit string with country
     code and NO '+', spaces, or dashes — e.g. "919876543210". Leads in this
@@ -1807,36 +1840,112 @@ def next_office_hours_start_utc(agent: dict) -> datetime:
     return now_ist - IST_OFFSET + timedelta(days=1)  # fallback
 
 
+# ----------------------------------
+# AUTO-CALL: slow, batched, daily-capped (never spams) + Eva minutes guard
+# ----------------------------------
+AUTO_CALL_DAILY_MIN      = int(os.getenv("AUTO_CALL_DAILY_MIN", "70"))     # calls/day/owner (random between min..max)
+AUTO_CALL_DAILY_MAX      = max(AUTO_CALL_DAILY_MIN, int(os.getenv("AUTO_CALL_DAILY_MAX", "100")))
+AUTO_CALL_BATCH_SIZE     = int(os.getenv("AUTO_CALL_BATCH_SIZE", "10"))    # calls per batch
+AUTO_CALL_BATCH_GAP_MIN  = float(os.getenv("AUTO_CALL_BATCH_GAP_MIN", "8"))   # minutes rest between batches
+AUTO_CALL_BATCH_GAP_MAX  = float(os.getenv("AUTO_CALL_BATCH_GAP_MAX", "15"))
+AUTO_CALL_GAP_SECS_MIN   = int(os.getenv("AUTO_CALL_GAP_SECS_MIN", "20"))  # gap between calls inside a batch
+AUTO_CALL_GAP_SECS_MAX   = int(os.getenv("AUTO_CALL_GAP_SECS_MAX", "45"))
+AUTO_CALL_DEDUPE_HOURS   = int(os.getenv("AUTO_CALL_DEDUPE_HOURS", "24"))  # skip leads already called recently
+EVA_RESERVE_PER_CALL_MIN = float(os.getenv("EVA_RESERVE_PER_CALL_MIN", "1.0"))  # minutes reserved per in-flight AI call
+
+auto_call_state_col = db["pravah-auto-call-state"]   # per owner, per IST day: cap / placed / next_call_at
+try:
+    auto_call_state_col.create_index([("owner_id", 1), ("day", 1)], unique=True)
+    scheduled_calls_col.create_index([("owner_id", 1), ("status", 1), ("scheduled_at", 1)])
+    scheduled_calls_col.create_index([("owner_id", 1), ("lead_id", 1)])
+except Exception:
+    pass
+
+
+def eva_minutes_available(owner_id: str, reserve_per_call: float = None):
+    """Eva minutes optimization: remaining minutes MINUS what in-flight AI calls
+    may still consume (each reserves ~1 min). Stops overspending when many calls
+    are running at once. Returns (ok, error_message, available_minutes)."""
+    reserve = EVA_RESERVE_PER_CALL_MIN if reserve_per_call is None else reserve_per_call
+    try:
+        user = users_col.find_one({"_id": ObjectId(owner_id)}, {"eva_minutes": 1, "eva_minutes_used": 1})
+    except (InvalidId, TypeError):
+        user = None
+    if not user:
+        return False, "Account not found", 0.0
+    remaining = float(user.get("eva_minutes", 0) or 0) - float(user.get("eva_minutes_used", 0) or 0)
+    inflight = db["pravah-calls"].count_documents({
+        "owner_id": owner_id, "call_mode": {"$ne": "ivr"},
+        "status": {"$in": ["initiating", "queued", "ringing", "in-progress"]},
+        "created_at": {"$gte": datetime.utcnow() - timedelta(minutes=15)},
+    })
+    available = remaining - inflight * reserve
+    if available < reserve:
+        return False, "Not enough Eva minutes left (including calls already in progress). Please top up.", available
+    return True, "", available
+
+
+def _auto_call_state(owner_id: str) -> dict:
+    """Today's (IST) auto-call counters for this owner. The daily cap is picked
+    randomly between AUTO_CALL_DAILY_MIN and AUTO_CALL_DAILY_MAX."""
+    day = _now_ist().strftime("%Y-%m-%d")
+    st = auto_call_state_col.find_one({"owner_id": owner_id, "day": day})
+    if not st:
+        try:
+            auto_call_state_col.update_one(
+                {"owner_id": owner_id, "day": day},
+                {"$setOnInsert": {
+                    "owner_id": owner_id, "day": day,
+                    "cap": random.randint(AUTO_CALL_DAILY_MIN, AUTO_CALL_DAILY_MAX),
+                    "placed": 0, "in_batch": 0, "next_call_at": None,
+                    "created_at": datetime.utcnow(),
+                }},
+                upsert=True,
+            )
+            auto_call_state_col.delete_many({"owner_id": owner_id, "day": {"$ne": day}})
+        except Exception:
+            pass
+        st = auto_call_state_col.find_one({"owner_id": owner_id, "day": day}) or {
+            "owner_id": owner_id, "day": day, "cap": AUTO_CALL_DAILY_MIN, "placed": 0, "in_batch": 0,
+        }
+    return st
+
+
+def queue_auto_calls_bulk(owner_id: str, leads: list) -> int:
+    """Queues leads for slow batched auto-calling. Safe for 50k+ leads — it only
+    INSERTS queue rows; the scanner places the actual calls a few at a time."""
+    agent = db["pravah-agents"].find_one({"owner_id": owner_id, "auto_call_new_leads": True})
+    if not agent:
+        return 0
+    now = datetime.utcnow()
+    rows = [{
+        "owner_id": owner_id, "lead_id": str(l["_id"]), "agent_id": str(agent["_id"]),
+        "scheduled_at": now, "status": "pending", "attempts": 0, "created_at": now,
+    } for l in leads if l.get("_id") and l.get("phone")]
+    queued = 0
+    for i in range(0, len(rows), 2000):
+        chunk = rows[i:i + 2000]
+        scheduled_calls_col.insert_many(chunk, ordered=False)
+        queued += len(chunk)
+    return queued
+
+
 def auto_call_new_lead(owner_id: str, lead: dict):
-    """Called right after a new lead is created. Finds this owner's
-    auto-call-enabled agent (if any) and either calls immediately (inside
-    office hours) or queues it for the next business-hours slot."""
-    if not owner_id or not lead or not lead.get("phone"):
+    """Called right after a new lead is created. It NEVER dials directly any more —
+    it only puts the lead in the auto-call queue. The scanner then calls in small
+    batches, inside office hours + send window, up to ~70-100 calls per day."""
+    if not owner_id or not lead or not lead.get("phone") or not lead.get("_id"):
         return
     agent = db["pravah-agents"].find_one({"owner_id": owner_id, "auto_call_new_leads": True})
     if not agent:
         return
-
-    window = get_send_window(None)
-    if is_within_office_hours(agent) and is_within_send_window(window):
-        voip = db["pravah-voip"].find_one({"owner_id": owner_id})
-        place_outbound_call(
-            owner_id, lead, agent, voip,
-            db["pravah-call-campaigns"], db["pravah-calls"], campaign_id=None,
-        )
-    else:
-        candidates = [next_send_window_open_utc(window)]
-        if agent.get("office_hours_enabled"):
-            candidates.append(next_office_hours_start_utc(agent))
-        scheduled_at = max(candidates)
-        scheduled_calls_col.insert_one({
-            "owner_id": owner_id,
-            "lead_id": str(lead.get("_id", "")),
-            "agent_id": str(agent["_id"]),
-            "scheduled_at": scheduled_at,
-            "status": "pending",
-            "created_at": datetime.utcnow(),
-        })
+    if scheduled_calls_col.find_one({"owner_id": owner_id, "lead_id": str(lead["_id"]), "status": "pending"}, {"_id": 1}):
+        return   # already queued
+    scheduled_calls_col.insert_one({
+        "owner_id": owner_id, "lead_id": str(lead["_id"]), "agent_id": str(agent["_id"]),
+        "scheduled_at": datetime.utcnow(), "status": "pending", "attempts": 0,
+        "created_at": datetime.utcnow(),
+    })
 
 # ----------------------------------
 # SEND WINDOW (IST) — campaigns / calls / emails / WhatsApp never go out outside it
@@ -2234,7 +2343,10 @@ def send_whatsapp_dispatch(user: dict, phone: str, message: str) -> dict:
         instance_id = creds.get("wbapi_instance_id", "")
         if not instance_id:
             return {"success": False, "error": "WhatsApp is not connected yet — open Integrations and scan the QR code"}
-        return wbapi.send_text(instance_id, phone, message)
+        to_number = wbapi_phone_format(phone)
+        if not to_number:
+            return {"success": False, "error": "Invalid phone number"}
+        return wbapi.send_text(instance_id, to_number, message)
 
     wirebase_ready = bool(
         creds.get("wirebase_base_url") and creds.get("wirebase_api_key") and creds.get("wirebase_instance_name")
@@ -2416,13 +2528,12 @@ def execute_campaign_for_lead(campaign, lead, user, owner_id):
                 _log_execution(owner_id, campaign_id, lead_id, lead.get("name", ""), current_id, "failed", "whatsapp", "Lead has no phone number")
                 _bump_campaign_stat(campaign["_id"], "failed")
             else:
-                # Routes through whichever provider the owner has active — Evolution or Wirebase
-                send_result = send_whatsapp_dispatch(user, phone, message)
+                # Campaign WhatsApp ALWAYS goes through Wirebase API (number auto-fixed to +91XXXXXXXXXX)
+                send_result = send_whatsapp_campaign(user, phone, message)
                 if send_result.get("success"):
-                    channel = creds.get("active_provider", "evo")
                     messages_col.insert_one({
                         "owner_id": owner_id, "lead_id": lead_id, "direction": "out",
-                        "channel": channel, "text": message, "created_at": datetime.utcnow(),
+                        "channel": "wbapi", "text": message, "created_at": datetime.utcnow(),
                     })
                     _log_execution(owner_id, campaign_id, lead_id, lead.get("name", ""), current_id, "sent", "whatsapp")
                     _bump_campaign_stat(campaign["_id"], "sent")
@@ -2476,83 +2587,6 @@ def execute_campaign_for_lead(campaign, lead, user, owner_id):
                     _bump_campaign_stat(campaign["_id"], "failed")
 
             current_id = _find_next_node(edges_by_source, current_id)
-            if provider == "default":
-                provider = creds.get("active_email_provider", "gmail")   # account-level toggle from Settings
-            if provider not in ("gmail", "smtp", "resend"):
-                provider = "gmail"
-            to_addr  = lead.get("email", "")
-            subject  = data.get("subject", "")
-            body     = data.get("body", "")
-
-            if data.get("use_ai"):
-                throttle_ai_call(owner_id)
-                ai_result = generate_ai_content(lead, "email", data.get("ai_instructions", ""), ai_email_prompt)
-                if ai_result.get("success"):
-                    subject = ai_result.get("subject", subject)
-                    body    = ai_result.get("body", body)
-
-            subject = render_template_vars(subject, lead)
-            body    = render_template_vars(body, lead)
-            channel_name = f"email_{provider}"
-
-            if not to_addr:
-                _log_execution(owner_id, campaign_id, lead_id, lead.get("name", ""), current_id, "failed", channel_name, "Lead has no email address")
-                _bump_campaign_stat(campaign["_id"], "failed")
-            else:
-                try:
-                    if provider == "resend":
-                        if not resend_key or not resend_from:
-                            raise Exception("Resend not configured in Settings")
-                        send_resend_email(resend_key, resend_from, to_addr, subject, body)
-                    elif provider == "smtp":
-                        send_smtp_email(creds, to_addr, subject, body)
-                    else:
-                        if not gmail_addr or not gmail_pass:
-                            raise Exception("Gmail not configured in Settings")
-                        send_gmail(gmail_addr, gmail_pass, to_addr, subject, body)
-                    _log_execution(owner_id, campaign_id, lead_id, lead.get("name", ""), current_id, "sent", channel_name)
-                    _bump_campaign_stat(campaign["_id"], "sent")
-                except Exception as e:
-                    _log_execution(owner_id, campaign_id, lead_id, lead.get("name", ""), current_id, "failed", channel_name, str(e))
-                    _bump_campaign_stat(campaign["_id"], "failed")
-
-            current_id = _find_next_node(edges_by_source, current_id)
-            to_addr  = lead.get("email", "")
-            subject  = data.get("subject", "")
-            body     = data.get("body", "")
-
-            if data.get("use_ai"):
-                throttle_ai_call(owner_id)
-                ai_result = generate_ai_content(lead, "email", data.get("ai_instructions", ""), ai_email_prompt)
-                if ai_result.get("success"):
-                    subject = ai_result.get("subject", subject)
-                    body    = ai_result.get("body", body)
-
-            subject = render_template_vars(subject, lead)
-            body    = render_template_vars(body, lead)
-            channel_name = f"email_{provider}"
-
-            if not to_addr:
-                _log_execution(owner_id, campaign_id, lead_id, lead.get("name", ""), current_id, "failed", channel_name, "Lead has no email address")
-                _bump_campaign_stat(campaign["_id"], "failed")
-            else:
-                try:
-                    # Routes through whichever provider is picked on THIS node — Gmail or Resend
-                    if provider == "resend":
-                        if not resend_key or not resend_from:
-                            raise Exception("Resend not configured in Settings")
-                        send_resend_email(resend_key, resend_from, to_addr, subject, body)
-                    else:
-                        if not gmail_addr or not gmail_pass:
-                            raise Exception("Gmail not configured in Settings")
-                        send_gmail(gmail_addr, gmail_pass, to_addr, subject, body)
-                    _log_execution(owner_id, campaign_id, lead_id, lead.get("name", ""), current_id, "sent", channel_name)
-                    _bump_campaign_stat(campaign["_id"], "sent")
-                except Exception as e:
-                    _log_execution(owner_id, campaign_id, lead_id, lead.get("name", ""), current_id, "failed", channel_name, str(e))
-                    _bump_campaign_stat(campaign["_id"], "failed")
-
-            current_id = _find_next_node(edges_by_source, current_id)
 
         elif node_type == "call":
             wait_for_send_window(window, campaigns_col, campaign["_id"])
@@ -2572,8 +2606,6 @@ def execute_campaign_for_lead(campaign, lead, user, owner_id):
                 _bump_campaign_stat(campaign["_id"], "failed")
             else:
                 voip = db["pravah-voip"].find_one({"owner_id": owner_id})
-                # Reuses the same Eva calling pipeline as the "Call Now" / campaign-call features —
-                # picks a VaniSetu caller ID assigned to this agent, or falls back to Twilio creds.
                 call_result = place_outbound_call(
                     owner_id, lead, agent, voip,
                     db["pravah-call-campaigns"], db["pravah-calls"],
@@ -2591,7 +2623,6 @@ def execute_campaign_for_lead(campaign, lead, user, owner_id):
 
         else:
             current_id = _find_next_node(edges_by_source, current_id)
-
 
 def _bump_campaign_stat(campaign_oid, status):
     field = "stats.sent" if status == "sent" else "stats.failed"
@@ -4073,23 +4104,32 @@ def api_import_leads():
         inserted += len(chunk)
 
     triggers_skipped = False
+    auto_call_queued = 0
     if docs:
         if len(docs) <= 50:
             def _post_import(owner, items):
                 for d in items:
                     try:
                         fire_trigger_campaigns(owner, d, "lead_added")
-                        auto_call_new_lead(owner, d)
+                        auto_call_new_lead(owner, d)   # only queues now, never dials directly
                     except Exception as e:
                         log("IMPORT", f"post-import hook failed: {e}")
             threading.Thread(target=_post_import, args=(owner_id, docs), daemon=True).start()
         else:
-            triggers_skipped = True   # never auto-call / trigger thousands of imported leads
+            triggers_skipped = True   # no trigger campaigns for thousands of leads
+            try:
+                # big import (e.g. 50k): queue for slow batched auto-calls (~70-100/day)
+                auto_call_queued = queue_auto_calls_bulk(owner_id, docs)
+            except Exception as e:
+                log("IMPORT", f"auto-call queue failed: {e}")
         send_push_notification(
             owner_id, "📥 Leads Imported",
             f"{len(docs)} new lead{'s' if len(docs)!=1 else ''} imported from your file",
         )
-    return jsonify({"inserted": inserted, "skipped": skipped, "triggers_skipped": triggers_skipped})
+    return jsonify({
+        "inserted": inserted, "skipped": skipped,
+        "triggers_skipped": triggers_skipped, "auto_call_queued": auto_call_queued,
+    })
 
 
 @app.route("/api/leads/template", methods=["GET"])
@@ -6816,11 +6856,11 @@ def api_test_campaign_whatsapp(campaign_id):
     message = render_template_vars(message, lead_ctx)
     message = f"[TEST] {message}"
 
-    result = send_whatsapp_dispatch(user, target_phone, message)
+    result = send_whatsapp_campaign(user, target_phone, message)
     if not result.get("success"):
         return jsonify({"error": result.get("error", "Send failed")}), 400
 
-    return jsonify({"sent": True, "to": target_phone, "message": message})
+    return jsonify({"sent": True, "to": wbapi_phone_format(target_phone), "message": message})
 
 
 
@@ -8271,6 +8311,12 @@ def place_outbound_call(owner_id, lead, agent, voip, campaigns_col, calls_col, c
     if call_mode not in ("ai", "ivr"):
         call_mode = "ivr" if (agent.get("ivr_enabled") and agent.get("ivr_audio_url")) else "ai"
 
+    # Eva minutes guard: AI calls only (IVR is free). Counts calls already in flight.
+    if call_mode == "ai":
+        _min_ok, _min_why, _ = eva_minutes_available(owner_id)
+        if not _min_ok:
+            return {"success": False, "error": _min_why}
+
     call_doc = {
         "owner_id": owner_id, "campaign_id": campaign_id,
         "lead_id": str(lead["_id"]), "lead_name": lead.get("name", ""),
@@ -8979,8 +9025,8 @@ def init_eva(app, db, users_col, leads_col):
             window = get_send_window(campaign)
             for lead in leads:
                 wait_for_send_window(window, campaigns_col, campaign["_id"])   # resumes next morning if time is over
-                fresh_user = users_col.find_one({"_id": ObjectId(owner_id)})
-                if get_remaining_minutes(fresh_user) <= 0:
+                _min_ok, _min_why, _ = eva_minutes_available(owner_id)
+                if not _min_ok:
                     log("CAMPAIGN", f"{campaign_id}: out of minutes, stopping")
                     break
                 place_outbound_call(owner_id, lead, agent, voip, campaigns_col, calls_col,
@@ -9245,55 +9291,53 @@ def init_eva(app, db, users_col, leads_col):
                 pass
 
         return jsonify({"received": True}) 
- #new apis 
-     
-     
-@app.route("/sw.js")
-def service_worker():
-    resp = send_from_directory("static", "sw.js", mimetype="application/javascript")
-    resp.headers["Service-Worker-Allowed"] = "/"
-    return resp
+    
+    #new apis 
+    
+    # ---------------- PWA / push notification routes ----------------
+    @app.route("/sw.js")
+    def service_worker():
+        resp = send_from_directory("static", "sw.js", mimetype="application/javascript")
+        resp.headers["Service-Worker-Allowed"] = "/"
+        return resp
 
+    @app.route("/api/push/vapid-public-key", methods=["GET"])
+    @login_required
+    def api_push_public_key():
+        return jsonify({"publicKey": VAPID_PUBLIC_KEY})
 
-@app.route("/api/push/vapid-public-key", methods=["GET"])
-@login_required
-def api_push_public_key():
-    return jsonify({"publicKey": VAPID_PUBLIC_KEY})
-
-
-@app.route("/api/push/subscribe", methods=["POST"])
-@login_required
-def api_push_subscribe():
-    data = request.get_json(silent=True) or {}
-    sub = data.get("subscription") or {}
-    if not sub.get("endpoint"):
-        return jsonify({"error": "Invalid subscription"}), 400
-    push_subs_col.update_one(
-        {"endpoint": sub["endpoint"]},
-        {
-            "$set": {
-                "owner_id": current_user_id(),
-                "endpoint": sub["endpoint"],
-                "keys": sub.get("keys", {}),
-                "user_agent": request.headers.get("User-Agent", ""),
-                "updated_at": datetime.utcnow(),
+    @app.route("/api/push/subscribe", methods=["POST"])
+    @login_required
+    def api_push_subscribe():
+        data = request.get_json(silent=True) or {}
+        sub = data.get("subscription") or {}
+        if not sub.get("endpoint"):
+            return jsonify({"error": "Invalid subscription"}), 400
+        push_subs_col.update_one(
+            {"endpoint": sub["endpoint"]},
+            {
+                "$set": {
+                    "owner_id": current_user_id(),
+                    "endpoint": sub["endpoint"],
+                    "keys": sub.get("keys", {}),
+                    "user_agent": request.headers.get("User-Agent", ""),
+                    "updated_at": datetime.utcnow(),
+                },
+                "$setOnInsert": {"created_at": datetime.utcnow()},
             },
-            "$setOnInsert": {"created_at": datetime.utcnow()},
-        },
-        upsert=True,
-    )
-    return jsonify({"subscribed": True})
+            upsert=True,
+        )
+        return jsonify({"subscribed": True})
 
+    @app.route("/api/push/unsubscribe", methods=["POST"])
+    @login_required
+    def api_push_unsubscribe():
+        data = request.get_json(silent=True) or {}
+        endpoint = data.get("endpoint", "")
+        if endpoint:
+            push_subs_col.delete_one({"endpoint": endpoint, "owner_id": current_user_id()})
+        return jsonify({"unsubscribed": True})
 
-@app.route("/api/push/unsubscribe", methods=["POST"])
-@login_required
-def api_push_unsubscribe():
-    data = request.get_json(silent=True) or {}
-    endpoint = data.get("endpoint", "")
-    if endpoint:
-        push_subs_col.delete_one({"endpoint": endpoint, "owner_id": current_user_id()})
-    return jsonify({"unsubscribed": True})
-     
     # ---------------- background follow-up scheduler ----------------
     def _followup_scanner():
         while True:
@@ -9414,36 +9458,116 @@ def _meeting_reminder_scanner():
             }})
 
 
+def _run_auto_call_tick(owner_id):
+    """Places AT MOST ONE queued auto-call for this owner per tick, and only when
+    their pacing allows: ~20-45s between calls, a rest of 8-15 min after every
+    batch of 10, hard daily cap of 70-100, inside office hours + send window."""
+    now = datetime.utcnow()
+
+    agent = db["pravah-agents"].find_one({"owner_id": owner_id, "auto_call_new_leads": True})
+    if not agent:   # toggle was turned OFF -> drop the queue
+        scheduled_calls_col.update_many(
+            {"owner_id": owner_id, "status": "pending"},
+            {"$set": {"status": "cancelled", "note": "Auto-call turned off"}},
+        )
+        return
+    if not is_within_send_window(get_send_window(None)) or not is_within_office_hours(agent):
+        return   # items stay pending, resume when hours open
+
+    state = _auto_call_state(owner_id)
+    day = state["day"]
+    if int(state.get("placed", 0)) >= int(state.get("cap", AUTO_CALL_DAILY_MIN)):
+        return   # today's cap reached -> continues tomorrow
+    nxt = state.get("next_call_at")
+    if nxt and nxt > now:
+        return
+
+    def _set_next(dt):
+        auto_call_state_col.update_one({"owner_id": owner_id, "day": day}, {"$set": {"next_call_at": dt}})
+
+    try:
+        owner = users_col.find_one({"_id": ObjectId(owner_id)})
+    except (InvalidId, TypeError):
+        owner = None
+    if not owner or owner.get("status", "active") != "active" or not get_plan_status(owner)["active"]:
+        _set_next(now + timedelta(minutes=30))
+        return
+    min_ok, _why, _avail = eva_minutes_available(owner_id)
+    if not min_ok:
+        _set_next(now + timedelta(minutes=30))
+        return
+
+    item = scheduled_calls_col.find_one_and_update(
+        {"owner_id": owner_id, "status": "pending", "scheduled_at": {"$lte": now}},
+        {"$set": {"status": "calling", "claimed_at": now}},
+        sort=[("scheduled_at", 1), ("_id", 1)],
+    )
+    if not item:
+        return
+
+    def _finish(status, note=""):
+        scheduled_calls_col.update_one({"_id": item["_id"]}, {"$set": {"status": status, "note": note, "finished_at": datetime.utcnow()}})
+
+    lead = leads_col.find_one({"_id": ObjectId(item["lead_id"])}) if ObjectId.is_valid(item.get("lead_id", "")) else None
+    if not lead or len(re.sub(r"\D", "", lead.get("phone", "") or "")) < 10:
+        _finish("skipped", "Lead missing or invalid phone")
+        return
+    if db["pravah-calls"].find_one({
+        "owner_id": owner_id, "lead_id": str(lead["_id"]),
+        "created_at": {"$gte": now - timedelta(hours=AUTO_CALL_DEDUPE_HOURS)},
+    }, {"_id": 1}):
+        _finish("skipped", "Already called recently")   # saves minutes + avoids double-calling
+        return
+
+    voip = db["pravah-voip"].find_one({"owner_id": owner_id})
+    result = place_outbound_call(
+        owner_id, lead, agent, voip,
+        db["pravah-call-campaigns"], db["pravah-calls"], campaign_id=None,
+    )
+
+    if result.get("success"):
+        _finish("processed")
+        placed = int(state.get("placed", 0)) + 1
+        in_batch = int(state.get("in_batch", 0)) + 1
+        if in_batch >= AUTO_CALL_BATCH_SIZE or placed >= int(state.get("cap", AUTO_CALL_DAILY_MIN)):
+            in_batch = 0
+            nxt_at = now + timedelta(minutes=random.uniform(AUTO_CALL_BATCH_GAP_MIN, AUTO_CALL_BATCH_GAP_MAX))
+        else:
+            nxt_at = now + timedelta(seconds=random.uniform(AUTO_CALL_GAP_SECS_MIN, AUTO_CALL_GAP_SECS_MAX))
+        auto_call_state_col.update_one({"owner_id": owner_id, "day": day},
+                                       {"$set": {"placed": placed, "in_batch": in_batch, "next_call_at": nxt_at}})
+    elif result.get("outside_window"):
+        scheduled_calls_col.update_one({"_id": item["_id"]}, {"$set": {"status": "pending"}})
+    else:
+        # failed (config problem, no minutes, ...): retry later, max 3 attempts, doesn't count toward the cap
+        attempts = int(item.get("attempts", 0)) + 1
+        if attempts >= 3:
+            _finish("failed", result.get("error", "Call failed"))
+        else:
+            scheduled_calls_col.update_one({"_id": item["_id"]}, {"$set": {
+                "status": "pending", "attempts": attempts, "note": result.get("error", ""),
+                "scheduled_at": now + timedelta(minutes=30),
+            }})
+        _set_next(now + timedelta(minutes=5))
+
+
 def _scheduled_calls_scanner():
-    """Every minute, places calls that were queued because a new lead came
-    in outside an agent's office hours and are now due."""
+    """Every 30s: for each owner with due queued auto-calls, run ONE paced tick.
+    Calls go out in small batches — never one-by-one flooding."""
     while True:
-        time.sleep(60)
+        time.sleep(30)
         try:
-            due = list(scheduled_calls_col.find({
+            owners = scheduled_calls_col.distinct("owner_id", {
                 "status": "pending", "scheduled_at": {"$lte": datetime.utcnow()},
-            }))
+            })
         except Exception as e:
             log("SCHEDULED-CALL", f"scan error: {e}")
             continue
-        for s in due:
-            _w = get_send_window(None)
-            if not is_within_send_window(_w):
-                scheduled_calls_col.update_one({"_id": s["_id"]}, {"$set": {"scheduled_at": next_send_window_open_utc(_w)}})
-                continue
-            scheduled_calls_col.update_one({"_id": s["_id"]}, {"$set": {"status": "processed"}})
+        for owner_id in owners:
             try:
-                lead = leads_col.find_one({"_id": ObjectId(s["lead_id"])}) if ObjectId.is_valid(s.get("lead_id","")) else None
-                agent = db["pravah-agents"].find_one({"_id": ObjectId(s["agent_id"])}) if ObjectId.is_valid(s.get("agent_id","")) else None
-                voip = db["pravah-voip"].find_one({"owner_id": s["owner_id"]})
-            except Exception:
-                continue
-            if not (lead and agent):
-                continue
-            place_outbound_call(
-                s["owner_id"], lead, agent, voip,
-                db["pravah-call-campaigns"], db["pravah-calls"], campaign_id=None,
-            )
+                _run_auto_call_tick(owner_id)
+            except Exception as e:
+                log("SCHEDULED-CALL", f"owner {owner_id}: {e}")
 
 
 RUN_WORKERS = os.getenv("RUN_WORKERS", "1") == "1"   # set to "0" on scaled-out web replicas
