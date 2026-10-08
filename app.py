@@ -730,12 +730,113 @@ LEAD_STATUSES = {"pending", "cold", "warm", "hot"}
 CAMPAIGN_BATCH_SIZE        = int(os.getenv("CAMPAIGN_BATCH_SIZE", 25))       # leads sent per burst
 CAMPAIGN_BATCH_WAIT_MIN    = int(os.getenv("CAMPAIGN_BATCH_WAIT_MIN", 120))  # seconds
 CAMPAIGN_BATCH_WAIT_MAX    = int(os.getenv("CAMPAIGN_BATCH_WAIT_MAX", 300))  # seconds
-CAMPAIGN_AI_GEN_WAIT_SECS  = int(os.getenv("CAMPAIGN_AI_GEN_WAIT_SECS", 120))  # gap between AI generations
+CAMPAIGN_AI_GEN_WAIT_SECS  = int(os.getenv("CAMPAIGN_AI_GEN_WAIT_SECS", 10))  # gap between AI generations (WhatsApp pacing is now handled by wait_for_wa_slot)
 
 # Tracks the last time an AI generation happened per-owner, so consecutive
 # AI-personalized messages inside a running campaign are spaced out.
 _last_ai_call_lock = threading.Lock()
 _last_ai_call_time = {}  # owner_id -> epoch seconds
+
+# ----------------------------------
+# WHATSAPP COLD-DM LIMITER (Wirebase API) — protects the client's number from bans
+#   * max 25 DMs per rolling hour
+#   * random 1.5–5 min gap after EVERY message
+#   * daily cap with warm-up: day 1 = 30, +4 per day, 70 max from day 10
+# Shared by every campaign (manual + trigger) of the same owner.
+# ----------------------------------
+WA_HOURLY_MAX    = int(os.getenv("WA_HOURLY_MAX", "25"))
+WA_DAILY_START   = int(os.getenv("WA_DAILY_START", "30"))    # day-1 limit
+WA_DAILY_MAX     = int(os.getenv("WA_DAILY_MAX", "70"))      # limit after warm-up
+WA_WARMUP_DAYS   = int(os.getenv("WA_WARMUP_DAYS", "10"))
+WA_GAP_MIN_SECS  = int(os.getenv("WA_GAP_MIN_SECS", "90"))   # 1.5 min
+WA_GAP_MAX_SECS  = int(os.getenv("WA_GAP_MAX_SECS", "300"))  # 5 min
+
+wa_send_state_col = db["pravah-wa-send-state"]
+try:
+    wa_send_state_col.create_index("owner_id", unique=True)
+except Exception:
+    pass
+_wa_slot_lock = threading.Lock()
+
+
+def wa_daily_cap_for_day(days_since_start: int) -> int:
+    """day 0 -> 30, day 1 -> 34, day 2 -> 38 ... day 10+ -> 70"""
+    step = (WA_DAILY_MAX - WA_DAILY_START) / max(1, WA_WARMUP_DAYS)
+    return int(min(WA_DAILY_MAX, round(WA_DAILY_START + step * max(0, days_since_start))))
+
+
+def _wa_try_reserve(owner_id: str):
+    """Atomically tries to reserve ONE send slot. Returns (ok, wait_secs, reason)."""
+    now = datetime.utcnow()
+    today = _now_ist().strftime("%Y-%m-%d")
+    with _wa_slot_lock:
+        st = wa_send_state_col.find_one({"owner_id": owner_id})
+        if not st:
+            try:
+                wa_send_state_col.insert_one({
+                    "owner_id": owner_id, "warmup_start": today, "day": today,
+                    "sent_today": 0, "recent": [], "next_send_at": None,
+                })
+            except Exception:
+                pass
+            st = wa_send_state_col.find_one({"owner_id": owner_id}) or {
+                "warmup_start": today, "day": today, "sent_today": 0, "recent": [], "next_send_at": None,
+            }
+
+        sent_today = int(st.get("sent_today", 0)) if st.get("day") == today else 0
+        try:
+            days_since = (datetime.strptime(today, "%Y-%m-%d") - datetime.strptime(st.get("warmup_start", today), "%Y-%m-%d")).days
+        except Exception:
+            days_since = 0
+        daily_cap = wa_daily_cap_for_day(days_since)
+
+        # 1) daily cap
+        if sent_today >= daily_cap:
+            now_ist = _now_ist()
+            midnight = datetime.combine(now_ist.date() + timedelta(days=1), datetime.min.time())
+            return False, (midnight - now_ist).total_seconds() + 30, "daily"
+
+        # 2) hourly cap (rolling 60 min)
+        recent = [t for t in (st.get("recent") or []) if now - t < timedelta(hours=1)]
+        if len(recent) >= WA_HOURLY_MAX:
+            return False, (min(recent) + timedelta(hours=1) - now).total_seconds() + 5, "hourly"
+
+        # 3) random gap since the previous DM
+        nxt = st.get("next_send_at")
+        if nxt and nxt > now:
+            return False, (nxt - now).total_seconds(), "gap"
+
+        # reserve the slot
+        recent.append(now)
+        wa_send_state_col.update_one({"owner_id": owner_id}, {"$set": {
+            "day": today, "sent_today": sent_today + 1, "recent": recent,
+            "next_send_at": now + timedelta(seconds=random.uniform(WA_GAP_MIN_SECS, WA_GAP_MAX_SECS)),
+        }})
+        return True, 0, ""
+
+
+def wait_for_wa_slot(owner_id: str, window: dict, campaign_oid=None):
+    """Blocks the campaign thread until it is SAFE to send the next cold DM
+    (inside send window + under hourly/daily caps + random gap passed)."""
+    announced = False
+    while True:
+        wait_for_send_window(window, campaigns_col, campaign_oid)
+        ok, wait, why = _wa_try_reserve(owner_id)
+        if ok:
+            if announced and campaign_oid is not None:
+                try:
+                    campaigns_col.update_one({"_id": campaign_oid}, {"$unset": {"waiting_until": ""}})
+                except Exception:
+                    pass
+            return
+        if why in ("daily", "hourly") and campaign_oid is not None and not announced:
+            try:
+                campaigns_col.update_one({"_id": campaign_oid}, {"$set": {
+                    "waiting_until": datetime.utcnow() + timedelta(seconds=wait)}})
+                announced = True
+            except Exception:
+                pass
+        time.sleep(min(max(wait, 3), 300))
 
 # ----------------------------------
 # Lead website scraper — job tracking
@@ -2551,9 +2652,39 @@ def execute_campaign_for_lead(campaign, lead, user, owner_id):
             current_id = _find_next_node(edges_by_source, current_id, "true" if result else "false")
 
         elif node_type == "whatsapp":
-            wait_for_send_window(window, campaigns_col, campaign["_id"])
             phone   = lead.get("phone", "")
             message = data.get("message", "")
+
+            if not phone:
+                _log_execution(owner_id, campaign_id, lead_id, lead.get("name", ""), current_id, "failed", "whatsapp", "Lead has no phone number")
+                _bump_campaign_stat(campaign["_id"], "failed")
+            else:
+                if data.get("use_ai"):
+                    throttle_ai_call(owner_id)
+                    ai_result = generate_ai_content(lead, "whatsapp", data.get("ai_instructions", ""), ai_wa_prompt)
+                    if ai_result.get("success"):
+                        message = ai_result.get("message", message)
+
+                message = render_template_vars(message, lead)
+
+                # 🛡️ SAFE SENDING: waits for send window + max 25/hour + random 1.5–5 min gap
+                # + daily cap with warm-up (30 on day 1 -> 70 after 10 days)
+                wait_for_wa_slot(owner_id, window, campaign["_id"])
+
+                # Campaign WhatsApp ALWAYS goes through Wirebase API (number auto-fixed to +91XXXXXXXXXX)
+                send_result = send_whatsapp_campaign(user, phone, message)
+                if send_result.get("success"):
+                    messages_col.insert_one({
+                        "owner_id": owner_id, "lead_id": lead_id, "direction": "out",
+                        "channel": "wbapi", "text": message, "created_at": datetime.utcnow(),
+                    })
+                    _log_execution(owner_id, campaign_id, lead_id, lead.get("name", ""), current_id, "sent", "whatsapp")
+                    _bump_campaign_stat(campaign["_id"], "sent")
+                else:
+                    _log_execution(owner_id, campaign_id, lead_id, lead.get("name", ""), current_id, "failed", "whatsapp", send_result.get("error", "Send failed"))
+                    _bump_campaign_stat(campaign["_id"], "failed")
+
+            current_id = _find_next_node(edges_by_source, current_id)
 
             if data.get("use_ai"):
                 throttle_ai_call(owner_id)
@@ -2715,17 +2846,14 @@ def launch_campaign(campaign_id: str, owner_id: str):
     )
 
     def run():
-        # Send in bursts of CAMPAIGN_BATCH_SIZE, immediately for the first
-        # burst, then wait a random 2-5 min before the next burst so we don't
-        # blast every lead at once and look like spam / trip WhatsApp limits.
-        for i in range(0, len(leads), CAMPAIGN_BATCH_SIZE):
-            batch = leads[i:i + CAMPAIGN_BATCH_SIZE]
-            for lead in batch:
-                execute_campaign_for_lead(campaign, lead, user, owner_id)
-                campaigns_col.update_one({"_id": campaign["_id"]}, {"$inc": {"stats.pending": -1}})
-            if i + CAMPAIGN_BATCH_SIZE < len(leads):
-                time.sleep(random.uniform(CAMPAIGN_BATCH_WAIT_MIN, CAMPAIGN_BATCH_WAIT_MAX))
-        campaigns_col.update_one({"_id": campaign["_id"]}, {"$set": {"status": "completed"}})
+        # Pacing is handled per-message inside execute_campaign_for_lead via
+        # wait_for_wa_slot(): max 25 DMs/hour, random 1.5–5 min gap after each DM,
+        # daily cap with warm-up (30 -> 70). A campaign simply resumes the next day
+        # when today's cap is reached.
+        for lead in leads:
+            execute_campaign_for_lead(campaign, lead, user, owner_id)
+            campaigns_col.update_one({"_id": campaign["_id"]}, {"$inc": {"stats.pending": -1}})
+        campaigns_col.update_one({"_id": campaign["_id"]}, {"$set": {"status": "completed"}, "$unset": {"waiting_until": ""}})
 
     t = threading.Thread(target=run, daemon=True)
     t.start()
@@ -5614,7 +5742,9 @@ def api_launch_campaign(campaign_id):
         return jsonify({"error": "Could not launch campaign. Check leads are attached and integrations are configured."}), 400
     return jsonify({
         "launched": True,
-        "note": f"Sending in bursts of {CAMPAIGN_BATCH_SIZE} with a {CAMPAIGN_BATCH_WAIT_MIN}-{CAMPAIGN_BATCH_WAIT_MAX}s gap between bursts.",
+        "note": (f"Safe-send mode: max {WA_HOURLY_MAX} WhatsApp DMs/hour, a random "
+                 f"{WA_GAP_MIN_SECS/60:.1f}–{WA_GAP_MAX_SECS/60:.0f} min gap after every message, "
+                 f"daily limit starts at {WA_DAILY_START} and grows to {WA_DAILY_MAX} over {WA_WARMUP_DAYS} days."),
     })
 
 
@@ -8352,9 +8482,14 @@ def place_outbound_call(owner_id, lead, agent, voip, campaigns_col, calls_col, c
 
     # Eva minutes guard: AI calls only (IVR is free). Counts calls already in flight.
     if call_mode == "ai":
-        _min_ok, _min_why, _ = eva_minutes_available(owner_id)
+        _min_ok, _min_why, _min_avail = eva_minutes_available(owner_id)
         if not _min_ok:
             return {"success": False, "error": _min_why}
+        # 💰 Optimization: a call can never run longer than the minutes the owner has left
+        # (so one long call can't push the balance negative). Work on a copy of the agent.
+        agent = dict(agent)
+        _agent_max = int(agent.get("max_duration_secs", 180) or 180)
+        agent["max_duration_secs"] = max(30, min(_agent_max, int(_min_avail * 60)))
 
     call_doc = {
         "owner_id": owner_id, "campaign_id": campaign_id,
