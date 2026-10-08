@@ -1854,6 +1854,45 @@ AUTO_CALL_DEDUPE_HOURS   = int(os.getenv("AUTO_CALL_DEDUPE_HOURS", "24"))  # ski
 EVA_RESERVE_PER_CALL_MIN = float(os.getenv("EVA_RESERVE_PER_CALL_MIN", "1.0"))  # minutes reserved per in-flight AI call
 
 auto_call_state_col = db["pravah-auto-call-state"]   # per owner, per IST day: cap / placed / next_call_at
+
+# ----------------------------------
+# BROADCAST CALL CAMPAIGNS: daily cap + batches (shared across all of an owner's campaigns)
+# ----------------------------------
+CAMPAIGN_CALL_DAILY_MIN     = int(os.getenv("CAMPAIGN_CALL_DAILY_MIN", "70"))
+CAMPAIGN_CALL_DAILY_MAX     = max(CAMPAIGN_CALL_DAILY_MIN, int(os.getenv("CAMPAIGN_CALL_DAILY_MAX", "150")))
+CAMPAIGN_CALL_BATCH_SIZE    = int(os.getenv("CAMPAIGN_CALL_BATCH_SIZE", "25"))
+CAMPAIGN_CALL_BATCH_GAP_MIN = float(os.getenv("CAMPAIGN_CALL_BATCH_GAP_MIN", "8"))    # minutes rest between batches
+CAMPAIGN_CALL_BATCH_GAP_MAX = float(os.getenv("CAMPAIGN_CALL_BATCH_GAP_MAX", "15"))
+CAMPAIGN_CALL_GAP_SECS_MIN  = int(os.getenv("CAMPAIGN_CALL_GAP_SECS_MIN", "20"))      # gap between calls inside a batch
+CAMPAIGN_CALL_GAP_SECS_MAX  = int(os.getenv("CAMPAIGN_CALL_GAP_SECS_MAX", "45"))
+
+campaign_call_state_col = db["pravah-campaign-call-state"]
+try:
+    campaign_call_state_col.create_index([("owner_id", 1), ("day", 1)], unique=True)
+except Exception:
+    pass
+
+
+def _campaign_call_state(owner_id: str) -> dict:
+    """Today's (IST) broadcast-call counters for this owner. The cap is picked
+    randomly between CAMPAIGN_CALL_DAILY_MIN and CAMPAIGN_CALL_DAILY_MAX once per day."""
+    day = _now_ist().strftime("%Y-%m-%d")
+    try:
+        campaign_call_state_col.update_one(
+            {"owner_id": owner_id, "day": day},
+            {"$setOnInsert": {
+                "owner_id": owner_id, "day": day,
+                "cap": random.randint(CAMPAIGN_CALL_DAILY_MIN, CAMPAIGN_CALL_DAILY_MAX),
+                "placed": 0, "created_at": datetime.utcnow(),
+            }},
+            upsert=True,
+        )
+        campaign_call_state_col.delete_many({"owner_id": owner_id, "day": {"$ne": day}})
+    except Exception:
+        pass
+    return campaign_call_state_col.find_one({"owner_id": owner_id, "day": day}) or \
+        {"owner_id": owner_id, "day": day, "cap": CAMPAIGN_CALL_DAILY_MIN, "placed": 0}
+
 try:
     auto_call_state_col.create_index([("owner_id", 1), ("day", 1)], unique=True)
     scheduled_calls_col.create_index([("owner_id", 1), ("status", 1), ("scheduled_at", 1)])
@@ -9023,21 +9062,58 @@ def init_eva(app, db, users_col, leads_col):
 
         def run():
             window = get_send_window(campaign)
+            in_batch = 0
+            out_of_minutes = False
             for lead in leads:
-                wait_for_send_window(window, campaigns_col, campaign["_id"])   # resumes next morning if time is over
+                # 1) wait for the send window AND for today's daily cap (70-150) to have room
+                while True:
+                    wait_for_send_window(window, campaigns_col, campaign["_id"])
+                    st = _campaign_call_state(owner_id)
+                    if int(st.get("placed", 0)) < int(st.get("cap", CAMPAIGN_CALL_DAILY_MIN)):
+                        break
+                    # daily cap reached -> sleep until after IST midnight, then the window logic resumes it
+                    now_ist = _now_ist()
+                    midnight = datetime.combine(now_ist.date() + timedelta(days=1), datetime.min.time())
+                    secs = (midnight - now_ist).total_seconds() + 60
+                    try:
+                        campaigns_col.update_one({"_id": campaign["_id"]},
+                                                 {"$set": {"waiting_until": midnight - IST_OFFSET}})
+                    except Exception:
+                        pass
+                    log("CAMPAIGN", f"{campaign_id}: daily cap {st.get('cap')} reached, resuming tomorrow")
+                    time.sleep(min(max(secs, 5), 300))
+
+                # 2) Eva minutes guard
                 _min_ok, _min_why, _ = eva_minutes_available(owner_id)
                 if not _min_ok:
                     log("CAMPAIGN", f"{campaign_id}: out of minutes, stopping")
+                    out_of_minutes = True
                     break
-                place_outbound_call(owner_id, lead, agent, voip, campaigns_col, calls_col,
-                                    campaign_id=str(campaign["_id"]), send_window=window)
-                time.sleep(3)
+
+                # 3) place the call; only successful calls count toward the daily cap
+                result = place_outbound_call(owner_id, lead, agent, voip, campaigns_col, calls_col,
+                                             campaign_id=str(campaign["_id"]), send_window=window)
+                if result.get("success"):
+                    campaign_call_state_col.update_one(
+                        {"owner_id": owner_id, "day": _campaign_call_state(owner_id)["day"]},
+                        {"$inc": {"placed": 1}},
+                    )
+                    in_batch += 1
+
+                # 4) pacing: short gap between calls, longer rest after every batch of 25
+                if in_batch >= CAMPAIGN_CALL_BATCH_SIZE:
+                    in_batch = 0
+                    time.sleep(random.uniform(CAMPAIGN_CALL_BATCH_GAP_MIN, CAMPAIGN_CALL_BATCH_GAP_MAX) * 60)
+                else:
+                    time.sleep(random.uniform(CAMPAIGN_CALL_GAP_SECS_MIN, CAMPAIGN_CALL_GAP_SECS_MAX))
+
             remaining_running = calls_col.count_documents({
                 "campaign_id": str(campaign["_id"]),
                 "status": {"$in": ["queued", "initiating", "in-progress", "ringing"]},
             })
-            if remaining_running == 0:
-                campaigns_col.update_one({"_id": campaign["_id"]}, {"$set": {"status": "completed"}})
+            if remaining_running == 0 or out_of_minutes:
+                campaigns_col.update_one({"_id": campaign["_id"]},
+                                         {"$set": {"status": "completed"}, "$unset": {"waiting_until": ""}})
 
         threading.Thread(target=run, daemon=True, name=f"Campaign-{campaign_id}").start()
         return True, {"launched": True, "leads_queued": len(leads)}
