@@ -109,6 +109,29 @@ PLAN_FEATURE_KEYS = {
 }
 DEFAULT_FEATURE_FLAGS = {k: True for k in PLAN_FEATURE_KEYS}
 
+# Numeric plan limits. 0 = unlimited (for ivr_daily_included, 0 = "no daily cap").
+PLAN_LIMIT_KEYS = {
+    "lead_limit":         "Leads",
+    "flow_limit":         "Automation flows",
+    "agent_limit":        "AI agents",
+    "team_limit":         "Team members",
+    "ivr_daily_included": "IVR calls per day (included)",
+    "ivr_daily_max":      "IVR calls per day (max incl. top-ups)",
+    "ivr_monthly_limit":  "IVR calls per plan period",
+    "ai_chat_limit":      "AI WhatsApp chats",
+}
+
+
+def plan_limits(plan):
+    plan = plan or {}
+    out = {}
+    for k in PLAN_LIMIT_KEYS:
+        try:
+            out[k] = int(plan.get(k, 0) or 0)
+        except (TypeError, ValueError):
+            out[k] = 0
+    return out
+
 BUSINESS_CATEGORIES = {"real_estate", "share_market", "import_export"}
 SITE_VISIT_STATUSES = {"new", "read", "confirmed", "done", "won", "lost", "rescheduled"}
 TRIGGER_EVENTS = {"lead_added", "call_ended", "status_hot", "status_warm"}
@@ -641,60 +664,87 @@ except Exception:
 payment_orders_col = db["pravah-payment-orders"]
 
 
+def _all_flags(**over):
+    f = dict(DEFAULT_FEATURE_FLAGS)
+    f.update(over)
+    return f
+
+
+LAUNCH_PLANS = [
+    {
+        "name": "Trial", "price": 99.0, "list_price": 499.0, "billing_cycle": "one-time", "duration_days": 30,
+        "eva_minutes_included": 0, "lead_limit": 1000, "flow_limit": 1, "agent_limit": 1, "team_limit": 0,
+        "ivr_daily_included": 0, "ivr_daily_max": 0, "ivr_monthly_limit": 500, "ai_chat_limit": 20,
+        "features": ["Up to 1,000 leads", "1 automation flow", "500 IVR calls", "20 AI WhatsApp chats",
+                     "Lead workspace", "Property inventory", "Site visits & meetings", "Mobile app", "Basic analytics"],
+        "features_enabled": _all_flags(team_members=False),
+    },
+    {
+        "name": "Starter", "price": 1999.0, "list_price": 3999.0, "billing_cycle": "monthly", "duration_days": 30,
+        "eva_minutes_included": 150, "lead_limit": 20000, "flow_limit": 10, "agent_limit": 1, "team_limit": 5,
+        "ivr_daily_included": 20, "ivr_daily_max": 60, "ivr_monthly_limit": 0, "ai_chat_limit": 0,
+        "features": ["Up to 20,000 leads", "10 automation flows", "20 IVR calls/day (top-up to 60/day)",
+                     "150 Eva voice minutes", "1 AI agent", "5 team members", "Lead workspace",
+                     "Property inventory", "Site visits & meetings", "Mobile app", "Standard analytics"],
+        "features_enabled": _all_flags(),
+    },
+    {
+        "name": "Growth", "price": 4999.0, "list_price": 7999.0, "billing_cycle": "monthly", "duration_days": 30,
+        "eva_minutes_included": 600, "lead_limit": 0, "flow_limit": 15, "agent_limit": 5, "team_limit": 10,
+        "ivr_daily_included": 0, "ivr_daily_max": 0, "ivr_monthly_limit": 0, "ai_chat_limit": 0,
+        "features": ["Unlimited leads", "15 automation flows", "Unlimited IVR calls", "600 Eva voice minutes",
+                     "5 AI agents", "10 team members", "Push notifications", "Full analytics"],
+        "features_enabled": _all_flags(),
+    },
+    {
+        "name": "Scale", "price": 8999.0, "list_price": 14999.0, "billing_cycle": "monthly", "duration_days": 30,
+        "eva_minutes_included": 1500, "lead_limit": 0, "flow_limit": 0, "agent_limit": 10, "team_limit": 20,
+        "ivr_daily_included": 0, "ivr_daily_max": 0, "ivr_monthly_limit": 0, "ai_chat_limit": 0,
+        "features": ["Unlimited leads", "Unlimited flows", "Unlimited IVR calls", "1,500 Eva voice minutes",
+                     "10 AI agents", "20 team members", "Push notifications", "Full reporting with AI Q&A"],
+        "features_enabled": _all_flags(),
+    },
+]
+
+
 def seed_admin_defaults():
-    """Creates the global Eva pricing document and default plans the first
-    time the app boots."""
-    if pricing_col.count_documents({"key": "global"}) == 0:
-        pricing_col.insert_one({
-            "key": "global",
-            "india_price_per_min": 2.0,            # INR
-            "international_price_per_min": 0.05,   # USD
-            "recharge_contact_number": "",         # shown to customers with no/expired plan
-            "updated_at": datetime.utcnow(),
-        })
-    if plans_col.count_documents({}) == 0:
-        plans_col.insert_many([
-            {
-                "name": "Starter", "region": "india", "currency": "INR",
-                "price": 3999.0, "billing_cycle": "monthly", "duration_days": 30,
-                "eva_minutes_included": 500, "lead_limit": 0,
-                "features": [
-                    "1 Phone Number", "1 Eva AI Agent", "500 AI Voice Minutes",
-                    "Voice Dashboard", "Conversation History", "Call Logs",
-                    "Call Recordings", "Basic Analytics", "Web Chat Widget",
-                    "API Access", "Basic Support",
-                ],
-                "created_at": datetime.utcnow(),
-            },
-            {
-                "name": "Growth", "region": "india", "currency": "INR",
-                "price": 7999.0, "billing_cycle": "monthly", "duration_days": 30,
-                "eva_minutes_included": 1100, "lead_limit": 0,
-                "features": [
-                    "1–3 Phone Numbers", "Up to 3 Eva AI Agents", "1100 AI Voice Minutes",
-                    "Advanced Dashboard", "Team Analytics", "Conversation History",
-                    "Call Recordings", "Web Chat", "API Access", "Team Members",
-                    "Workflow Automation", "Priority Support",
-                    "Email via Resend (3,000/month free tier)",
-                    "WhatsApp Official + Unofficial API",
-                ],
-                "created_at": datetime.utcnow(),
-            },
-            {
-                "name": "Business", "region": "india", "currency": "INR",
-                "price": 9999.0, "billing_cycle": "monthly", "duration_days": 30,
-                "eva_minutes_included": 2500, "lead_limit": 0,
-                "features": [
-                    "1–5 Phone Numbers", "Up to 5 Eva AI Agents", "2500 AI Voice Minutes",
-                    "Advanced Analytics", "Team Management", "CRM Integrations",
-                    "API Access", "Web Chat", "Voice Dashboard", "Conversation History",
-                    "Call Recordings", "Call Transcripts", "Workflow Automation",
-                    "Priority Support", "Resend Pro (50,000 emails/month)",
-                    "WhatsApp Official + Unofficial API",
-                ],
-                "created_at": datetime.utcnow(),
-            },
-        ])
+    """Creates the global pricing doc, and (ONCE) applies the launch plans.
+    After that, admin edits to plans are never overwritten."""
+    defaults = {
+        "india_price_per_min": 4.8,                 # INR / Eva minute
+        "international_price_per_min": 0.05,        # USD / Eva minute
+        "india_ivr_price_per_call": 1.0,            # INR / extra IVR call (set your real price in admin)
+        "addon_assistance_price_india": 2000.0,     # add-on: we set up + manage the account
+        "addon_assistance_price_intl": 25.0,
+        "addon_ivr_did_price_india": 1000.0,        # add-on: IVR number — price per DID
+        "addon_ivr_channel_price_india": 500.0,     # add-on: IVR number — price per channel
+        "addon_ivr_did_price_intl": 12.0,
+        "addon_ivr_channel_price_intl": 6.0,
+        "international_ivr_price_per_call": 0.02,   # USD / extra IVR call
+        "tax_percent_india": 18.0,                  # GST
+        "tax_percent_intl": 0.0,
+        "gateway_fee_percent_india": 2.36,          # Razorpay 2% + GST on fee
+        "gateway_fee_percent_intl": 3.0,
+        "recharge_contact_number": "",
+    }
+    doc = pricing_col.find_one({"key": "global"})
+    if not doc:
+        pricing_col.insert_one({"key": "global", **defaults, "updated_at": datetime.utcnow()})
+        doc = pricing_col.find_one({"key": "global"})
+    else:
+        missing = {k: v for k, v in defaults.items() if k not in doc}
+        if missing:
+            pricing_col.update_one({"key": "global"}, {"$set": missing})
+
+    if not doc.get("launch_plans_v2"):
+        for p in LAUNCH_PLANS:
+            fields = {**p, "region": "india", "currency": "INR", "is_custom": False}
+            existing = plans_col.find_one({"name": p["name"], "region": "india"})
+            if existing:
+                plans_col.update_one({"_id": existing["_id"]}, {"$set": fields})
+            else:
+                plans_col.insert_one({**fields, "created_at": datetime.utcnow()})
+        pricing_col.update_one({"key": "global"}, {"$set": {"launch_plans_v2": True, "india_price_per_min": 4.8}})
 
 
 seed_admin_defaults()
@@ -1335,12 +1385,13 @@ def serialize_message(m):
 def serialize_plan(p):
     flags = dict(DEFAULT_FEATURE_FLAGS)
     flags.update({k: v for k, v in (p.get("features_enabled") or {}).items() if k in PLAN_FEATURE_KEYS})
-    return {
+    out = {
         "_id": str(p["_id"]),
         "name": p.get("name", ""),
         "region": p.get("region", "international"),
         "currency": p.get("currency", "USD"),
         "price": p.get("price", 0),
+        "list_price": float(p.get("list_price", 0) or 0),
         "billing_cycle": p.get("billing_cycle", "monthly"),
         "duration_days": p.get("duration_days", 30),
         "eva_minutes_included": p.get("eva_minutes_included", 0),
@@ -1350,7 +1401,8 @@ def serialize_plan(p):
         "is_custom": bool(p.get("is_custom", False)),
         "created_at": p.get("created_at").isoformat() if p.get("created_at") else None,
     }
-
+    out.update(plan_limits(p))
+    return out
 
 def get_recharge_contact_number():
     p = pricing_col.find_one({"key": "global"}) or {}
@@ -1394,6 +1446,7 @@ def get_plan_status(user):
             "is_custom": bool(plan.get("is_custom", False)),
         } if plan else None),
         "feature_flags": feature_flags,
+        "limits": plan_limits(plan),
         "assigned_at": user.get("plan_assigned_at").isoformat() if user.get("plan_assigned_at") else None,
         "expires_at": expires_at.isoformat() if expires_at else None,
         "days_remaining": days_remaining,
@@ -1405,6 +1458,326 @@ def get_plan_status(user):
         "razorpay_key_id": RAZORPAY_KEY_ID,   # safe to expose — it's the public key
     }
 
+
+# ----------------------------------
+# Plan limits, IVR quota, checkout quotes
+# ----------------------------------
+
+def get_user_plan_doc(user):
+    pid = (user or {}).get("plan_id")
+    if not pid:
+        return None
+    try:
+        return plans_col.find_one({"_id": ObjectId(pid)})
+    except (InvalidId, TypeError):
+        return None
+
+
+def _ist_day_start_utc():
+    n = _now_ist()
+    return datetime.combine(n.date(), datetime.min.time()) - IST_OFFSET
+
+
+def get_ivr_quota(user):
+    """IVR usage vs. the plan. Daily-capped plans (Starter): included/day + today's purchased
+    top-ups, never above ivr_daily_max. Trial: total per plan period."""
+    lim = plan_limits(get_user_plan_doc(user))
+    owner_id = str(user["_id"])
+    calls = db["pravah-calls"]
+    base = {"owner_id": owner_id, "call_mode": "ivr", "status": {"$ne": "failed"}}
+    used_today = calls.count_documents({**base, "created_at": {"$gte": _ist_day_start_utc()}})
+
+    extra = user.get("ivr_extra") or {}
+    extra_today = int(extra.get("count", 0) or 0) if extra.get("day") == _now_ist().strftime("%Y-%m-%d") else 0
+
+    included, dmax = lim["ivr_daily_included"], lim["ivr_daily_max"]
+    daily_capped = included > 0
+    allowed_today, remaining_today, headroom = None, None, 0
+    if daily_capped:
+        allowed_today = included + extra_today
+        if dmax > 0:
+            allowed_today = min(allowed_today, dmax)
+        remaining_today = max(0, allowed_today - used_today)
+        headroom = max(0, (dmax if dmax > 0 else included + 100000) - included - extra_today)
+
+    monthly, used_period = lim["ivr_monthly_limit"], None
+    if monthly > 0:
+        since = user.get("plan_assigned_at") or (datetime.utcnow() - timedelta(days=30))
+        used_period = calls.count_documents({**base, "created_at": {"$gte": since}})
+
+    return {
+        "daily_capped": daily_capped, "included": included, "daily_max": dmax,
+        "extra_today": extra_today, "allowed_today": allowed_today, "used_today": used_today,
+        "remaining_today": remaining_today, "headroom": headroom,
+        "monthly_limit": monthly, "used_period": used_period,
+    }
+
+
+def ivr_quota_check(owner_id):
+    """(ok, message, kind) — kind is 'daily' or 'period' when blocked."""
+    try:
+        user = users_col.find_one({"_id": ObjectId(owner_id)})
+    except (InvalidId, TypeError):
+        user = None
+    if not user:
+        return True, "", ""
+    q = get_ivr_quota(user)
+    if q["daily_capped"] and q["used_today"] >= q["allowed_today"]:
+        return False, (f"Daily IVR limit reached ({q['used_today']}/{q['allowed_today']} calls today). "
+                       "Recharge IVR calls in My Plan, or it resets tomorrow."), "daily"
+    if q["monthly_limit"] and q["used_period"] >= q["monthly_limit"]:
+        return False, (f"IVR call limit of your plan reached ({q['used_period']}/{q['monthly_limit']}). "
+                       "Upgrade your plan to continue."), "period"
+    return True, "", ""
+
+
+def get_plan_usage(user):
+    owner_id = str(user["_id"])
+    return {
+        "leads_used": leads_col.count_documents({"owner_id": owner_id}),
+        "flows_used": campaigns_col.count_documents({"owner_id": owner_id}),
+        "agents_used": db["pravah-agents"].count_documents({"owner_id": owner_id}),
+        "team_used": teams_col.count_documents({"owner_id": owner_id}),
+        "ai_chats_used": int(user.get("ai_chats_used", 0) or 0),
+        "ivr": get_ivr_quota(user),
+    }
+
+
+def plan_limit_value(owner_id, key):
+    try:
+        user = users_col.find_one({"_id": ObjectId(owner_id)})
+    except (InvalidId, TypeError):
+        return 0
+    return plan_limits(get_user_plan_doc(user)).get(key, 0) if user else 0
+
+
+def limit_error(label, limit):
+    return jsonify({
+        "error": f"Your plan allows up to {limit:,} {label}. Upgrade your plan to add more.",
+        "plan_blocked": True, "limit_blocked": True,
+        "recharge_contact_number": get_recharge_contact_number(),
+    }), 402
+
+
+def lead_capacity_left(owner_id):
+    """None = unlimited, otherwise how many more leads this plan allows."""
+    lim = plan_limit_value(owner_id, "lead_limit")
+    if not lim:
+        return None
+    return max(0, lim - leads_col.count_documents({"owner_id": owner_id}))
+
+
+def consume_ai_chat(owner, lead):
+    """Counts each lead ONCE as an 'AI chat' (Trial = 20). True = AI may reply."""
+    limit = plan_limits(get_user_plan_doc(owner))["ai_chat_limit"]
+    if not limit or (lead or {}).get("ai_chat_counted"):
+        return True
+    if int(owner.get("ai_chats_used", 0) or 0) >= limit:
+        return False
+    users_col.update_one({"_id": owner["_id"]}, {"$inc": {"ai_chats_used": 1}})
+    if lead and lead.get("_id"):
+        leads_col.update_one({"_id": lead["_id"]}, {"$set": {"ai_chat_counted": True}})
+    return True
+
+
+def compute_checkout_breakdown(subtotal, region):
+    """subtotal -> + tax -> + gateway fee (grossed up so Razorpay's cut leaves you subtotal+tax)."""
+    p = pricing_col.find_one({"key": "global"}) or {}
+    is_in = region == "india"
+    tax_pct = float(p.get("tax_percent_india" if is_in else "tax_percent_intl", 18.0 if is_in else 0.0) or 0)
+    fee_pct = float(p.get("gateway_fee_percent_india" if is_in else "gateway_fee_percent_intl", 2.36 if is_in else 3.0) or 0)
+    sub_p = int(round(float(subtotal) * 100))
+    tax_p = int(round(sub_p * tax_pct / 100))
+    base_p = sub_p + tax_p
+    frac = min(max(fee_pct, 0.0), 50.0) / 100.0
+    total_p = int(round(base_p / (1 - frac))) if frac > 0 else base_p
+    fee_p = total_p - base_p
+    return {
+        "subtotal": sub_p / 100, "tax_percent": tax_pct, "tax": tax_p / 100,
+        "gateway_fee_percent": fee_pct, "gateway_fee": fee_p / 100,
+        "total": total_p / 100, "total_paise": total_p,
+    }
+
+addon_orders_col = db["pravah-addon-orders"]
+
+
+def get_addon_prices(region):
+    p = pricing_col.find_one({"key": "global"}) or {}
+    is_in = region == "india"
+    sfx = "india" if is_in else "intl"
+    return {
+        "currency": "INR" if is_in else "USD",
+        "assistance": float(p.get(f"addon_assistance_price_{sfx}", 2000 if is_in else 25) or 0),
+        "ivr_did": float(p.get(f"addon_ivr_did_price_{sfx}", 1000 if is_in else 12) or 0),
+        "ivr_channel": float(p.get(f"addon_ivr_channel_price_{sfx}", 500 if is_in else 6) or 0),
+    }
+
+
+def build_addon_lines(addons, region):
+    """-> (lines, total, clean, error). Validates what the customer picked and prices it
+    from the admin-configured rates."""
+    addons = addons if isinstance(addons, dict) else {}
+    pr = get_addon_prices(region)
+    lines, total, clean = [], 0.0, {}
+
+    if addons.get("assistance"):
+        lines.append({"key": "assistance", "label": "Assistance — we set up your account & prompt and manage it",
+                      "qty": 1, "unit_price": pr["assistance"], "amount": round(pr["assistance"], 2)})
+        total += pr["assistance"]
+        clean["assistance"] = True
+
+    try:
+        dids = int(addons.get("ivr_dids") or 0)
+        chans = int(addons.get("ivr_channels") or 0)
+    except (TypeError, ValueError):
+        return [], 0.0, {}, "Invalid IVR number selection"
+    if dids > 0:
+        if dids > 20:
+            return [], 0.0, {}, "You can add at most 20 IVR numbers at once"
+        if chans < dids:
+            return [], 0.0, {}, "Each IVR number needs at least 1 channel"
+        if chans > 100:
+            return [], 0.0, {}, "Too many channels selected"
+        lines.append({"key": "ivr_did", "label": "IVR number (DID)", "qty": dids,
+                      "unit_price": pr["ivr_did"], "amount": round(pr["ivr_did"] * dids, 2)})
+        lines.append({"key": "ivr_channel", "label": "IVR channels (simultaneous calls)", "qty": chans,
+                      "unit_price": pr["ivr_channel"], "amount": round(pr["ivr_channel"] * chans, 2)})
+        total += pr["ivr_did"] * dids + pr["ivr_channel"] * chans
+        clean["ivr_dids"], clean["ivr_channels"] = dids, chans
+
+    return lines, round(total, 2), clean, ""
+
+
+def _record_addon_order(owner_id, order_doc):
+    """After a paid plan order that included add-ons: create a fulfilment ticket + alert admins."""
+    ad = order_doc.get("addons") or {}
+    if not ad:
+        return
+    user = users_col.find_one({"_id": ObjectId(owner_id)}) or {}
+    addon_orders_col.insert_one({
+        "owner_id": owner_id, "payment_order_id": order_doc.get("razorpay_order_id", ""),
+        "business_name": user.get("business_name", ""), "username": user.get("username", ""),
+        "phone": user.get("phone", ""), "email": user.get("email", ""),
+        "assistance": bool(ad.get("assistance")),
+        "ivr_dids": int(ad.get("ivr_dids", 0) or 0), "ivr_channels": int(ad.get("ivr_channels", 0) or 0),
+        "status": "pending", "admin_note": "", "created_at": datetime.utcnow(),
+    })
+    for adm in users_col.find({"account_type": "admin"}, {"_id": 1}):
+        send_push_notification(str(adm["_id"]), "🛒 New add-on order",
+                               f"{user.get('business_name') or user.get('username', 'A customer')} bought add-ons — set them up.",
+                               url="/admin/dashboard", tag="pravaah-addon")
+
+
+@app.route("/api/public/addon-pricing", methods=["GET"])
+def api_public_addon_pricing():
+    """Public (used by the index page and checkout). ?region=india|international"""
+    region = "india" if request.args.get("region", "india") != "international" else "international"
+    return jsonify(get_addon_prices(region))
+
+
+@app.route("/api/admin/addon-orders", methods=["GET"])
+@login_required
+@admin_required
+def api_admin_addon_orders():
+    rows = list(addon_orders_col.find({}).sort("created_at", -1).limit(300))
+    return jsonify({"orders": [{
+        "_id": str(r["_id"]), "owner_id": r.get("owner_id", ""),
+        "business_name": r.get("business_name", ""), "username": r.get("username", ""),
+        "phone": r.get("phone", ""), "email": r.get("email", ""),
+        "assistance": r.get("assistance", False), "ivr_dids": r.get("ivr_dids", 0),
+        "ivr_channels": r.get("ivr_channels", 0), "status": r.get("status", "pending"),
+        "admin_note": r.get("admin_note", ""),
+        "created_at": r["created_at"].isoformat() if r.get("created_at") else None,
+    } for r in rows]})
+
+
+@app.route("/api/admin/addon-orders/<order_id>", methods=["PATCH"])
+@login_required
+@admin_required
+def api_admin_update_addon_order(order_id):
+    try: oid = ObjectId(order_id)
+    except InvalidId: return jsonify({"error": "Invalid id"}), 400
+    data = request.get_json(silent=True) or {}
+    upd = {}
+    if data.get("status") in ("pending", "in_progress", "done"):
+        upd["status"] = data["status"]
+    if "admin_note" in data:
+        upd["admin_note"] = (data.get("admin_note") or "").strip()
+    if not upd:
+        return jsonify({"error": "Nothing to update"}), 400
+    if addon_orders_col.update_one({"_id": oid}, {"$set": upd}).matched_count == 0:
+        return jsonify({"error": "Order not found"}), 404
+    return jsonify({"updated": True})
+
+def build_purchase_quote(user, data):
+    """Returns (quote, error, http_status) for a plan / minutes / ivr purchase."""
+    ptype = (data.get("type") or "").strip()
+    region = user.get("region") or "india"
+    is_in = region == "india"
+    pricing = pricing_col.find_one({"key": "global"}) or {}
+    meta = {}
+    addon_lines, addon_total = [], 0.0
+
+    if ptype == "plan":
+        try:
+            plan = plans_col.find_one({"_id": ObjectId(data.get("plan_id"))})
+        except (InvalidId, TypeError):
+            plan = None
+        if not plan:
+            return None, "Plan not found", 404
+        if plan.get("is_custom"):
+            return None, "This plan can only be assigned by an admin", 403
+        qty, unit = 1, float(plan.get("price", 0) or 0)
+        currency = plan.get("currency", "INR")
+        label = f"{plan.get('name', '')} plan ({int(plan.get('duration_days', 30) or 30)} days)"
+        meta = {"plan_id": str(plan["_id"])}
+        addon_lines, addon_total, addon_clean, addon_err = build_addon_lines(data.get("addons"), region)
+        if addon_err:
+            return None, addon_err, 400
+        if addon_clean:
+            meta["addons"] = addon_clean
+
+    elif ptype == "minutes":
+        try:
+            qty = float(data.get("minutes", 0))
+        except (TypeError, ValueError):
+            qty = 0
+        if qty <= 0:
+            return None, "Enter a valid number of minutes", 400
+        unit = float(pricing.get("india_price_per_min" if is_in else "international_price_per_min", 0) or 0)
+        currency = "INR" if is_in else "USD"
+        label = "Eva voice minutes"
+        meta = {"minutes": qty}
+
+    elif ptype == "ivr":
+        if not get_plan_status(user)["active"]:
+            return None, "Your plan is not active. Renew your plan first.", 400
+        quota = get_ivr_quota(user)
+        if not quota["daily_capped"]:
+            return None, "Your plan has no daily IVR limit — nothing to recharge.", 400
+        try:
+            qty = int(data.get("calls", 0))
+        except (TypeError, ValueError):
+            qty = 0
+        if qty <= 0:
+            return None, "Enter a valid number of IVR calls", 400
+        if qty > quota["headroom"]:
+            return None, f"You can add at most {quota['headroom']} more IVR calls today (daily maximum {quota['daily_max']}).", 400
+        unit = float(pricing.get("india_ivr_price_per_call" if is_in else "international_ivr_price_per_call", 0) or 0)
+        currency = "INR" if is_in else "USD"
+        label = "Extra IVR calls (valid today, IST)"
+        meta = {"calls": qty}
+    else:
+        return None, "Invalid purchase type", 400
+
+    plan_part = round(unit * qty, 2)
+    subtotal = round(plan_part + addon_total, 2)
+    if subtotal <= 0:
+        return None, "This item has no payable price (pricing is not configured yet) — contact support.", 400
+    bd = compute_checkout_breakdown(subtotal, region)
+    return {"type": ptype, "label": label, "qty": qty, "unit_price": unit,
+            "plan_amount": plan_part, "addon_lines": addon_lines,
+            "currency": currency, "region": region, **bd, "meta": meta}, "", 200
 
 def require_active_plan(view):
     """Blocks a feature-usage route unless the account has an active,
@@ -2002,11 +2375,55 @@ except Exception:
     pass
 
 
+_avg_call_cache = {}   # owner_id -> (timestamp, avg_minutes)
+
+
+def avg_answered_call_minutes(owner_id):
+    """Adaptive reserve: average length of this owner's last 50 real AI calls (cached 5 min).
+    Replaces the flat '1 minute per in-flight call' guess, so short-call accounts can run
+    more calls in parallel and long-call accounts are protected from overspending."""
+    c = _avg_call_cache.get(owner_id)
+    if c and time.time() - c[0] < 300:
+        return c[1]
+    rows = list(db["pravah-calls"].find(
+        {"owner_id": owner_id, "call_mode": {"$ne": "ivr"}, "minutes_used": {"$gt": 0}},
+        {"minutes_used": 1},
+    ).sort("created_at", -1).limit(50))
+    if rows:
+        avg = sum(float(r.get("minutes_used", 0) or 0) for r in rows) / len(rows)
+    else:
+        avg = EVA_RESERVE_PER_CALL_MIN
+    avg = max(0.5, min(avg, 5.0))
+    _avg_call_cache[owner_id] = (time.time(), avg)
+    return avg
+
+
+def eva_low_balance_check(owner_id):
+    """Push alert when balance falls to 20% and again at ~0, so calls don't get cut off by surprise."""
+    user = users_col.find_one({"_id": ObjectId(owner_id)})
+    if not user:
+        return
+    total = float(user.get("eva_minutes", 0) or 0)
+    if total <= 0:
+        return
+    remaining = total - float(user.get("eva_minutes_used", 0) or 0)
+    level = 2 if remaining <= 0.5 else (1 if remaining / total <= 0.20 else 0)
+    stored = int(user.get("eva_alert_level", 0) or 0)
+    if level != stored:
+        users_col.update_one({"_id": user["_id"]}, {"$set": {"eva_alert_level": level}})
+    if level > stored:
+        send_push_notification(
+            owner_id,
+            "⚠️ Eva minutes finished" if level == 2 else "⚠️ Eva minutes running low",
+            "Recharge now to keep AI calls running." if level == 2 else f"Only {remaining:.0f} minutes left — recharge to avoid interruption.",
+            url="/dashboard", tag="pravaah-eva-low",
+        )
+
+
 def eva_minutes_available(owner_id: str, reserve_per_call: float = None):
-    """Eva minutes optimization: remaining minutes MINUS what in-flight AI calls
-    may still consume (each reserves ~1 min). Stops overspending when many calls
-    are running at once. Returns (ok, error_message, available_minutes)."""
-    reserve = EVA_RESERVE_PER_CALL_MIN if reserve_per_call is None else reserve_per_call
+    """Remaining Eva minutes MINUS what in-flight AI calls may still consume (adaptive reserve).
+    Returns (ok, error_message, available_minutes)."""
+    reserve = avg_answered_call_minutes(owner_id) if reserve_per_call is None else reserve_per_call
     try:
         user = users_col.find_one({"_id": ObjectId(owner_id)}, {"eva_minutes": 1, "eva_minutes_used": 1})
     except (InvalidId, TypeError):
@@ -2020,7 +2437,7 @@ def eva_minutes_available(owner_id: str, reserve_per_call: float = None):
         "created_at": {"$gte": datetime.utcnow() - timedelta(minutes=15)},
     })
     available = remaining - inflight * reserve
-    if available < reserve:
+    if available < min(reserve, 1.0):
         return False, "Not enough Eva minutes left (including calls already in progress). Please top up.", available
     return True, "", available
 
@@ -3654,8 +4071,9 @@ def api_plan_status():
     user = users_col.find_one({"_id": ObjectId(current_user_id())})
     if not user:
         return jsonify({"error": "User not found"}), 404
-    return jsonify(get_plan_status(user))
-
+    status = get_plan_status(user)
+    status["usage"] = get_plan_usage(user)
+    return jsonify(status)
 
 # ==================================================================
 # SELF-SERVE PLAN PURCHASE / UPGRADE + EVA MINUTE RECHARGE (Razorpay)
@@ -3673,87 +4091,49 @@ def api_public_plans():
     return jsonify({"plans": [serialize_plan(p) for p in plans]})
 
 
-@app.route("/api/payments/plan/create-order", methods=["POST"])
+
+@app.route("/api/payments/quote", methods=["POST"])
 @login_required
 @owner_required
-def api_create_plan_order():
-    if not razorpay_client:
-        return jsonify({"error": "Payments are not configured on the server yet"}), 400
-    data = request.get_json(silent=True) or {}
-    plan_id = data.get("plan_id")
-    try:
-        plan = plans_col.find_one({"_id": ObjectId(plan_id)})
-    except InvalidId:
-        plan = None
-    if not plan:
-        return jsonify({"error": "Plan not found"}), 404
-    if plan.get("is_custom"):
-        return jsonify({"error": "This plan can only be assigned by an admin"}), 403
-
-    amount_paise = int(round(float(plan.get("price", 0)) * 100))
-    if amount_paise <= 0:
-        return jsonify({"error": "This plan has no payable price"}), 400
-
-    try:
-        rp_order = razorpay_client.order.create({
-            "amount": amount_paise,
-            "currency": plan.get("currency", "INR"),
-            "notes": {"owner_id": current_user_id(), "plan_id": str(plan["_id"]), "purchase_type": "plan"},
-        })
-    except Exception as e:
-        return jsonify({"error": f"Could not create payment order: {e}"}), 400
-
-    payment_orders_col.insert_one({
-        "owner_id": current_user_id(), "type": "plan", "plan_id": str(plan["_id"]),
-        "razorpay_order_id": rp_order["id"], "amount": amount_paise, "currency": plan.get("currency", "INR"),
-        "status": "created", "created_at": datetime.utcnow(),
-    })
-    return jsonify({
-        "order_id": rp_order["id"], "amount": amount_paise, "currency": plan.get("currency", "INR"),
-        "key_id": RAZORPAY_KEY_ID, "plan_name": plan.get("name", ""),
-    })
-
-
-@app.route("/api/payments/minutes/create-order", methods=["POST"])
-@login_required
-@owner_required
-def api_create_minutes_order():
-    if not razorpay_client:
-        return jsonify({"error": "Payments are not configured on the server yet"}), 400
-    data = request.get_json(silent=True) or {}
-    try:
-        minutes = float(data.get("minutes", 0))
-    except (TypeError, ValueError):
-        minutes = 0
-    if minutes <= 0:
-        return jsonify({"error": "Enter a valid number of minutes"}), 400
-
+def api_payment_quote():
     user = users_col.find_one({"_id": ObjectId(current_user_id())})
-    region = (user.get("region") if user else "india") or "india"
-    pricing = pricing_col.find_one({"key": "global"}) or {}
-    rate = float(pricing.get("india_price_per_min" if region == "india" else "international_price_per_min", 0) or 0)
-    currency = "INR" if region == "india" else "USD"
-    amount_units = round(minutes * rate, 2)          # rupees or dollars
-    amount_smallest = int(round(amount_units * 100))  # paise / cents
-    if amount_smallest <= 0:
-        return jsonify({"error": "Recharge pricing is not configured yet — contact support"}), 400
+    if not user:
+        return jsonify({"error": "User not found"}), 404
+    quote, err, code = build_purchase_quote(user, request.get_json(silent=True) or {})
+    if not quote:
+        return jsonify({"error": err}), code
+    return jsonify(quote)
 
+
+@app.route("/api/payments/create-order", methods=["POST"])
+@login_required
+@owner_required
+def api_create_order():
+    if not razorpay_client:
+        return jsonify({"error": "Payments are not configured on the server yet"}), 400
+    user = users_col.find_one({"_id": ObjectId(current_user_id())})
+    if not user:
+        return jsonify({"error": "User not found"}), 404
+    quote, err, code = build_purchase_quote(user, request.get_json(silent=True) or {})
+    if not quote:
+        return jsonify({"error": err}), code
     try:
         rp_order = razorpay_client.order.create({
-            "amount": amount_smallest, "currency": currency,
-            "notes": {"owner_id": current_user_id(), "minutes": str(minutes), "purchase_type": "minutes"},
+            "amount": quote["total_paise"], "currency": quote["currency"],
+            "notes": {"owner_id": current_user_id(), "purchase_type": quote["type"]},
         })
     except Exception as e:
         return jsonify({"error": f"Could not create payment order: {e}"}), 400
 
     payment_orders_col.insert_one({
-        "owner_id": current_user_id(), "type": "minutes", "minutes": minutes,
-        "razorpay_order_id": rp_order["id"], "amount": amount_smallest, "currency": currency,
+        "owner_id": current_user_id(), "type": quote["type"], **quote["meta"],
+        "razorpay_order_id": rp_order["id"], "amount": quote["total_paise"], "currency": quote["currency"],
+        "breakdown": {k: quote[k] for k in ("subtotal", "tax", "tax_percent", "gateway_fee", "gateway_fee_percent", "total")},
         "status": "created", "created_at": datetime.utcnow(),
     })
     return jsonify({
-        "order_id": rp_order["id"], "amount": amount_smallest, "currency": currency,
-        "key_id": RAZORPAY_KEY_ID, "minutes": minutes, "rate": rate,
+        "order_id": rp_order["id"], "amount": quote["total_paise"], "currency": quote["currency"],
+        "key_id": RAZORPAY_KEY_ID, "description": quote["label"],
     })
 
 
@@ -3784,28 +4164,43 @@ def api_verify_payment():
         return jsonify({"error": "Payment signature verification failed"}), 400
 
     owner_id = order_doc["owner_id"]
-    if order_doc["type"] == "plan":
+    otype = order_doc["type"]
+    if otype == "plan":
         plan = plans_col.find_one({"_id": ObjectId(order_doc["plan_id"])})
         if not plan:
             return jsonify({"error": "Plan no longer exists"}), 404
         now = datetime.utcnow()
-        duration_days = int(plan.get("duration_days", 30) or 30)
         users_col.update_one({"_id": ObjectId(owner_id)}, {"$set": {
             "plan_id": str(plan["_id"]),
             "eva_minutes": float(plan.get("eva_minutes_included", 0) or 0),
             "eva_minutes_used": 0.0,
+            "ai_chats_used": 0,
+            "ivr_extra": None,
             "plan_assigned_at": now,
-            "plan_expires_at": now + timedelta(days=duration_days),
+            "plan_expires_at": now + timedelta(days=int(plan.get("duration_days", 30) or 30)),
         }})
+    elif otype == "ivr":
+        calls = int(order_doc.get("calls", 0) or 0)
+        today = _now_ist().strftime("%Y-%m-%d")
+        u = users_col.find_one({"_id": ObjectId(owner_id)}) or {}
+        ex = u.get("ivr_extra") or {}
+        cur = int(ex.get("count", 0) or 0) if ex.get("day") == today else 0
+        users_col.update_one({"_id": ObjectId(owner_id)}, {"$set": {"ivr_extra": {"day": today, "count": cur + calls}}})
     else:  # minutes recharge — ADDS on top of whatever is left
-        minutes = float(order_doc.get("minutes", 0) or 0)
-        users_col.update_one({"_id": ObjectId(owner_id)}, {"$inc": {"eva_minutes": minutes}})
+        users_col.update_one({"_id": ObjectId(owner_id)}, {"$inc": {"eva_minutes": float(order_doc.get("minutes", 0) or 0)}})
 
     payment_orders_col.update_one({"_id": order_doc["_id"]}, {"$set": {
         "status": "paid", "razorpay_payment_id": payment_id, "paid_at": datetime.utcnow(),
     }})
+    if otype == "plan" and order_doc.get("addons"):
+        try:
+            _record_addon_order(owner_id, order_doc)
+        except Exception as e:
+            log("ADDON", f"could not record add-on order: {e}")
     user = users_col.find_one({"_id": ObjectId(owner_id)})
     return jsonify({"success": True, "plan_status": get_plan_status(user)})
+
+
 
 
 @app.route("/api/me", methods=["GET"])
@@ -3925,6 +4320,9 @@ def api_create_lead():
         return jsonify({"error": "Name is required"}), 400
     if not lead["phone"]:
         return jsonify({"error": "Phone is required"}), 400
+    _left = lead_capacity_left(current_user_id())
+    if _left is not None and _left <= 0:
+        return limit_error("leads", plan_limit_value(current_user_id(), "lead_limit"))
     lead["owner_id"]    = current_user_id()
     lead["source"]      = "manual"
     lead["status"]      = "pending"
@@ -4264,6 +4662,15 @@ def api_import_leads():
             "segment_id": segment_id, "created_at": now, "updated_at": now,
         })
 
+    capped = 0
+    _left = lead_capacity_left(owner_id)
+    if _left is not None:
+        if _left <= 0 and docs:
+            return limit_error("leads", plan_limit_value(owner_id, "lead_limit"))
+        if len(docs) > _left:
+            capped = len(docs) - _left
+            docs = docs[:_left]
+
     CHUNK = 2000
     for i in range(0, len(docs), CHUNK):
         chunk = docs[i:i + CHUNK]
@@ -4296,6 +4703,7 @@ def api_import_leads():
     return jsonify({
         "inserted": inserted, "skipped": skipped,
         "triggers_skipped": triggers_skipped, "auto_call_queued": auto_call_queued,
+        "capped": capped,
     })
 
 
@@ -5636,6 +6044,9 @@ def api_create_campaign():
     name = (data.get("name") or "").strip()
     if not name:
         return jsonify({"error": "Campaign name is required"}), 400
+    _fl = plan_limit_value(current_user_id(), "flow_limit")
+    if _fl and campaigns_col.count_documents({"owner_id": current_user_id()}) >= _fl:
+        return limit_error("automation flows", _fl)
 
     nodes = data.get("nodes") or [DEFAULT_START_NODE]
     if not any(n.get("type") == "start" for n in nodes):
@@ -6358,6 +6769,9 @@ def api_invite_team_member():
         return jsonify({"error": "Email is required"}), 400
     if teams_col.find_one({"email": email}) or users_col.find_one({"email": email}):
         return jsonify({"error": "That email is already registered"}), 400
+    _tl = plan_limit_value(current_user_id(), "team_limit")
+    if _tl and teams_col.count_documents({"owner_id": current_user_id()}) >= _tl:
+        return limit_error("team members", _tl)
 
     temp_password = generate_temp_password()
     owner = users_col.find_one({"_id": ObjectId(current_user_id())})
@@ -6674,6 +7088,8 @@ def api_admin_assign_plan(user_id):
         update["eva_minutes_used"] = 0.0  # fresh plan cycle starts the usage counter over
         update["plan_assigned_at"] = now
         update["plan_expires_at"] = now + timedelta(days=duration_days)
+        update["ai_chats_used"] = 0
+        update["ivr_extra"] = None
     else:
         update["plan_assigned_at"] = None
         update["plan_expires_at"] = None
@@ -6764,6 +7180,17 @@ def api_admin_list_plans():
     return jsonify({"plans": [serialize_plan(p) for p in plans]})
 
 
+def _plan_limit_fields(data):
+    out = {}
+    for k in PLAN_LIMIT_KEYS:
+        if k in data:
+            try:
+                out[k] = max(0, int(data[k] or 0))
+            except (TypeError, ValueError):
+                out[k] = 0
+    return out
+
+
 @app.route("/api/admin/plans", methods=["POST"])
 @login_required
 @admin_required
@@ -6780,17 +7207,20 @@ def api_admin_create_plan():
         "name": name, "region": region,
         "currency": "INR" if region == "india" else "USD",
         "price": float(data.get("price", 0) or 0),
+        "list_price": float(data.get("list_price", 0) or 0),
         "billing_cycle": data.get("billing_cycle", "monthly"),
         "duration_days": int(data.get("duration_days", 30) or 30),
         "eva_minutes_included": float(data.get("eva_minutes_included", 0) or 0),
-        "lead_limit": int(data.get("lead_limit", 0) or 0),
         "features": data.get("features", []),
         "features_enabled": features_enabled,
         "is_custom": bool(data.get("is_custom", False)),
         "created_at": datetime.utcnow(),
     }
+    doc.update({k: 0 for k in PLAN_LIMIT_KEYS})
+    doc.update(_plan_limit_fields(data))
     result = plans_col.insert_one(doc)
     return jsonify({"plan": serialize_plan(plans_col.find_one({"_id": result.inserted_id}))}), 201
+
 
 @app.route("/api/admin/plans/<plan_id>", methods=["PUT", "PATCH"])
 @login_required
@@ -6798,6 +7228,9 @@ def api_admin_create_plan():
 def api_admin_update_plan(plan_id):
     try: oid = ObjectId(plan_id)
     except InvalidId: return jsonify({"error": "Invalid plan id"}), 400
+    existing = plans_col.find_one({"_id": oid})
+    if not existing:
+        return jsonify({"error": "Plan not found"}), 404
     data = request.get_json(silent=True) or {}
     update = {}
     for f in ("name", "billing_cycle"):
@@ -6806,22 +7239,34 @@ def api_admin_update_plan(plan_id):
         update["region"] = data["region"]
         update["currency"] = "INR" if data["region"] == "india" else "USD"
     if "price" in data: update["price"] = float(data["price"] or 0)
+    if "list_price" in data: update["list_price"] = float(data["list_price"] or 0)
     if "duration_days" in data: update["duration_days"] = int(data["duration_days"] or 30)
     if "eva_minutes_included" in data: update["eva_minutes_included"] = float(data["eva_minutes_included"] or 0)
-    if "lead_limit" in data: update["lead_limit"] = int(data["lead_limit"] or 0)
     if "features" in data: update["features"] = data["features"]
     if "is_custom" in data: update["is_custom"] = bool(data["is_custom"])
+    update.update(_plan_limit_fields(data))
     if isinstance(data.get("features_enabled"), dict):
-        existing = plans_col.find_one({"_id": oid}) or {}
         flags = dict(DEFAULT_FEATURE_FLAGS)
         flags.update({k: v for k, v in (existing.get("features_enabled") or {}).items() if k in PLAN_FEATURE_KEYS})
         flags.update({k: bool(v) for k, v in data["features_enabled"].items() if k in PLAN_FEATURE_KEYS})
         update["features_enabled"] = flags
-    result = plans_col.update_one({"_id": oid}, {"$set": update})
-    if result.matched_count == 0:
-        return jsonify({"error": "Plan not found"}), 404
-    return jsonify({"plan": serialize_plan(plans_col.find_one({"_id": oid}))})
+    if not update:
+        return jsonify({"error": "Nothing to update"}), 400
+    plans_col.update_one({"_id": oid}, {"$set": update})
 
+    # Push the change to customers already on this plan (limits/price/features are read live;
+    # Eva minutes and expiry are stored per user, so they are adjusted here).
+    synced = 0
+    if data.get("sync_users", True):
+        if "eva_minutes_included" in update:
+            delta = update["eva_minutes_included"] - float(existing.get("eva_minutes_included", 0) or 0)
+            if delta:
+                synced = users_col.update_many({"plan_id": plan_id}, {"$inc": {"eva_minutes": delta}}).modified_count
+        if "duration_days" in update and update["duration_days"] != int(existing.get("duration_days", 30) or 30):
+            for u in users_col.find({"plan_id": plan_id, "plan_assigned_at": {"$ne": None}}, {"plan_assigned_at": 1}):
+                users_col.update_one({"_id": u["_id"]}, {"$set": {
+                    "plan_expires_at": u["plan_assigned_at"] + timedelta(days=update["duration_days"])}})
+    return jsonify({"plan": serialize_plan(plans_col.find_one({"_id": oid})), "users_synced": synced})
 
 @app.route("/api/admin/plans/<plan_id>", methods=["DELETE"])
 @login_required
@@ -6838,17 +7283,26 @@ def api_admin_delete_plan(plan_id):
 
 # ---------------- Eva per-minute pricing ----------------
 
+_PRICING_NUM_FIELDS = (
+    "india_price_per_min", "international_price_per_min",
+    "india_ivr_price_per_call", "international_ivr_price_per_call",
+    "tax_percent_india", "tax_percent_intl",
+    "gateway_fee_percent_india", "gateway_fee_percent_intl",
+    "addon_assistance_price_india", "addon_assistance_price_intl",
+    "addon_ivr_did_price_india", "addon_ivr_channel_price_india",
+    "addon_ivr_did_price_intl", "addon_ivr_channel_price_intl",
+)
+
+
 @app.route("/api/admin/pricing", methods=["GET"])
 @login_required
 @admin_required
 def api_admin_get_pricing():
     p = pricing_col.find_one({"key": "global"}) or {}
-    return jsonify({
-        "india_price_per_min": p.get("india_price_per_min", 2.0),
-        "international_price_per_min": p.get("international_price_per_min", 0.05),
-        "recharge_contact_number": p.get("recharge_contact_number", ""),
-        "updated_at": p.get("updated_at").isoformat() if p.get("updated_at") else None,
-    })
+    out = {k: p.get(k, 0) for k in _PRICING_NUM_FIELDS}
+    out["recharge_contact_number"] = p.get("recharge_contact_number", "")
+    out["updated_at"] = p.get("updated_at").isoformat() if p.get("updated_at") else None
+    return jsonify(out)
 
 
 @app.route("/api/admin/pricing", methods=["POST"])
@@ -6857,14 +7311,37 @@ def api_admin_get_pricing():
 def api_admin_save_pricing():
     data = request.get_json(silent=True) or {}
     update = {"updated_at": datetime.utcnow()}
-    if "india_price_per_min" in data:
-        update["india_price_per_min"] = float(data["india_price_per_min"] or 0)
-    if "international_price_per_min" in data:
-        update["international_price_per_min"] = float(data["international_price_per_min"] or 0)
+    for k in _PRICING_NUM_FIELDS:
+        if k in data:
+            try:
+                update[k] = max(0.0, float(data[k] or 0))
+            except (TypeError, ValueError):
+                return jsonify({"error": f"{k} must be a number"}), 400
     if "recharge_contact_number" in data:
         update["recharge_contact_number"] = (data.get("recharge_contact_number") or "").strip()
     pricing_col.update_one({"key": "global"}, {"$set": update}, upsert=True)
     return jsonify({"saved": True})
+
+
+@app.route("/api/admin/change-password", methods=["POST"])
+@login_required
+@admin_required
+@limiter.limit("10 per hour")
+def api_admin_change_password():
+    """Admin changes THEIR OWN login password."""
+    data = request.get_json(silent=True) or {}
+    current_password = data.get("current_password") or ""
+    new_password = data.get("new_password") or ""
+    if len(new_password) < 8:
+        return jsonify({"error": "New password must be at least 8 characters"}), 400
+    if new_password != (data.get("confirm_password") or ""):
+        return jsonify({"error": "New password and confirm password do not match"}), 400
+    user = users_col.find_one({"_id": ObjectId(session["user_id"])})
+    if not user or not check_password_hash(user["password"], current_password):
+        return jsonify({"error": "Current password is incorrect"}), 400
+    users_col.update_one({"_id": user["_id"]}, {"$set": {
+        "password": generate_password_hash(new_password), "password_changed_at": datetime.utcnow()}})
+    return jsonify({"success": True})
 
 
 # ---------------- Eva agents / campaigns / stats (read-only, cross-account) ----------------
@@ -7122,7 +7599,8 @@ def _process_incoming_whatsapp(owner_id: str, phone_raw: str, text: str):
         if lead.get("ai_disabled"):
             return
         if not get_plan_status(owner)["active"]:
-            log("WA-INBOUND", f"owner {owner_id}: plan inactive/expired, skipping AI auto-reply")
+         if not consume_ai_chat(owner, lead):
+            log("WA-INBOUND", f"owner {owner_id}: AI chat limit of the plan reached, skipping AI auto-reply")
             return
 
         if owner.get("category") == "real_estate" and (wa_agent.get("tasks") or {}).get("site_visit"):
@@ -7262,6 +7740,9 @@ def _process_incoming_wirebase(owner_id: str, phone_raw: str, text: str, push_na
             return
         if not get_plan_status(owner)["active"]:
             log("WIREBASE-INBOUND", f"owner {owner_id}: plan inactive/expired, skipping AI auto-reply")
+            return
+        if not consume_ai_chat(owner, lead):
+            log("WIREBASE-INBOUND", f"owner {owner_id}: AI chat limit of the plan reached, skipping AI auto-reply")
             return
 
         if owner.get("category") == "real_estate" and (wa_agent.get("tasks") or {}).get("site_visit"):
@@ -8480,6 +8961,20 @@ def place_outbound_call(owner_id, lead, agent, voip, campaigns_col, calls_col, c
     if call_mode not in ("ai", "ivr"):
         call_mode = "ivr" if (agent.get("ivr_enabled") and agent.get("ivr_audio_url")) else "ai"
 
+    # ---- guards (save minutes + stop double-dials) ----
+    if len(re.sub(r"\D", "", raw_phone or "")) < 10:
+        return {"success": False, "error": "Invalid phone number (needs at least 10 digits)"}
+    if lead.get("_id") and calls_col.find_one({
+        "owner_id": owner_id, "lead_id": str(lead["_id"]),
+        "status": {"$in": ["initiating", "queued", "ringing", "in-progress"]},
+        "created_at": {"$gte": datetime.utcnow() - timedelta(minutes=15)},
+    }, {"_id": 1}):
+        return {"success": False, "duplicate": True, "error": "A call to this lead is already in progress"}
+    if call_mode == "ivr":
+        _ok_q, _why_q, _kind_q = ivr_quota_check(owner_id)
+        if not _ok_q:
+            return {"success": False, "error": _why_q, "ivr_limit": _kind_q}
+
     # Eva minutes guard: AI calls only (IVR is free). Counts calls already in flight.
     if call_mode == "ai":
         _min_ok, _min_why, _min_avail = eva_minutes_available(owner_id)
@@ -8737,6 +9232,9 @@ def init_eva(app, db, users_col, leads_col):
         name = (data.get("name") or "").strip()
         if not name:
             return jsonify({"error": "Agent name is required"}), 400
+        _al = plan_limit_value(current_user_id(), "agent_limit")
+        if _al and agents_col.count_documents({"owner_id": current_user_id()}) >= _al:
+            return limit_error("AI agents", _al)
         days_in = data.get("office_hours_days")
         valid_days = {"monday","tuesday","wednesday","thursday","friday","saturday","sunday"}
         office_days = [d for d in days_in if d in valid_days] if isinstance(days_in, list) else \
@@ -9225,9 +9723,27 @@ def init_eva(app, db, users_col, leads_col):
                     out_of_minutes = True
                     break
 
-                # 3) place the call; only successful calls count toward the daily cap
-                result = place_outbound_call(owner_id, lead, agent, voip, campaigns_col, calls_col,
-                                             campaign_id=str(campaign["_id"]), send_window=window)
+                # 3) place the call; only successful calls count toward the daily cap.
+                # If the plan's daily IVR limit is hit, wait (until tomorrow / a top-up) instead of burning leads.
+                result = None
+                while True:
+                    wait_for_send_window(window, campaigns_col, campaign["_id"])
+                    result = place_outbound_call(owner_id, lead, agent, voip, campaigns_col, calls_col,
+                                                 campaign_id=str(campaign["_id"]), send_window=window)
+                    if result.get("ivr_limit") == "daily":
+                        now_ist = _now_ist()
+                        midnight = datetime.combine(now_ist.date() + timedelta(days=1), datetime.min.time())
+                        try:
+                            campaigns_col.update_one({"_id": campaign["_id"]}, {"$set": {"waiting_until": midnight - IST_OFFSET}})
+                        except Exception:
+                            pass
+                        log("CAMPAIGN", f"{campaign_id}: daily IVR limit reached, waiting")
+                        time.sleep(min(max((midnight - now_ist).total_seconds() + 60, 5), 300))
+                        continue
+                    break
+                if result.get("ivr_limit") == "period":
+                    out_of_minutes = True   # plan's total IVR allowance is used up -> stop campaign
+                    break
                 if result.get("success"):
                     campaign_call_state_col.update_one(
                         {"owner_id": owner_id, "day": _campaign_call_state(owner_id)["day"]},
@@ -9490,6 +10006,10 @@ def init_eva(app, db, users_col, leads_col):
 
         if minutes_used > 0:
             users_col.update_one({"_id": ObjectId(call_doc["owner_id"])}, {"$inc": {"eva_minutes_used": minutes_used}})
+            try:
+                eva_low_balance_check(call_doc["owner_id"])
+            except Exception as e:
+                log("EVA-ALERT", f"low-balance check failed: {e}")
 
         if call_doc.get("campaign_id"):
             bump_field = "stats.completed" if status == "completed" else "stats.failed"
@@ -9749,6 +10269,11 @@ def _run_auto_call_tick(owner_id):
                                        {"$set": {"placed": placed, "in_batch": in_batch, "next_call_at": nxt_at}})
     elif result.get("outside_window"):
         scheduled_calls_col.update_one({"_id": item["_id"]}, {"$set": {"status": "pending"}})
+    elif result.get("ivr_limit"):
+        scheduled_calls_col.update_one({"_id": item["_id"]}, {"$set": {"status": "pending", "note": result.get("error", "")}})
+        _set_next(now + timedelta(minutes=30))
+    elif result.get("duplicate"):
+        _finish("skipped", "Call already in progress")
     else:
         # failed (config problem, no minutes, ...): retry later, max 3 attempts, doesn't count toward the cap
         attempts = int(item.get("attempts", 0)) + 1

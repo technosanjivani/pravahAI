@@ -338,7 +338,10 @@ tbody tr:hover { background: var(--bg-hover); }
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M12 6v12M15 9.5c0-1.4-1.3-2.5-3-2.5s-3 1.1-3 2.5 1.3 2 3 2.5 3 1.1 3 2.5-1.3 2.5-3 2.5-3-1.1-3-2.5"/></svg>
       Eva Pricing
     </div>
-    <div class="nav-section-label">Eva Voice AI</div>
+    <div class="nav-item" data-section="addons">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="9" cy="21" r="1"/><circle cx="20" cy="21" r="1"/><path d="M1 1h4l2.7 13.4a2 2 0 0 0 2 1.6h9.7a2 2 0 0 0 2-1.6L23 6H6"/></svg>
+      Add-on orders
+    </div>
     <div class="nav-item" data-section="agents">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="10" rx="2"/><circle cx="12" cy="5" r="2"/><path d="M12 7v4M8 16h.01M16 16h.01"/></svg>
       Agents
@@ -366,6 +369,7 @@ tbody tr:hover { background: var(--bg-hover); }
       <input id="globalSearch" type="text" placeholder="Search users by name, email or business…">
     </div>
     <div class="topbar-right">
+      <button class="btn btn-ghost btn-sm" id="openAdminPw">🔑 Change password</button>
       <button class="icon-btn" id="refreshBtn" title="Refresh">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="16" height="16"><path d="M23 4v6h-6"/><path d="M1 20v-6h6"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>
       </button>
@@ -450,8 +454,8 @@ tbody tr:hover { background: var(--bg-hover); }
       <div class="card">
         <div class="card-body" style="padding:0; overflow-x:auto;">
           <table>
-            <thead><tr><th>Name</th><th>Region</th><th>Price</th><th>Duration</th><th>Eva mins</th><th>Actions</th></tr></thead>
-            <tbody id="plansBody"><tr><td colspan="6" class="empty-state">Loading…</td></tr></tbody>
+<thead><tr><th>Name</th><th>Region</th><th>Price</th><th>Duration</th><th>Eva mins</th><th>Limits</th><th>Actions</th></tr></thead>
+<tbody id="plansBody"><tr><td colspan="7" class="empty-state">Loading…</td></tr></tbody>
           </table>
         </div>
       </div>
@@ -466,13 +470,45 @@ tbody tr:hover { background: var(--bg-hover); }
         </div>
       </div>
       <div class="card">
+        
         <div class="card-body">
           <div class="form-grid">
-            <div class="field"><label>India price / min (INR)</label><input type="number" step="0.01" id="priceIndia"></div>
-            <div class="field"><label>International price / min (USD)</label><input type="number" step="0.01" id="priceIntl"></div>
+            <div class="field"><label>Eva minute — India (INR / min)</label><input type="number" step="0.01" id="priceIndia"></div>
+            <div class="field"><label>Eva minute — International (USD / min)</label><input type="number" step="0.01" id="priceIntl"></div>
+            <div class="field"><label>Extra IVR call — India (INR / call)</label><input type="number" step="0.01" id="priceIvrIndia"></div>
+            <div class="field"><label>Extra IVR call — International (USD / call)</label><input type="number" step="0.01" id="priceIvrIntl"></div>
+            <div class="field"><label>Tax % — India (GST)</label><input type="number" step="0.01" id="taxIndia"></div>
+            <div class="field"><label>Tax % — International</label><input type="number" step="0.01" id="taxIntl"></div>
+            <div class="field"><label>Gateway fee % — India</label><input type="number" step="0.01" id="feeIndia"></div>
+            <div class="field"><label>Gateway fee % — International</label><input type="number" step="0.01" id="feeIntl"></div>
             <div class="field"><label>Recharge contact number</label><input type="text" id="rechargeContact"></div>
           </div>
+          <div style="font-size:12px;font-weight:800;color:var(--text-b);text-transform:uppercase;letter-spacing:.04em;margin:18px 0 8px;">Plan add-ons (shown at checkout)</div>
+          <div class="form-grid">
+            <div class="field"><label>Assistance — India (INR)</label><input type="number" step="0.01" id="addonAssistIndia"></div>
+            <div class="field"><label>Assistance — International (USD)</label><input type="number" step="0.01" id="addonAssistIntl"></div>
+            <div class="field"><label>IVR DID price — India (INR / number)</label><input type="number" step="0.01" id="addonDidIndia"></div>
+            <div class="field"><label>IVR channel price — India (INR / channel)</label><input type="number" step="0.01" id="addonChanIndia"></div>
+            <div class="field"><label>IVR DID price — International (USD)</label><input type="number" step="0.01" id="addonDidIntl"></div>
+            <div class="field"><label>IVR channel price — International (USD)</label><input type="number" step="0.01" id="addonChanIntl"></div>
+          </div>
+          <p style="font-size:12px;color:var(--text-dim);margin-top:12px;">Customers see: sub total + tax + gateway fee = total. The gateway fee is grossed up so you receive the full sub total + tax after the gateway's cut.</p>
           <div style="margin-top:16px;"><button class="btn btn-primary" id="savePricingBtn">Save pricing</button></div>
+        </div>
+      </div>
+    </section>
+
+
+        <section class="section" id="sec-addons">
+      <div class="section-head">
+        <div><h1>Add-on orders</h1><p class="desc">Assistance and IVR numbers bought with plans — set them up, then mark done</p></div>
+      </div>
+      <div class="card">
+        <div class="card-body" style="padding:0; overflow-x:auto;">
+          <table>
+            <thead><tr><th>Customer</th><th>Add-ons</th><th>Ordered</th><th>Status</th><th>Note</th></tr></thead>
+            <tbody id="addonsBody"><tr><td colspan="5" class="empty-state">Loading…</td></tr></tbody>
+          </table>
         </div>
       </div>
     </section>
@@ -612,18 +648,31 @@ tbody tr:hover { background: var(--bg-hover); }
 
 <!-- Create/edit plan modal -->
 <div class="modal-overlay" id="planModal">
-  <div class="modal">
+  <div class="modal" style="width:560px;">
     <div class="modal-head"><h3 id="planModalTitle">New plan</h3><div class="modal-close" onclick="closeModal('planModal')">✕</div></div>
     <div class="modal-body">
       <input type="hidden" id="pl_id">
       <div class="field"><label>Name</label><input type="text" id="pl_name"></div>
-      <div class="field"><label>Region</label>
-        <select id="pl_region"><option value="india">India</option><option value="international">International</option></select>
+      <div class="form-grid">
+        <div class="field"><label>Region</label>
+          <select id="pl_region"><option value="india">India (INR)</option><option value="international">International (USD)</option></select></div>
+        <div class="field"><label>Price (what customer pays)</label><input type="number" step="0.01" id="pl_price"></div>
+        <div class="field"><label>List price (struck-through, optional)</label><input type="number" step="0.01" id="pl_list_price"></div>
+        <div class="field"><label>Billing cycle</label><input type="text" id="pl_billing" value="monthly"></div>
+        <div class="field"><label>Duration (days)</label><input type="number" id="pl_duration" value="30"></div>
+        <div class="field"><label>Eva minutes included</label><input type="number" id="pl_minutes" value="0"></div>
       </div>
-      <div class="field"><label>Price</label><input type="number" step="0.01" id="pl_price"></div>
-      <div class="field"><label>Billing cycle</label><input type="text" id="pl_billing" value="monthly"></div>
-      <div class="field"><label>Duration (days)</label><input type="number" id="pl_duration" value="30"></div>
-      <div class="field"><label>Eva minutes included</label><input type="number" id="pl_minutes" value="0"></div>
+      <div style="font-size:11.5px;font-weight:800;color:var(--text-b);text-transform:uppercase;letter-spacing:.04em;margin-top:4px;">Usage caps <span style="font-weight:500;text-transform:none;">(0 = unlimited)</span></div>
+      <div class="form-grid">
+        <div class="field"><label>Max leads</label><input type="number" min="0" id="pl_lead_limit" value="0"></div>
+        <div class="field"><label>Max automation flows</label><input type="number" min="0" id="pl_flow_limit" value="0"></div>
+        <div class="field"><label>Max AI agents</label><input type="number" min="0" id="pl_agent_limit" value="0"></div>
+        <div class="field"><label>Max team members</label><input type="number" min="0" id="pl_team_limit" value="0"></div>
+        <div class="field"><label>IVR calls / day included (0 = no daily cap)</label><input type="number" min="0" id="pl_ivr_daily" value="0"></div>
+        <div class="field"><label>IVR calls / day max with top-ups</label><input type="number" min="0" id="pl_ivr_max" value="0"></div>
+        <div class="field"><label>IVR calls per plan period (total)</label><input type="number" min="0" id="pl_ivr_monthly" value="0"></div>
+        <div class="field"><label>AI WhatsApp chats (total)</label><input type="number" min="0" id="pl_ai_chats" value="0"></div>
+      </div>
       <div class="field"><label>Features (one per line, shown to customer)</label><textarea id="pl_features"></textarea></div>
       <div class="field">
         <label style="display:flex;align-items:center;gap:8px;">
@@ -635,10 +684,32 @@ tbody tr:hover { background: var(--bg-hover); }
         <label>Feature access (unchecking blocks that feature in the app with an upgrade popup)</label>
         <div id="pl_feature_checks" style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:6px;"></div>
       </div>
+      <div class="field">
+        <label style="display:flex;align-items:center;gap:8px;">
+          <input type="checkbox" id="pl_sync" style="width:auto;" checked>
+          Apply Eva-minute &amp; duration changes to customers already on this plan
+        </label>
+      </div>
     </div>
     <div class="modal-foot">
       <button class="btn btn-ghost" onclick="closeModal('planModal')">Cancel</button>
       <button class="btn btn-primary" id="submitPlan">Save plan</button>
+    </div>
+  </div>
+</div>
+
+<!-- Admin change password -->
+<div class="modal-overlay" id="adminPwModal">
+  <div class="modal">
+    <div class="modal-head"><h3>Change my password</h3><div class="modal-close" onclick="closeModal('adminPwModal')">✕</div></div>
+    <div class="modal-body">
+      <div class="field"><label>Current password</label><input type="password" id="apw_cur" autocomplete="current-password"></div>
+      <div class="field"><label>New password (min 8 characters)</label><input type="password" id="apw_new" autocomplete="new-password"></div>
+      <div class="field"><label>Confirm new password</label><input type="password" id="apw_conf" autocomplete="new-password"></div>
+    </div>
+    <div class="modal-foot">
+      <button class="btn btn-ghost" onclick="closeModal('adminPwModal')">Cancel</button>
+      <button class="btn btn-primary" id="submitAdminPw">Update password</button>
     </div>
   </div>
 </div>
@@ -703,6 +774,7 @@ function loadSection(name) {
   if (name === 'agents') loadAgents();
   if (name === 'campaigns') loadCampaigns();
   if (name === 'callstats') loadCallStats();
+  if (name === 'addons') loadAddonOrders();
 }
 
 // ---------------- Overview ----------------
@@ -920,6 +992,14 @@ $('submitEditUser').addEventListener('click', async () => {
 });
 
 // ---------------- Plans ----------------
+function limitSummary(p) {
+  const n = v => v ? Number(v).toLocaleString() : '∞';
+  const ivr = p.ivr_daily_included > 0
+    ? `IVR ${p.ivr_daily_included}/day (max ${p.ivr_daily_max || p.ivr_daily_included})`
+    : (p.ivr_monthly_limit > 0 ? `IVR ${p.ivr_monthly_limit} total` : 'IVR ∞');
+  return `Leads ${n(p.lead_limit)} · Flows ${n(p.flow_limit)} · Agents ${n(p.agent_limit)} · Team ${n(p.team_limit)}<br>${ivr}${p.ai_chat_limit ? ' · AI chats ' + p.ai_chat_limit : ''}`;
+}
+
 async function loadPlans() {
   try {
     const data = await api('/api/admin/plans');
@@ -928,9 +1008,10 @@ async function loadPlans() {
       <tr>
         <td style="font-weight:700;">${escapeHtml(p.name)} ${p.is_custom ? '<span class="badge b-indigo">Custom</span>' : ''}</td>
         <td>${badgeRegion(p.region)}</td>
-        <td>${p.currency} ${p.price}</td>
+        <td>${p.currency} ${p.price}${p.list_price ? ` <span class="cell-sub" style="text-decoration:line-through;display:inline;">${p.list_price}</span>` : ''}</td>
         <td>${p.duration_days}d / ${escapeHtml(p.billing_cycle)}</td>
         <td>${p.eva_minutes_included}</td>
+        <td style="font-size:11.5px;line-height:1.5;">${limitSummary(p)}</td>
         <td>
           <div class="row-actions">
             <button class="btn btn-ghost btn-sm" onclick='editPlan(${JSON.stringify(p).replace(/'/g, "&#39;")})'>Edit</button>
@@ -938,7 +1019,7 @@ async function loadPlans() {
           </div>
         </td>
       </tr>
-    `).join('') : `<tr><td colspan="6" class="empty-state">No plans yet</td></tr>`;
+    `).join('') : `<tr><td colspan="7" class="empty-state">No plans yet</td></tr>`;
   } catch (e) { toast(e.message, true); }
 }
 
@@ -970,13 +1051,21 @@ function readFeatureChecks() {
   return out;
 }
 
+const PLAN_NUM_FIELDS = {
+  lead_limit: 'pl_lead_limit', flow_limit: 'pl_flow_limit', agent_limit: 'pl_agent_limit',
+  team_limit: 'pl_team_limit', ivr_daily_included: 'pl_ivr_daily', ivr_daily_max: 'pl_ivr_max',
+  ivr_monthly_limit: 'pl_ivr_monthly', ai_chat_limit: 'pl_ai_chats',
+};
+
 $('openCreatePlan').addEventListener('click', () => {
   $('planModalTitle').textContent = 'New plan';
   $('pl_id').value = '';
-  $('pl_name').value = ''; $('pl_region').value = 'india'; $('pl_price').value = '';
+  $('pl_name').value = ''; $('pl_region').value = 'india'; $('pl_price').value = ''; $('pl_list_price').value = '';
   $('pl_billing').value = 'monthly'; $('pl_duration').value = 30; $('pl_minutes').value = 0;
+  Object.values(PLAN_NUM_FIELDS).forEach(id => $(id).value = 0);
   $('pl_features').value = '';
   $('pl_is_custom').checked = false;
+  $('pl_sync').checked = true;
   renderFeatureChecks({});
   openModal('planModal');
 });
@@ -987,11 +1076,14 @@ function editPlan(p) {
   $('pl_name').value = p.name;
   $('pl_region').value = p.region;
   $('pl_price').value = p.price;
+  $('pl_list_price').value = p.list_price || '';
   $('pl_billing').value = p.billing_cycle;
   $('pl_duration').value = p.duration_days;
   $('pl_minutes').value = p.eva_minutes_included;
+  Object.entries(PLAN_NUM_FIELDS).forEach(([k, id]) => $(id).value = p[k] || 0);
   $('pl_features').value = (p.features || []).join('\n');
   $('pl_is_custom').checked = !!p.is_custom;
+  $('pl_sync').checked = true;
   renderFeatureChecks(p.features_enabled || {});
   openModal('planModal');
 }
@@ -1003,26 +1095,25 @@ $('submitPlan').addEventListener('click', async () => {
       name: $('pl_name').value.trim(),
       region: $('pl_region').value,
       price: parseFloat($('pl_price').value || '0'),
+      list_price: parseFloat($('pl_list_price').value || '0'),
       billing_cycle: $('pl_billing').value.trim() || 'monthly',
       duration_days: parseInt($('pl_duration').value || '30', 10),
       eva_minutes_included: parseFloat($('pl_minutes').value || '0'),
       features: $('pl_features').value.split('\n').map(s => s.trim()).filter(Boolean),
       is_custom: $('pl_is_custom').checked,
       features_enabled: readFeatureChecks(),
+      sync_users: $('pl_sync').checked,
     };
-    if (id) {
-      await api(`/api/admin/plans/${id}`, { method: 'PUT', body: JSON.stringify(payload) });
-      toast('Plan updated');
-    } else {
-      await api('/api/admin/plans', { method: 'POST', body: JSON.stringify(payload) });
-      toast('Plan created');
-    }
+    Object.entries(PLAN_NUM_FIELDS).forEach(([k, el]) => payload[k] = parseInt($(el).value || '0', 10) || 0);
+    let res;
+    if (id) res = await api(`/api/admin/plans/${id}`, { method: 'PUT', body: JSON.stringify(payload) });
+    else res = await api('/api/admin/plans', { method: 'POST', body: JSON.stringify(payload) });
+    toast(id ? `Plan updated${res.users_synced ? ` · ${res.users_synced} customer(s) adjusted` : ''}` : 'Plan created');
     allPlansCache = [];
     closeModal('planModal');
     loadPlans();
   } catch (e) { toast(e.message, true); }
 });
-
 async function deletePlan(id) {
   if (!confirm('Delete this plan? Users on it will be unassigned.')) return;
   try {
@@ -1034,25 +1125,30 @@ async function deletePlan(id) {
 }
 
 // ---------------- Pricing ----------------
+const PRICING_IDS = {
+  india_price_per_min: 'priceIndia', international_price_per_min: 'priceIntl',
+  india_ivr_price_per_call: 'priceIvrIndia', international_ivr_price_per_call: 'priceIvrIntl',
+  tax_percent_india: 'taxIndia', tax_percent_intl: 'taxIntl',
+  gateway_fee_percent_india: 'feeIndia', gateway_fee_percent_intl: 'feeIntl',
+  addon_assistance_price_india: 'addonAssistIndia', addon_assistance_price_intl: 'addonAssistIntl',
+  addon_ivr_did_price_india: 'addonDidIndia', addon_ivr_channel_price_india: 'addonChanIndia',
+  addon_ivr_did_price_intl: 'addonDidIntl', addon_ivr_channel_price_intl: 'addonChanIntl',
+};
 async function loadPricing() {
   try {
     const p = await api('/api/admin/pricing');
-    $('priceIndia').value = p.india_price_per_min;
-    $('priceIntl').value = p.international_price_per_min;
+    Object.entries(PRICING_IDS).forEach(([k, id]) => $(id).value = p[k] ?? 0);
     $('rechargeContact').value = p.recharge_contact_number || '';
   } catch (e) { toast(e.message, true); }
 }
 $('savePricingBtn').addEventListener('click', async () => {
   try {
-    await api('/api/admin/pricing', { method: 'POST', body: JSON.stringify({
-      india_price_per_min: parseFloat($('priceIndia').value || '0'),
-      international_price_per_min: parseFloat($('priceIntl').value || '0'),
-      recharge_contact_number: $('rechargeContact').value.trim(),
-    })});
+    const payload = { recharge_contact_number: $('rechargeContact').value.trim() };
+    Object.entries(PRICING_IDS).forEach(([k, id]) => payload[k] = parseFloat($(id).value || '0'));
+    await api('/api/admin/pricing', { method: 'POST', body: JSON.stringify(payload) });
     toast('Pricing saved');
   } catch (e) { toast(e.message, true); }
 });
-
 // ---------------- Agents ----------------
 async function loadAgents() {
   try {
@@ -1109,6 +1205,48 @@ async function loadCallStats() {
       </div>
     `).join('');
   } catch (e) { toast(e.message, true); }
+}
+
+// ---------------- admin: change own password ----------------
+$('openAdminPw').addEventListener('click', () => {
+  ['apw_cur','apw_new','apw_conf'].forEach(id => $(id).value = '');
+  openModal('adminPwModal');
+});
+$('submitAdminPw').addEventListener('click', async () => {
+  try {
+    await api('/api/admin/change-password', { method: 'POST', body: JSON.stringify({
+      current_password: $('apw_cur').value, new_password: $('apw_new').value, confirm_password: $('apw_conf').value,
+    })});
+    toast('Password updated');
+    closeModal('adminPwModal');
+  } catch (e) { toast(e.message, true); }
+});
+
+// ---------------- Add-on orders ----------------
+async function loadAddonOrders() {
+  try {
+    const d = await api('/api/admin/addon-orders');
+    const rows = d.orders || [];
+    $('addonsBody').innerHTML = rows.length ? rows.map(o => `
+      <tr>
+        <td><div style="font-weight:700;">${escapeHtml(o.business_name || o.username)}</div>
+            <div class="cell-sub">${escapeHtml(o.phone)} · ${escapeHtml(o.email)}</div></td>
+        <td>${o.assistance ? '<span class="badge b-indigo">Assistance</span> ' : ''}${o.ivr_dids ? `<span class="badge b-blue">${o.ivr_dids} IVR number(s) · ${o.ivr_channels} channel(s)</span>` : ''}</td>
+        <td>${o.created_at ? new Date(o.created_at).toLocaleString() : '—'}</td>
+        <td><select onchange="setAddonStatus('${o._id}', this.value)">
+          ${['pending','in_progress','done'].map(s => `<option value="${s}" ${o.status===s?'selected':''}>${s.replace('_',' ')}</option>`).join('')}
+        </select></td>
+        <td><input type="text" value="${escapeHtml(o.admin_note)}" placeholder="e.g. DID +91…" onchange="setAddonNote('${o._id}', this.value)" style="width:200px;padding:6px 8px;border:1px solid var(--border);border-radius:8px;"></td>
+      </tr>`).join('') : `<tr><td colspan="5" class="empty-state">No add-on orders yet</td></tr>`;
+  } catch (e) { toast(e.message, true); }
+}
+async function setAddonStatus(id, status) {
+  try { await api('/api/admin/addon-orders/' + id, { method: 'PATCH', body: JSON.stringify({ status }) }); toast('Updated'); }
+  catch (e) { toast(e.message, true); }
+}
+async function setAddonNote(id, note) {
+  try { await api('/api/admin/addon-orders/' + id, { method: 'PATCH', body: JSON.stringify({ admin_note: note }) }); toast('Note saved'); }
+  catch (e) { toast(e.message, true); }
 }
 
 // ---------------- init ----------------
