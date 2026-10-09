@@ -618,6 +618,7 @@ try:
     users_col.create_index("email", unique=True)
     users_col.create_index("webhook_token", unique=True, sparse=True)
     users_col.create_index("wirebase_webhook_token", unique=True, sparse=True)
+    users_col.create_index("api_key_hash", unique=True, sparse=True)
     leads_col.create_index("owner_id")
     leads_col.create_index([("owner_id", 1), ("created_at", -1)])
     leads_col.create_index([("owner_id", 1), ("phone", 1)])
@@ -1293,6 +1294,7 @@ def serialize_lead(lead):
         "segment_id": lead.get("segment_id", ""),
         "assigned_to": lead.get("assigned_to"),
         "ai_task_prompt": lead.get("ai_task_prompt", ""),
+        "stage": lead.get("stage", ""),
         "ai_disabled": bool(lead.get("ai_disabled", False)),
         "created_at": lead.get("created_at").isoformat() if lead.get("created_at") else None,
         "updated_at": lead.get("updated_at").isoformat() if lead.get("updated_at") else None,
@@ -4201,7 +4203,338 @@ def api_verify_payment():
     return jsonify({"success": True, "plan_status": get_plan_status(user)})
 
 
+# ==================================================================
+# DEVELOPER API  —  API key + public "add lead" endpoint
+# ==================================================================
 
+API_KEY_PREFIX = "pk_live_"
+
+
+def _hash_api_key(key: str) -> str:
+    return hashlib.sha256((key or "").encode()).hexdigest()
+
+
+def _extract_api_key() -> str:
+    key = (request.headers.get("X-API-Key") or "").strip()
+    if not key:
+        auth = (request.headers.get("Authorization") or "").strip()
+        if auth.lower().startswith("bearer "):
+            key = auth[7:].strip()
+    return key
+
+
+def api_key_required(view):
+    """Authenticates a public API call by API key. Passes the account as owner=..."""
+    @wraps(view)
+    def wrapped(*args, **kwargs):
+        key = _extract_api_key()
+        if not key:
+            return jsonify({"error": "Missing API key. Send it in the X-API-Key header."}), 401
+        owner = users_col.find_one({"api_key_hash": _hash_api_key(key), "type": "user"})
+        if not owner or owner.get("status", "active") != "active":
+            return jsonify({"error": "Invalid API key"}), 401
+        status = get_plan_status(owner)
+        if not status["active"]:
+            return jsonify({"error": "Your plan is inactive or expired. Recharge to keep using the API.", "plan_blocked": True}), 402
+        if not status["feature_flags"].get("api_access", True):
+            return jsonify({"error": "Your current plan does not include API Access. Upgrade your plan to unlock it.", "plan_blocked": True}), 402
+        users_col.update_one({"_id": owner["_id"]}, {"$set": {"api_key_last_used_at": datetime.utcnow()}})
+        return view(*args, owner=owner, **kwargs)
+    return wrapped
+
+
+def _find_lead_by_phone_fast(owner_id, phone):
+    """Finds an existing lead by the last 10 digits, tolerant of spaces/dashes/+91 formatting."""
+    digits = re.sub(r"\D", "", phone or "")
+    if len(digits) < 6:
+        return None
+    tail = digits[-10:]
+    pattern = r"\D*".join(re.escape(c) for c in tail) + r"\D*$"
+    return leads_col.find_one({"owner_id": owner_id, "phone": {"$regex": pattern}})
+
+
+@app.route("/api/developer/api-key", methods=["GET"])
+@login_required
+@owner_required
+def api_get_api_key_info():
+    user = users_col.find_one({"_id": ObjectId(current_user_id())})
+    if not user:
+        return jsonify({"error": "User not found"}), 404
+    status = get_plan_status(user)
+    return jsonify({
+        "has_key": bool(user.get("api_key_hash")),
+        "key_prefix": user.get("api_key_prefix", ""),
+        "created_at": user["api_key_created_at"].isoformat() if user.get("api_key_created_at") else None,
+        "last_used_at": user["api_key_last_used_at"].isoformat() if user.get("api_key_last_used_at") else None,
+        "endpoint": public_https_url("/api/public/v1/leads"),
+        "feature_enabled": bool(status["active"] and status["feature_flags"].get("api_access", True)),
+    })
+
+
+@app.route("/api/developer/api-key", methods=["POST"])
+@login_required
+@owner_required
+@require_feature("api_access")
+@limiter.limit("10 per hour")
+def api_generate_api_key():
+    """Creates (or replaces) the API key. Only the hash is stored, so the full key is shown ONCE."""
+    key = API_KEY_PREFIX + secrets.token_urlsafe(32)
+    users_col.update_one({"_id": ObjectId(current_user_id())}, {
+        "$set": {
+            "api_key_hash": _hash_api_key(key),
+            "api_key_prefix": key[:14],
+            "api_key_created_at": datetime.utcnow(),
+        },
+        "$unset": {"api_key_last_used_at": ""},
+    })
+    return jsonify({"api_key": key, "key_prefix": key[:14]}), 201
+
+
+@app.route("/api/developer/api-key", methods=["DELETE"])
+@login_required
+@owner_required
+def api_revoke_api_key():
+    users_col.update_one({"_id": ObjectId(current_user_id())}, {"$unset": {
+        "api_key_hash": "", "api_key_prefix": "", "api_key_created_at": "", "api_key_last_used_at": "",
+    }})
+    return jsonify({"revoked": True})
+
+
+@app.route("/api/public/v1/leads", methods=["POST"])
+@limiter.limit(os.getenv("RATELIMIT_PUBLIC_API", "120 per minute"))
+@api_key_required
+def api_public_add_lead(owner):
+    """Public endpoint: add ONE lead with an API key.
+    Body (JSON): phone (required), name, email, business_name, website, description,
+                 segment (name, auto-created) OR segment_id, ai_task_prompt, status."""
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return jsonify({"error": "Send a JSON object with Content-Type: application/json"}), 400
+    owner_id = str(owner["_id"])
+
+    lead = clean_lead_payload(data)
+    if not lead["phone"]:
+        return jsonify({"error": "phone is required"}), 400
+    if len(re.sub(r"\D", "", lead["phone"])) < 6:
+        return jsonify({"error": "phone is not a valid number"}), 400
+    lead["name"] = lead["name"] or lead["business_name"] or lead["phone"]
+
+    status = (data.get("status") or "pending").strip().lower()
+    if status not in LEAD_STATUSES:
+        return jsonify({"error": "status must be pending, cold, warm or hot"}), 400
+
+    # segment: existing segment_id, or a segment NAME (created on the fly)
+    seg_id = lead.get("segment_id", "")
+    seg_name = (data.get("segment") or "").strip()
+    if seg_id:
+        try:
+            seg_ok = segments_col.find_one({"_id": ObjectId(seg_id), "owner_id": owner_id})
+        except InvalidId:
+            seg_ok = None
+        if not seg_ok:
+            return jsonify({"error": "segment_id not found"}), 400
+    elif seg_name:
+        seg = segments_col.find_one({"owner_id": owner_id, "name": {"$regex": f"^{re.escape(seg_name)}$", "$options": "i"}})
+        if not seg:
+            try:
+                new_id = segments_col.insert_one({"owner_id": owner_id, "name": seg_name[:80], "created_at": datetime.utcnow()}).inserted_id
+                seg = {"_id": new_id}
+            except Exception:
+                seg = segments_col.find_one({"owner_id": owner_id, "name": seg_name[:80]})
+        lead["segment_id"] = str(seg["_id"]) if seg else ""
+
+    existing = _find_lead_by_phone_fast(owner_id, lead["phone"])
+    if existing:
+        return jsonify({"success": True, "duplicate": True, "lead_id": str(existing["_id"])}), 200
+
+    _left = lead_capacity_left(owner_id)
+    if _left is not None and _left <= 0:
+        return limit_error("leads", plan_limit_value(owner_id, "lead_limit"))
+
+    now = datetime.utcnow()
+    lead.update({
+        "owner_id": owner_id, "source": "api", "status": status, "assigned_to": None,
+        "created_at": now, "updated_at": now,
+    })
+    result = leads_col.insert_one(lead)
+    saved = leads_col.find_one({"_id": result.inserted_id})
+
+    fire_trigger_campaigns(owner_id, saved, "lead_added")   # 🔔 trigger campaigns
+    auto_call_new_lead(owner_id, saved)                     # 📞 auto-call queue
+    send_push_notification(owner_id, "🆕 New Lead (API)", f"{saved.get('name', 'A lead')} was added through your API")
+
+    return jsonify({"success": True, "duplicate": False, "lead_id": str(saved["_id"]), "lead": serialize_lead(saved)}), 201
+
+
+# ==================================================================
+# DIALER  —  manual call from the browser through Eva + VoiceLink DID
+# ==================================================================
+
+def request_manual_call_from_eva_voicelink(call_id, to_number, did_number, voicelink_creds, lead, browser_token):
+    """Asks Eva to dial the lead over VoiceLink in 'manual' mode. Eva bridges VoiceLink's
+    audio to the user's browser (no AI). browser_token authorises the browser socket."""
+    if not EVA_API_BASE_URL:
+        return {"success": False, "error": "EVA_API_BASE_URL not set in PravaahAI's .env"}
+    if not PRAVAAH_PUBLIC_BASE_URL:
+        return {"success": False, "error": "PRAVAAH_PUBLIC_BASE_URL not set in PravaahAI's .env"}
+    try:
+        resp = requests.post(
+            f"{EVA_API_BASE_URL}/api/calls/voicelink",
+            headers={"X-Eva-Secret": EVA_API_SECRET, "Content-Type": "application/json"},
+            json={
+                "call_id": call_id,
+                "customer_number": to_number,
+                "did_number": did_number,
+                "voicelink_login_username": voicelink_creds.get("login_username"),
+                "voicelink_login_password": voicelink_creds.get("login_password"),
+                "custom_parameters": json.dumps({"call_id": call_id}),
+                "call_mode": "manual",
+                "browser_token": browser_token,
+                "ivr": None,
+                "agent": {"name": "Manual dialer"},
+                "lead": {
+                    "name": lead.get("name", ""), "business_name": lead.get("business_name", ""),
+                    "email": lead.get("email", ""), "phone": lead.get("phone", ""),
+                    "website": lead.get("website", ""), "description": lead.get("description", ""),
+                },
+                "meeting": None,
+                "callback_url": f"{PRAVAAH_PUBLIC_BASE_URL}/api/eva-webhook/call-result",
+            },
+            timeout=20,
+        )
+        data = resp.json()
+        if resp.status_code >= 400:
+            return {"success": False, "error": data.get("error", "Eva rejected the dialer call request")}
+        return {"success": True, "call_sid": data.get("call_sid")}
+    except Exception as e:
+        return {"success": False, "error": str(e)}
+
+
+@app.route("/api/dialer/config", methods=["GET"])
+@login_required
+def api_dialer_config():
+    owner_id = current_user_id()
+    rows = list(caller_ids_col.find({
+        "owner_id": owner_id, "provider": "voicelink", "status": "active",
+        "direction": {"$in": ["outbound", "both"]},
+    }).sort("created_at", 1))
+    vl = voicelink_col.find_one({"owner_id": owner_id}) or {}
+    configured = bool(vl.get("login_username") and vl.get("login_password"))
+    return jsonify({
+        "dids": [{"_id": str(r["_id"]), "number": r.get("number", ""), "label": r.get("label", "")} for r in rows],
+        "voicelink_configured": configured,
+        "eva_ready": bool(EVA_API_BASE_URL and PRAVAAH_PUBLIC_BASE_URL),
+        "ready": bool(configured and rows and EVA_API_BASE_URL and PRAVAAH_PUBLIC_BASE_URL),
+    })
+
+
+@app.route("/api/dialer/start", methods=["POST"])
+@login_required
+@require_active_plan
+@limiter.limit(os.getenv("RATELIMIT_DIALER", "120 per hour"))
+def api_dialer_start():
+    """Places a manual call. Returns the Eva websocket URL + one-time token the browser
+    uses to stream mic audio in and phone audio out."""
+    data = request.get_json(silent=True) or {}
+    owner_id = current_user_id()
+    phone = (data.get("phone") or "").strip()
+    name = (data.get("name") or "").strip()
+    lead_id = (data.get("lead_id") or "").strip()
+    did_id = (data.get("caller_id") or "").strip()
+
+    # ---- lead ----
+    lead = None
+    if lead_id:
+        try:
+            q = {"_id": ObjectId(lead_id), "owner_id": owner_id}
+        except InvalidId:
+            return jsonify({"error": "Invalid lead id"}), 400
+        if not is_owner():
+            q["assigned_to"] = current_actor_id()
+        lead = leads_col.find_one(q)
+        if not lead:
+            return jsonify({"error": "Lead not found"}), 404
+        phone = phone or lead.get("phone", "")
+
+    if len(re.sub(r"\D", "", phone)) < 10:
+        return jsonify({"error": "Enter a valid phone number (at least 10 digits)"}), 400
+    to_number = _voicelink_dial_number(phone)
+    if not to_number:
+        return jsonify({"error": "Invalid phone number"}), 400
+
+    # ---- VoiceLink DID + login ----
+    did_q = {"owner_id": owner_id, "provider": "voicelink", "status": "active",
+             "direction": {"$in": ["outbound", "both"]}}
+    if did_id:
+        try:
+            did_q["_id"] = ObjectId(did_id)
+        except InvalidId:
+            return jsonify({"error": "Invalid caller ID"}), 400
+    did_row = caller_ids_col.find_one(did_q)
+    if not did_row:
+        return jsonify({"error": "No active VoiceLink number found. Add one in Settings → Call Settings → Caller IDs (provider: VoiceLink)."}), 400
+    vl_creds = voicelink_col.find_one({"owner_id": owner_id}) or {}
+    if not (vl_creds.get("login_username") and vl_creds.get("login_password")):
+        return jsonify({"error": "VoiceLink account is not configured in Settings → Call Settings."}), 400
+    if not (EVA_API_BASE_URL and PRAVAAH_PUBLIC_BASE_URL):
+        return jsonify({"error": "Eva is not configured on the server (EVA_API_BASE_URL / PRAVAAH_PUBLIC_BASE_URL)."}), 500
+
+    # ---- find / create the lead for a typed number (no triggers, no auto-call) ----
+    if not lead:
+        lead = _find_lead_by_phone_fast(owner_id, phone)
+    if not lead:
+        _left = lead_capacity_left(owner_id)
+        if _left is not None and _left <= 0:
+            return limit_error("leads", plan_limit_value(owner_id, "lead_limit"))
+        now = datetime.utcnow()
+        ins = leads_col.insert_one({
+            "owner_id": owner_id, "name": name or phone, "business_name": "", "email": "",
+            "phone": phone, "website": "", "description": "", "source": "dialer",
+            "status": "pending", "assigned_to": (None if is_owner() else current_actor_id()),
+            "ai_task_prompt": "", "segment_id": "", "created_at": now, "updated_at": now,
+        })
+        lead = leads_col.find_one({"_id": ins.inserted_id})
+
+    # ---- double-click guard ----
+    calls = db["pravah-calls"]
+    if calls.find_one({
+        "owner_id": owner_id, "lead_id": str(lead["_id"]),
+        "status": {"$in": ["initiating", "queued", "ringing", "in-progress"]},
+        "created_at": {"$gte": datetime.utcnow() - timedelta(seconds=90)},
+    }, {"_id": 1}):
+        return jsonify({"error": "A call to this lead was just started."}), 400
+
+    browser_token = secrets.token_urlsafe(24)
+    inserted = calls.insert_one({
+        "owner_id": owner_id, "campaign_id": None,
+        "lead_id": str(lead["_id"]), "lead_name": lead.get("name", ""),
+        "agent_id": "", "agent_name": f"Manual · {session.get('username', '')}",
+        "call_mode": "manual", "direction": "outbound",
+        "dialed_by": session.get("username", ""),
+        "status": "initiating", "call_sid": None, "created_at": datetime.utcnow(),
+    })
+    call_id = str(inserted.inserted_id)
+
+    result = request_manual_call_from_eva_voicelink(call_id, to_number, did_row["number"], vl_creds, lead, browser_token)
+    if not result.get("success"):
+        calls.update_one({"_id": inserted.inserted_id}, {"$set": {
+            "status": "failed", "hangup_reason": result.get("error", "Eva request failed"),
+            "ended_at": datetime.utcnow(),
+        }})
+        return jsonify({"error": result.get("error", "Could not place the call")}), 400
+
+    calls.update_one({"_id": inserted.inserted_id}, {"$set": {"status": "queued", "call_sid": result.get("call_sid")}})
+
+    eva_base = (os.getenv("EVA_PUBLIC_BASE_URL") or EVA_API_BASE_URL).rstrip("/")
+    ws_base = re.sub(r"^http", "ws", eva_base)       # http -> ws, https -> wss
+    return jsonify({
+        "call_id": call_id,
+        "ws_url": f"{ws_base}/ws/dialer/{call_id}",
+        "token": browser_token,
+        "lead_id": str(lead["_id"]),
+        "lead_name": lead.get("name", ""),
+        "did": did_row["number"],
+    })
 
 @app.route("/api/me", methods=["GET"])
 @login_required
@@ -4284,6 +4617,12 @@ def api_list_leads():
         query["segment_id"] = segment_id
     if status in LEAD_STATUSES:
         query["status"] = status
+    stage = request.args.get("stage", "").strip()
+    if stage in LEAD_STAGES:
+        if stage == "new_lead":
+            query["stage"] = {"$in": ["new_lead", "", None]}   # None also matches "field missing"
+        else:
+            query["stage"] = stage
     query = _apply_leads_date_filter(query, request.args)
     cursor = leads_col.find(query).sort("created_at", -1)
 
@@ -9921,8 +10260,11 @@ def init_eva(app, db, users_col, leads_col):
         transcript = data.get("transcript", []) or []
         duration_secs = float(data.get("duration_secs", 0) or 0)
         is_ivr = (data.get("call_mode") == "ivr") or (call_doc.get("call_mode") == "ivr")
-        minutes_used = 0.0 if is_ivr else round(duration_secs / 60.0, 3)   # IVR calls are FREE — no Eva minutes charged
+        is_manual = (data.get("call_mode") == "manual") or (call_doc.get("call_mode") == "manual")
+        minutes_used = 0.0 if (is_ivr or is_manual) else round(duration_secs / 60.0, 3)   # IVR + manual dialer calls are FREE — no Eva minutes charged
         call_result = data.get("call_result") or ("answered" if status == "completed" else "not_answered")
+        if is_manual and call_result == "answered_no_reply":
+            call_result = "answered"          # a human talked — there is just no AI transcript
         lead_spoke = any(t.get("role") in ("lead", "user") for t in transcript)
 
         lead = None
@@ -9941,6 +10283,8 @@ def init_eva(app, db, users_col, leads_col):
 
         if call_result in ("not_answered", "cut_by_user", "failed"):
             summary = {**base, "summary": CALL_RESULT_TEXT.get(call_result, "")}
+        elif is_manual:
+            summary = {**base, "summary": f"Manual call from the dialer ({int(duration_secs)}s).", "outcome": "manual"}
         elif is_ivr:
             summary = build_ivr_summary(data, lead_current, lead.get("ai_score", 0))
             touch_lead = True
