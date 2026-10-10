@@ -1191,6 +1191,7 @@ body.nav-collapsed .collapse-btn svg { transform: rotate(180deg); }
        <div class="ld-tab ld-needs-lead active" data-tab="overview" onclick="ldSwitchTab('overview')">Overview</div>
        <div class="ld-tab ld-needs-lead" data-tab="transcription" onclick="ldSwitchTab('transcription')">Call Transcription</div>
        <div class="ld-tab ld-needs-lead" data-tab="calls" onclick="ldSwitchTab('calls')">Call Logs</div>
+       <div class="ld-tab ld-needs-lead" data-tab="requirements" onclick="ldSwitchTab('requirements')">Requirements</div>
        <div class="ld-tab ld-needs-lead" data-tab="recordings" onclick="ldSwitchTab('recordings')">Call Recordings</div>
        <div class="ld-tab ld-needs-lead" data-tab="whatsapp" onclick="ldSwitchTab('whatsapp')">WhatsApp Chats</div>
        <div class="ld-tab ld-needs-lead" data-tab="email" onclick="ldSwitchTab('email')">Email</div>
@@ -1222,6 +1223,18 @@ body.nav-collapsed .collapse-btn svg { transform: rotate(180deg); }
      <!-- Call logs -->
      <div class="ld-pane" id="ld-pane-calls">
        <div class="ld-card"><h4>Call Logs</h4><div id="ld-calls-table" style="overflow-x:auto;"></div></div>
+     </div>
+
+     <!-- Requirements -->
+     <div class="ld-pane" id="ld-pane-requirements">
+       <div class="ld-card">
+         <h4>Lead Requirements <span style="font-size:11px;font-weight:500;color:var(--text-b);font-family:'Inter',sans-serif;">🤖 auto-captured from calls</span></h4>
+         <div id="ld-requirements"></div>
+       </div>
+       <div class="ld-card">
+         <h4>Requirements captured per call</h4>
+         <div id="ld-req-history"></div>
+       </div>
      </div>
 
      <!-- Recordings -->
@@ -6545,6 +6558,18 @@ function ldTranscriptHtml(c, leadName) {
   }).join("") + `</div>`;
 }
 
+function ldRequirementsHtml(text) {
+  const lines = (text || "").split("\n").map(x => x.trim()).filter(Boolean);
+  if (!lines.length) return ldEmpty("No requirements captured yet. They appear here automatically after an AI call where the lead shares details like budget, location, product or quantity.");
+  return lines.map(line => {
+    const i = line.indexOf(":");
+    if (i > 0 && i < 40) {
+      return `<div class="ld-kv"><span style="text-transform:capitalize;">${esc(line.slice(0, i).trim())}</span><span>${esc(line.slice(i + 1).trim())}</span></div>`;
+    }
+    return `<div class="ld-kv" style="grid-template-columns:1fr;"><span style="color:var(--text-h);">${esc(line)}</span></div>`;
+  }).join("");
+}
+
 function ldRender() {
   const d = ldData, L = d.lead, s = d.stats;
   const seg = segments.find(x => x._id === L.segment_id);
@@ -6610,6 +6635,15 @@ function ldRender() {
 
   // call logs tab
   ldSet("ld-calls-table", calls.length ? ldCallsTable(calls, true) : ldEmpty("No calls yet."));
+
+  // requirements tab
+  ldSet("ld-requirements", ldRequirementsHtml(L.requirements));
+  const reqCalls = calls.filter(c => (c.requirements || "").trim());
+  ldSet("ld-req-history", reqCalls.length ? reqCalls.map(c => `
+    <div class="ld-item"><div class="ld-item-ic">📞</div><div style="flex:1;">
+      <div class="ld-item-title">${ldFmt(c.created_at)} · ${ldDur(c.duration_secs)}</div>
+      <div class="ld-item-sub" style="white-space:pre-wrap;color:var(--text-h);margin-top:4px;">${esc(c.requirements)}</div></div></div>`).join("")
+    : ldEmpty("No call has captured requirements yet."));
 
   // recordings tab
   const recs = calls.filter(c => c.recording_url);

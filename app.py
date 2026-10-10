@@ -1296,6 +1296,7 @@ def serialize_lead(lead):
         "ai_task_prompt": lead.get("ai_task_prompt", ""),
         "stage": lead.get("stage", ""),
         "ai_disabled": bool(lead.get("ai_disabled", False)),
+        "requirements": lead.get("requirements", ""),
         "created_at": lead.get("created_at").isoformat() if lead.get("created_at") else None,
         "updated_at": lead.get("updated_at").isoformat() if lead.get("updated_at") else None,
         "ai_score": lead.get("ai_score", 0),
@@ -5674,6 +5675,7 @@ def api_lead_detail(lead_id):
         "hangup_reason": c.get("hangup_reason", ""),
         "call_mode": c.get("call_mode", "ai"),
         "lead_status_after": c.get("lead_status_after", ""),
+        "requirements": c.get("requirements", "") or "",
         "summary_pending": bool(c.get("summary_pending")),
         "ended_at": _iso(c.get("ended_at")),
     } for c in calls]
