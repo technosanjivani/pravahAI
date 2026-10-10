@@ -6491,7 +6491,7 @@ function ldRender() {
   const rows = [
     ["Lead Name", L.name], ["Phone", L.phone], ["Email", L.email], ["Business", L.business_name],
     ["Website", L.website], ["Segment", seg ? seg.name : "—"], ["Source", L.source],
-    ["Created On", ldFmt(L.created_at)], ["AI Task", L.ai_task_prompt], ["Description", L.description],
+    ["Created On", ldFmt(L.created_at)], ["AI Task", L.ai_task_prompt], ["Requirements", L.requirements], ["Description", L.description],
   ].filter(r => r[1]);
   ldSet("ld-summary", rows.map(r => `<div class="ld-kv"><span>${r[0]}</span><span>${esc(r[1])}</span></div>`).join(""));
 

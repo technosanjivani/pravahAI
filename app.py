@@ -4366,6 +4366,123 @@ def api_public_add_lead(owner):
     return jsonify({"success": True, "duplicate": False, "lead_id": str(saved["_id"]), "lead": serialize_lead(saved)}), 201
 
 # ------------------------------------------------------------------
+# PUBLIC API — place a call (IVR / AI agent) from any 3rd-party platform
+# ------------------------------------------------------------------
+def _is_public_http_url(url):
+    import socket, ipaddress
+    from urllib.parse import urlparse
+    try:
+        u = urlparse(url)
+        if u.scheme not in ("http", "https") or not u.hostname:
+            return False
+        for info in socket.getaddrinfo(u.hostname, None):
+            ip = ipaddress.ip_address(info[4][0])
+            if ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_reserved:
+                return False
+        return True
+    except Exception:
+        return False
+
+
+def notify_api_callback(call_id):
+    """Once a call is FINAL (ended + summary done), POST the full result to the callback_url
+    the 3rd party gave when placing the call. Fires once per call."""
+    def _run():
+        try:
+            oid = ObjectId(call_id)
+        except (InvalidId, TypeError):
+            return
+        calls = db["pravah-calls"]
+        c = calls.find_one_and_update(
+            {"_id": oid, "api_callback_url": {"$nin": ["", None]}, "api_callback_sent": {"$ne": True},
+             "ended_at": {"$ne": None}, "summary_pending": {"$ne": True}},
+            {"$set": {"api_callback_sent": True}},
+        )
+        if not c:
+            return
+        lead = None
+        if ObjectId.is_valid(c.get("lead_id") or ""):
+            lead = leads_col.find_one({"_id": ObjectId(c["lead_id"])})
+        payload = {"event": "call.completed", "call": _public_call(c, True),
+                   "lead": serialize_lead(lead) if lead else None}
+        for attempt in range(3):
+            try:
+                r = requests.post(c["api_callback_url"], json=payload, timeout=15,
+                                  headers={"Content-Type": "application/json", "X-PravaahAI-Event": "call.completed"})
+                if r.status_code < 500:
+                    return
+            except Exception as e:
+                log("API-CALLBACK", f"POST to 3rd party failed (try {attempt + 1}): {e}")
+            time.sleep(3)
+    threading.Thread(target=_run, daemon=True, name="ApiCallback").start()
+
+
+@app.route("/api/public/v1/calls/place", methods=["POST"])
+@limiter.limit(os.getenv("RATELIMIT_PUBLIC_CALL", "30 per minute"))
+@api_key_required
+def api_public_place_call(owner):
+    """Body (JSON): phone (required), mode "ai" | "ivr" (optional - default follows the agent's IVR toggle),
+    agent_id (optional - default: your voice agent), name (optional), callback_url (optional - result is pushed there).
+    The call goes out on the VoiceLink number assigned to that agent in this account."""
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return jsonify({"error": "Send a JSON object with Content-Type: application/json"}), 400
+    owner_id = str(owner["_id"])
+
+    phone = (data.get("phone") or "").strip()
+    if len(re.sub(r"\D", "", phone)) < 10:
+        return jsonify({"error": "phone must have at least 10 digits"}), 400
+    mode = (data.get("mode") or "").strip().lower()
+    if mode not in ("", "ai", "ivr"):
+        return jsonify({"error": "mode must be 'ai' or 'ivr'"}), 400
+    cb_url = (data.get("callback_url") or "").strip()
+    if cb_url and not _is_public_http_url(cb_url):
+        return jsonify({"error": "callback_url must be a public http(s) URL"}), 400
+
+    agents_col = db["pravah-agents"]
+    agent = None
+    if data.get("agent_id"):
+        try:
+            agent = agents_col.find_one({"_id": ObjectId(str(data["agent_id"])), "owner_id": owner_id})
+        except InvalidId:
+            return jsonify({"error": "Invalid agent_id"}), 400
+        if not agent:
+            return jsonify({"error": "agent_id not found"}), 404
+    else:
+        agent = get_primary_agent(owner_id, "voice") or agents_col.find_one({"owner_id": owner_id}, sort=[("created_at", 1)])
+    if not agent:
+        return jsonify({"error": "No agent found. Create one in Eva first."}), 400
+    if mode == "ivr" and not agent.get("ivr_audio_url"):
+        return jsonify({"error": "This agent has no IVR recording yet"}), 400
+
+    voip = {**(db["pravah-voip"].find_one({"owner_id": owner_id}) or {}), "active_provider": "voicelink"}
+    lead = find_or_create_lead_by_phone(owner_id, phone, (data.get("name") or "").strip(), source="api_call")
+
+    calls = db["pravah-calls"]
+    result = place_outbound_call(
+        owner_id, lead, agent, voip, db["pravah-call-campaigns"], calls,
+        campaign_id=None, call_mode=(mode or None),
+    )
+    if not result.get("success"):
+        code = 409 if (result.get("outside_window") or result.get("duplicate")) else (402 if result.get("ivr_limit") else 400)
+        return jsonify({"success": False, "error": result.get("error", "Could not place call")}), code
+
+    call_id = result["call_id"]
+    if cb_url:
+        calls.update_one({"_id": ObjectId(call_id)}, {"$set": {"api_callback_url": cb_url, "api_callback_sent": False}})
+    c = calls.find_one({"_id": ObjectId(call_id)}) or {}
+    return jsonify({
+        "success": True, "call_id": call_id, "status": "queued",
+        "call_type": c.get("call_mode", "ai"),
+        "call_made_from": c.get("from_number", ""),
+        "call_made_to": phone, "lead_id": str(lead["_id"]),
+        "result_url": public_https_url(f"/api/public/v1/calls/{call_id}"),
+        "note": ("The result is pushed to your callback_url when ready." if cb_url
+                 else "Poll result_url until \"ready\": true to get the AI summary, transcript and recording."),
+    }), 202
+
+
+# ------------------------------------------------------------------
 # PUBLIC API — look up calls / AI summary / transcript / recording by phone number
 # ------------------------------------------------------------------
 def _find_leads_by_phone(owner_id, phone):
@@ -4386,8 +4503,11 @@ def _public_call(c, with_transcript=True):
     summary = c.get("summary", "") or ""
     out = {
         "call_id": str(c["_id"]),
+        "ready": bool(c.get("ended_at")) and not c.get("summary_pending"),   # true = summary/transcript/recording are final
         "call_type": mode,
         "direction": c.get("direction", "outbound"),
+        "call_made_from": c.get("from_number", ""),       # the VoiceLink number the call went out on
+        "call_made_to": c.get("lead_phone", ""),
         "call_result": derive_call_result(c),
         "status": c.get("status", ""),
         "outcome": c.get("outcome", ""),
@@ -4395,6 +4515,7 @@ def _public_call(c, with_transcript=True):
         "ai_summary": "" if c.get("summary_pending") else summary,
         "summary_pending": bool(c.get("summary_pending")),
         "lead_status_after": c.get("lead_status_after", ""),
+        "requirements": c.get("requirements", ""),
         "recording_url": c.get("recording_url", "") or "",
         "agent_name": c.get("agent_name", ""),
         "created_at": _iso_z(c.get("created_at")),
@@ -6989,6 +7110,7 @@ def api_whatsapp_inbox():
             "last_direction": c["last_direction"],
             "last_channel": c.get("last_channel", ""),
             "ai_disabled": bool(lead.get("ai_disabled", False)),
+            "requirements": lead.get("requirements", ""),
         })
     return jsonify({"conversations": result})
 
@@ -8985,7 +9107,7 @@ def enqueue_groq_job(fn, *args):
 
 
 def run_deferred_call_summary(call_id: str):
-    """Post-call AI work (summary, lead status/score, follow-up, WhatsApp details) — runs from the queue."""
+    """Post-call AI work (summary, lead status/score, requirements, follow-up, WhatsApp details) — runs from the queue."""
     if not ObjectId.is_valid(call_id):
         return
     calls_ = db["pravah-calls"]
@@ -9002,6 +9124,9 @@ def run_deferred_call_summary(call_id: str):
     agent = None
     if ObjectId.is_valid(call_doc.get("agent_id") or ""):
         agent = db["pravah-agents"].find_one({"_id": ObjectId(call_doc["agent_id"])})
+    if not agent and owner_id:
+        # manual calls have no agent -> use the voice agent's prompt to know which requirements to capture
+        agent = get_primary_agent(owner_id, "voice")
 
     history = call_history_digest(owner_id, call_doc.get("lead_id", ""), exclude_oid=oid)
     summary = summarize_call(call_doc.get("transcript") or [], lead_ctx, agent, history=history)
@@ -9010,6 +9135,7 @@ def run_deferred_call_summary(call_id: str):
         "summary": summary["summary"], "outcome": summary["outcome"],
         "followup_required": summary["followup_required"], "followup_done": False,
         "summary_pending": False, "lead_status_after": summary["lead_status"],
+        "requirements": summary.get("requirements", ""),
     }
     if summary["followup_required"]:
         update["followup_at"] = datetime.utcnow() + timedelta(hours=summary["followup_hours"])
@@ -9017,9 +9143,12 @@ def run_deferred_call_summary(call_id: str):
 
     if lead and lead.get("_id"):
         old_status = lead.get("status", "cold")
-        leads_col.update_one({"_id": lead["_id"]}, {"$set": {
+        lead_update = {
             "status": summary["lead_status"], "ai_score": summary["ai_score"], "updated_at": datetime.utcnow(),
-        }})
+        }
+        if summary.get("requirements"):          # never wipe saved requirements with an empty result
+            lead_update["requirements"] = summary["requirements"]
+        leads_col.update_one({"_id": lead["_id"]}, {"$set": lead_update})
         fresh = leads_col.find_one({"_id": lead["_id"]})
         fire_status_trigger(owner_id, fresh, old_status, summary["lead_status"])
 
@@ -9034,6 +9163,10 @@ def run_deferred_call_summary(call_id: str):
                         "text": summary["whatsapp_message"], "ai_generated": True,
                         "created_at": datetime.utcnow(),
                     })
+    try:
+        notify_api_callback(call_id)      # push the finished result to the 3rd-party webhook (if one was given)
+    except Exception as e:
+        log("API-CALLBACK", f"notify failed: {e}")
 
 
 def recover_pending_call_summaries():
@@ -9063,6 +9196,9 @@ def call_history_digest(owner_id, lead_id, exclude_oid=None, limit=4):
 def summarize_call(transcript, lead, agent=None, history=None):
     convo = "\n".join(f"{t.get('role')}: {t.get('text')}" for t in (transcript or []))
     whatsapp_details = (agent or {}).get("whatsapp_details", "").strip()
+    # The agent's own prompt tells us WHICH requirements to capture (budget, location, product, qty ...)
+    agent_prompt = re.split(r"You can also book meetings", ((agent or {}).get("system_prompt") or ""))[0].strip()[:2500]
+    prev_req = (lead.get("requirements") or "").strip()
     system = (
         "You are analyzing a phone call transcript between a sales voice agent and a lead. "
         "Return ONLY valid JSON, no markdown fences, in this exact shape: "
@@ -9074,10 +9210,16 @@ def summarize_call(transcript, lead, agent=None, history=None):
         '"followup_hours": number of hours from now to retry (use 24 if unsure), '
         '"send_whatsapp": true or false — true only if the lead explicitly asked to receive '
         'information/details/pricing over WhatsApp, '
-        '"whatsapp_message": "" or a short WhatsApp-ready message with the requested details}. '
+        '"whatsapp_message": "" or a short WhatsApp-ready message with the requested details, '
+        '"requirements": "plain-text list of the lead\'s requirements"}. '
         "RULE: lead_status must reflect the lead's CURRENT interest. Judge mainly THIS call. "
         "If earlier calls were a refusal but THIS call shows interest, raise the status (warm/hot). "
-        "If THIS call is a clear refusal, set cold even if earlier calls were positive."
+        "If THIS call is a clear refusal, set cold even if earlier calls were positive. "
+        "RULE for requirements: capture ONLY the requirement types the agent instructions ask to collect "
+        "(e.g. budget, location, product, quantity, timeline), using what the lead actually said. "
+        "Never invent anything. Merge with the already-saved requirements: keep details that are still valid, "
+        "update ones that changed, and return the full updated text (short, one 'key: value' per line). "
+        "If nothing relevant was said, return the already-saved requirements unchanged, or an empty string."
     )
     hist_text = ""
     if history:
@@ -9085,6 +9227,8 @@ def summarize_call(transcript, lead, agent=None, history=None):
     user_prompt = (
         hist_text +
         f"Lead: {lead.get('name','')} ({lead.get('business_name','')}) — current status: {lead.get('status','pending')}\n\n"
+        f"Agent instructions (they say which requirements must be captured):\n{agent_prompt or '(none)'}\n\n"
+        f"Requirements already saved for this lead: {prev_req or '(none)'}\n\n"
         f"THIS call transcript:\n{convo or '(no speech captured)'}\n\n"
         f"Information you're allowed to send over WhatsApp if the lead asked for it "
         f"(leave whatsapp_message empty if none applies):\n{whatsapp_details or '(none configured)'}"
@@ -9095,7 +9239,7 @@ def summarize_call(transcript, lead, agent=None, history=None):
             "summary": "Summary unavailable.", "outcome": "unclear",
             "lead_status": lead.get("status", "cold"), "ai_score": lead.get("ai_score", 0),
             "followup_required": False, "followup_hours": 24,
-            "send_whatsapp": False, "whatsapp_message": "",
+            "send_whatsapp": False, "whatsapp_message": "", "requirements": prev_req,
         }
     d = result["data"]
     lead_status = d.get("lead_status", "cold")
@@ -9105,6 +9249,12 @@ def summarize_call(transcript, lead, agent=None, history=None):
         ai_score = max(0, min(100, int(d.get("ai_score", 0))))
     except (TypeError, ValueError):
         ai_score = 0
+    req = d.get("requirements") or ""
+    if isinstance(req, dict):
+        req = "\n".join(f"{k}: {v}" for k, v in req.items() if v)
+    elif isinstance(req, list):
+        req = "\n".join(str(x) for x in req if x)
+    req = str(req).strip()[:1500]
     return {
         "summary": d.get("summary", ""), "outcome": d.get("outcome", "unclear"),
         "lead_status": lead_status, "ai_score": ai_score,
@@ -9112,6 +9262,7 @@ def summarize_call(transcript, lead, agent=None, history=None):
         "followup_hours": float(d.get("followup_hours", 24) or 24),
         "send_whatsapp": bool(d.get("send_whatsapp", False)),
         "whatsapp_message": (d.get("whatsapp_message") or "").strip(),
+        "requirements": req,
     } 
 
 def request_call_from_eva(call_id, to_number, twilio_creds, agent, lead, owner_id=None):
@@ -9440,7 +9591,7 @@ def place_outbound_call(owner_id, lead, agent, voip, campaigns_col, calls_col, c
 
     call_doc = {
         "owner_id": owner_id, "campaign_id": campaign_id,
-        "lead_id": str(lead["_id"]), "lead_name": lead.get("name", ""),
+        "lead_id": str(lead["_id"]), "lead_name": lead.get("name", ""), "lead_phone": raw_phone,
         "agent_id": str(agent["_id"]), "agent_name": agent.get("name", ""),
         "call_mode": call_mode,
         "status": "initiating", "call_sid": None, "created_at": datetime.utcnow(),
@@ -9478,6 +9629,7 @@ def place_outbound_call(owner_id, lead, agent, voip, campaigns_col, calls_col, c
         })
         if not caller_row:
             return _fail("No VoiceLink caller ID assigned to this agent")
+        calls_col.update_one({"_id": inserted.inserted_id}, {"$set": {"from_number": caller_row["number"], "provider": "voicelink"}})
 
         voicelink_creds = voicelink_col.find_one({"owner_id": owner_id}) or {}
         if not (voicelink_creds.get("login_username") and voicelink_creds.get("login_password")):
@@ -10438,6 +10590,8 @@ def init_eva(app, db, users_col, leads_col):
         calls_col.update_one({"_id": oid}, {"$set": update})
         if defer_ai_summary:
             enqueue_groq_job(run_deferred_call_summary, str(oid))
+        else:
+            notify_api_callback(str(oid))     # not answered / IVR / no speech -> already final
 
         if lead.get("_id"):
             old_status = lead.get("status", "pending")
