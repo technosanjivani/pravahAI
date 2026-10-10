@@ -4385,8 +4385,8 @@ def _is_public_http_url(url):
 
 
 def notify_api_callback(call_id):
-    """Once a call is FINAL (ended + summary done), POST the full result to the callback_url
-    the 3rd party gave when placing the call. Fires once per call."""
+    """Once a call is FINAL (ended + AI summary done + recording url in), POST the full result to the
+    callback_url the 3rd party gave. Fires once per call. Retries 4 times (5s / 20s / 60s)."""
     def _run():
         try:
             oid = ObjectId(call_id)
@@ -4400,30 +4400,59 @@ def notify_api_callback(call_id):
         )
         if not c:
             return
+        c["api_callback_sent"] = True
         lead = None
         if ObjectId.is_valid(c.get("lead_id") or ""):
             lead = leads_col.find_one({"_id": ObjectId(c["lead_id"])})
-        payload = {"event": "call.completed", "call": _public_call(c, True),
-                   "lead": serialize_lead(lead) if lead else None}
-        for attempt in range(3):
+        payload = {
+            "event": "call.completed",
+            "reference_id": c.get("reference_id", ""),
+            "call": _public_call(c, True),
+            "lead": serialize_lead(lead) if lead else None,
+        }
+        headers = {"Content-Type": "application/json", "X-PravaahAI-Event": "call.completed"}
+        if c.get("api_callback_secret"):
+            headers["X-PravaahAI-Secret"] = c["api_callback_secret"]
+        for wait in (5, 20, 60, 0):
             try:
-                r = requests.post(c["api_callback_url"], json=payload, timeout=15,
-                                  headers={"Content-Type": "application/json", "X-PravaahAI-Event": "call.completed"})
+                r = requests.post(c["api_callback_url"], json=payload, timeout=15, headers=headers)
+                calls.update_one({"_id": oid}, {"$set": {"api_callback_http": r.status_code, "api_callback_at": datetime.utcnow()}})
                 if r.status_code < 500:
                     return
             except Exception as e:
-                log("API-CALLBACK", f"POST to 3rd party failed (try {attempt + 1}): {e}")
-            time.sleep(3)
+                log("API-CALLBACK", f"POST to 3rd party failed: {e}")
+            if wait:
+                time.sleep(wait)
     threading.Thread(target=_run, daemon=True, name="ApiCallback").start()
+
+
+def _api_get_or_create_lead(owner_id, phone, name="", source="api_call"):
+    """Finds the lead by phone (last 10 digits). If it doesn't exist, ADDS it first.
+    Returns (lead, created, err) - err == "limit" when the plan's lead limit is full.
+    Never fires triggers / auto-call, so an API call can't cause a second call."""
+    lead = _find_lead_by_phone_fast(owner_id, phone)
+    if lead:
+        return lead, False, ""
+    left = lead_capacity_left(owner_id)
+    if left is not None and left <= 0:
+        return None, False, "limit"
+    now = datetime.utcnow()
+    ins = leads_col.insert_one({
+        "owner_id": owner_id, "name": (name or "").strip() or phone.strip(), "business_name": "", "email": "",
+        "phone": phone.strip(), "website": "", "description": "", "source": source, "status": "pending",
+        "assigned_to": None, "ai_task_prompt": "", "segment_id": "", "created_at": now, "updated_at": now,
+    })
+    return leads_col.find_one({"_id": ins.inserted_id}), True, ""
 
 
 @app.route("/api/public/v1/calls/place", methods=["POST"])
 @limiter.limit(os.getenv("RATELIMIT_PUBLIC_CALL", "30 per minute"))
 @api_key_required
 def api_public_place_call(owner):
-    """Body (JSON): phone (required), mode "ai" | "ivr" (optional - default follows the agent's IVR toggle),
-    agent_id (optional - default: your voice agent), name (optional), callback_url (optional - result is pushed there).
-    The call goes out on the VoiceLink number assigned to that agent in this account."""
+    """Place an AI or IVR call. If the number is not a lead yet it is added first.
+    Body (JSON): phone (required), name, mode "ai"|"ivr", agent_id, callback_url, callback_secret, reference_id.
+    The final result (AI summary, transcript, recording, requirements...) is POSTed to callback_url
+    once EVERYTHING is generated, or you can poll result_url until "ready": true."""
     data = request.get_json(silent=True)
     if not isinstance(data, dict):
         return jsonify({"error": "Send a JSON object with Content-Type: application/json"}), 400
@@ -4438,6 +4467,8 @@ def api_public_place_call(owner):
     cb_url = (data.get("callback_url") or "").strip()
     if cb_url and not _is_public_http_url(cb_url):
         return jsonify({"error": "callback_url must be a public http(s) URL"}), 400
+    cb_secret = str(data.get("callback_secret") or "")[:200]
+    reference_id = str(data.get("reference_id") or "")[:200]
 
     agents_col = db["pravah-agents"]
     agent = None
@@ -4455,30 +4486,126 @@ def api_public_place_call(owner):
     if mode == "ivr" and not agent.get("ivr_audio_url"):
         return jsonify({"error": "This agent has no IVR recording yet"}), 400
 
-    voip = {**(db["pravah-voip"].find_one({"owner_id": owner_id}) or {}), "active_provider": "voicelink"}
-    lead = find_or_create_lead_by_phone(owner_id, phone, (data.get("name") or "").strip(), source="api_call")
+    lead, lead_created, lerr = _api_get_or_create_lead(owner_id, phone, (data.get("name") or "").strip(), "api_call")
+    if lerr == "limit":
+        return limit_error("leads", plan_limit_value(owner_id, "lead_limit"))
 
+    voip = {**(db["pravah-voip"].find_one({"owner_id": owner_id}) or {}), "active_provider": "voicelink"}
     calls = db["pravah-calls"]
+    extra = {"source": "api", "reference_id": reference_id}
+    if cb_url:
+        extra.update({"api_callback_url": cb_url, "api_callback_sent": False, "api_callback_secret": cb_secret})
     result = place_outbound_call(
         owner_id, lead, agent, voip, db["pravah-call-campaigns"], calls,
-        campaign_id=None, call_mode=(mode or None),
+        campaign_id=None, call_mode=(mode or None), extra_fields=extra,
     )
     if not result.get("success"):
         code = 409 if (result.get("outside_window") or result.get("duplicate")) else (402 if result.get("ivr_limit") else 400)
         return jsonify({"success": False, "error": result.get("error", "Could not place call")}), code
 
     call_id = result["call_id"]
-    if cb_url:
-        calls.update_one({"_id": ObjectId(call_id)}, {"$set": {"api_callback_url": cb_url, "api_callback_sent": False}})
     c = calls.find_one({"_id": ObjectId(call_id)}) or {}
     return jsonify({
         "success": True, "call_id": call_id, "status": "queued",
         "call_type": c.get("call_mode", "ai"),
-        "call_made_from": c.get("from_number", ""),
-        "call_made_to": phone, "lead_id": str(lead["_id"]),
+        "lead_id": str(lead["_id"]), "lead_created": lead_created, "lead_phone": lead.get("phone", phone),
+        "did": c.get("from_number", ""), "call_made_from": c.get("from_number", ""), "call_made_to": phone,
+        "reference_id": reference_id,
         "result_url": public_https_url(f"/api/public/v1/calls/{call_id}"),
-        "note": ("The result is pushed to your callback_url when ready." if cb_url
+        "note": ("The full result is pushed to your callback_url once it is completely ready (AI summary + recording)." if cb_url
                  else "Poll result_url until \"ready\": true to get the AI summary, transcript and recording."),
+    }), 202
+
+
+@app.route("/api/public/v1/calls/manual", methods=["POST"])
+@limiter.limit(os.getenv("RATELIMIT_PUBLIC_CALL", "30 per minute"))
+@api_key_required
+def api_public_place_manual_call(owner):
+    """Manual (human) call over VoiceLink. We dial the lead and return a WebSocket your app connects to:
+    you stream the human's microphone in, and receive the lead's voice out. No AI, no Eva minutes.
+    Body (JSON): phone (required), name, did (VoiceLink number) or caller_id (id), callback_url,
+    callback_secret, reference_id. Connect to ws_connect_url within ~20 seconds."""
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return jsonify({"error": "Send a JSON object with Content-Type: application/json"}), 400
+    owner_id = str(owner["_id"])
+
+    phone = (data.get("phone") or "").strip()
+    if len(re.sub(r"\D", "", phone)) < 10:
+        return jsonify({"error": "phone must have at least 10 digits"}), 400
+    to_number = _voicelink_dial_number(phone)
+    if not to_number:
+        return jsonify({"error": "Invalid phone number"}), 400
+    cb_url = (data.get("callback_url") or "").strip()
+    if cb_url and not _is_public_http_url(cb_url):
+        return jsonify({"error": "callback_url must be a public http(s) URL"}), 400
+    cb_secret = str(data.get("callback_secret") or "")[:200]
+    reference_id = str(data.get("reference_id") or "")[:200]
+
+    did_q = {"owner_id": owner_id, "provider": "voicelink", "status": "active",
+             "direction": {"$in": ["outbound", "both"]}}
+    if data.get("caller_id"):
+        try:
+            did_q["_id"] = ObjectId(str(data["caller_id"]))
+        except InvalidId:
+            return jsonify({"error": "Invalid caller_id"}), 400
+    rows = list(caller_ids_col.find(did_q).sort("created_at", 1))
+    want = normalize_phone(str(data.get("did") or ""))
+    if want:
+        rows = [r for r in rows if normalize_phone(r.get("number", "")) == want]
+    did_row = rows[0] if rows else None
+    if not did_row:
+        return jsonify({"error": "No active outbound VoiceLink number found (Settings → Call Settings → Caller IDs)."}), 400
+    vl_creds = voicelink_col.find_one({"owner_id": owner_id}) or {}
+    if not (vl_creds.get("login_username") and vl_creds.get("login_password")):
+        return jsonify({"error": "VoiceLink account is not configured in Settings → Call Settings."}), 400
+    if not (EVA_API_BASE_URL and PRAVAAH_PUBLIC_BASE_URL):
+        return jsonify({"error": "Eva is not configured on the server."}), 500
+
+    lead, lead_created, lerr = _api_get_or_create_lead(owner_id, phone, (data.get("name") or "").strip(), "api_manual_call")
+    if lerr == "limit":
+        return limit_error("leads", plan_limit_value(owner_id, "lead_limit"))
+
+    calls = db["pravah-calls"]
+    if calls.find_one({
+        "owner_id": owner_id, "lead_id": str(lead["_id"]),
+        "status": {"$in": ["initiating", "queued", "ringing", "in-progress"]},
+        "created_at": {"$gte": datetime.utcnow() - timedelta(seconds=90)},
+    }, {"_id": 1}):
+        return jsonify({"error": "A call to this lead was just started."}), 409
+
+    browser_token = secrets.token_urlsafe(24)
+    doc = {
+        "owner_id": owner_id, "campaign_id": None,
+        "lead_id": str(lead["_id"]), "lead_name": lead.get("name", ""), "lead_phone": phone,
+        "agent_id": "", "agent_name": "Manual · API",
+        "call_mode": "manual", "direction": "outbound", "dialed_by": "API", "source": "api",
+        "from_number": did_row["number"], "did_number": did_row["number"], "provider": "voicelink",
+        "reference_id": reference_id,
+        "status": "initiating", "call_sid": None, "created_at": datetime.utcnow(),
+    }
+    if cb_url:
+        doc.update({"api_callback_url": cb_url, "api_callback_sent": False, "api_callback_secret": cb_secret})
+    inserted = calls.insert_one(doc)
+    call_id = str(inserted.inserted_id)
+
+    res = request_manual_call_from_eva_voicelink(call_id, to_number, did_row["number"], vl_creds, lead, browser_token)
+    if not res.get("success"):
+        calls.update_one({"_id": inserted.inserted_id}, {"$set": {
+            "status": "failed", "hangup_reason": res.get("error", "Eva request failed"), "ended_at": datetime.utcnow()}})
+        return jsonify({"success": False, "error": res.get("error", "Could not place the call")}), 400
+    calls.update_one({"_id": inserted.inserted_id}, {"$set": {"status": "queued", "call_sid": res.get("call_sid")}})
+
+    eva_base = (os.getenv("EVA_PUBLIC_BASE_URL") or EVA_API_BASE_URL).rstrip("/")
+    ws_url = f"{re.sub(r'^http', 'ws', eva_base)}/ws/dialer/{call_id}"
+    return jsonify({
+        "success": True, "call_id": call_id, "status": "queued", "call_type": "manual",
+        "lead_id": str(lead["_id"]), "lead_created": lead_created, "lead_phone": phone,
+        "did": did_row["number"], "reference_id": reference_id,
+        "ws_url": ws_url, "token": browser_token, "ws_connect_url": f"{ws_url}?token={browser_token}",
+        "connect_within_secs": 20,
+        "result_url": public_https_url(f"/api/public/v1/calls/{call_id}"),
+        "note": "Open ws_connect_url now and stream audio (see docs: Settings → Developer API → Manual call).",
     }), 202
 
 
@@ -4500,27 +4627,53 @@ def _iso_z(v):
 
 def _public_call(c, with_transcript=True):
     mode = c.get("call_mode", "ai")          # ai | ivr | manual
+    direction = c.get("direction", "outbound")
+    result = derive_call_result(c)
     summary = c.get("summary", "") or ""
+    lead_phone = c.get("lead_phone", "") or ""
+    did = c.get("did_number") or (c.get("from_number", "") if direction == "outbound" else "")
+    made_from, made_to = (lead_phone, did) if direction == "inbound" else (did, lead_phone)
+
+    log_rows = []
+    if c.get("created_at"):
+        log_rows.append({"at": _iso_z(c.get("created_at")), "event": "call.placed",
+                         "detail": f"{mode} call · {direction}"})
+    if c.get("ended_at"):
+        detail = " · ".join(x for x in [result, c.get("hangup_reason", ""), (c.get("hangup_cause") or "")] if x)
+        log_rows.append({"at": _iso_z(c.get("ended_at")), "event": "call.ended", "detail": detail})
+
     out = {
         "call_id": str(c["_id"]),
+        "reference_id": c.get("reference_id", "") or "",
         "ready": bool(c.get("ended_at")) and not c.get("summary_pending"),   # true = summary/transcript/recording are final
         "call_type": mode,
-        "direction": c.get("direction", "outbound"),
-        "call_made_from": c.get("from_number", ""),       # the VoiceLink number the call went out on
-        "call_made_to": c.get("lead_phone", ""),
-        "call_result": derive_call_result(c),
+        "direction": direction,
+        "lead_id": c.get("lead_id", ""),
+        "lead_name": c.get("lead_name", ""),
+        "lead_phone": lead_phone,                         # the lead's number
+        "did": did,                                       # the VoiceLink number used
+        "call_made_from": made_from,
+        "call_made_to": made_to,
+        "call_result": result,
         "status": c.get("status", ""),
+        "answered": result in ("answered", "answered_no_reply"),
         "outcome": c.get("outcome", ""),
+        "hangup_reason": c.get("hangup_reason", "") or "",
+        "hangup_cause": c.get("hangup_cause", "") or "",
         "duration_secs": float(c.get("duration_secs", 0) or 0),
         "ai_summary": "" if c.get("summary_pending") else summary,
         "summary_pending": bool(c.get("summary_pending")),
         "lead_status_after": c.get("lead_status_after", ""),
-        "requirements": c.get("requirements", ""),
+        "requirements": c.get("requirements", "") or "",
         "recording_url": c.get("recording_url", "") or "",
         "agent_name": c.get("agent_name", ""),
+        "provider": c.get("provider", ""),
+        "log": log_rows,
         "created_at": _iso_z(c.get("created_at")),
         "ended_at": _iso_z(c.get("ended_at")),
     }
+    if c.get("api_callback_url"):
+        out["callback"] = {"sent": bool(c.get("api_callback_sent")), "http_status": c.get("api_callback_http")}
     if with_transcript:
         out["transcript"] = [{"role": t.get("role", ""), "text": t.get("text", "")}
                              for t in (c.get("transcript") or [])]
@@ -4745,6 +4898,7 @@ def api_dialer_start():
         "agent_id": "", "agent_name": f"Manual · {session.get('username', '')}",
         "call_mode": "manual", "direction": "outbound",
         "dialed_by": session.get("username", ""),
+        "lead_phone": phone, "from_number": did_row["number"], "did_number": did_row["number"], "provider": "voicelink",
         "status": "initiating", "call_sid": None, "created_at": datetime.utcnow(),
     })
     call_id = str(inserted.inserted_id)
@@ -6182,6 +6336,7 @@ def api_eva_webhook_inbound_call():
         "lead_id": lead_id, "lead_name": lead.get("name", ""),
         "agent_id": str(agent["_id"]), "agent_name": agent.get("name", ""),
         "call_mode": call_mode, "direction": "inbound",
+        "lead_phone": lead.get("phone", "") or from_number, "did_number": did_number,
         "status": "in-progress", "call_sid": provider_ref or None,
         "created_at": datetime.utcnow(),
     })
@@ -9545,7 +9700,7 @@ def api_link_orphan_calls():
     return jsonify({"linked_calls": linked, "leads": leads_touched})
 
 
-def place_outbound_call(owner_id, lead, agent, voip, campaigns_col, calls_col, campaign_id=None, call_mode=None, send_window=None):
+def place_outbound_call(owner_id, lead, agent, voip, campaigns_col, calls_col, campaign_id=None, call_mode=None, send_window=None, extra_fields=None):
     raw_phone = lead.get("phone", "")
     to_number_e164 = _e164(raw_phone)
     if not to_number_e164:
@@ -9596,6 +9751,8 @@ def place_outbound_call(owner_id, lead, agent, voip, campaigns_col, calls_col, c
         "call_mode": call_mode,
         "status": "initiating", "call_sid": None, "created_at": datetime.utcnow(),
     }
+    if extra_fields:
+        call_doc.update(extra_fields)      # e.g. api_callback_url / reference_id from the public API
     inserted = calls_col.insert_one(call_doc)
     call_id = str(inserted.inserted_id)
 

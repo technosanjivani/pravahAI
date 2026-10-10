@@ -2268,6 +2268,89 @@ body.nav-collapsed .collapse-btn svg { transform: rotate(180deg); }
                 <div class="ev-hint">If the phone number already exists you get <code>200</code> with <code>"duplicate": true</code> and the existing <code>lead_id</code> — nothing is created twice. Errors: <code>401</code> bad key · <code>402</code> plan/limit · <code>400</code> bad data.</div>
 
                 <div class="st-section">
+                  <div class="st-subtitle">📞 Place a call (AI or IVR) — we push the full result to you</div>
+                  <div class="st-sub">Send a phone number. If it isn't one of your leads yet, it is <b>added as a lead first</b>, then called. When the call is over <b>and</b> the AI summary, transcript and recording are all ready, the complete result is POSTed to your <code>callback_url</code> (one time). Calls only go out between <b>09:00–22:00 IST</b> (otherwise <code>409</code>). AI calls use Eva minutes; IVR calls count against your IVR limit; new leads count against your lead limit (<code>402</code> when exceeded).</div>
+                  <div class="form-row"><label>Endpoint (POST)</label>
+                    <div class="copy-row"><input class="form-input" id="dev-place-endpoint" readonly><button class="btn btn-ghost btn-sm" onclick="devCopyEl('dev-place-endpoint')">Copy</button></div></div>
+                  <table class="ld-mini-table" style="margin-bottom:16px;">
+                    <thead><tr><th>Field</th><th>Required</th><th>Notes</th></tr></thead>
+                    <tbody>
+                      <tr><td><code>phone</code></td><td>Yes</td><td>Lead's number (min 10 digits). Added as a lead automatically if new.</td></tr>
+                      <tr><td><code>name</code></td><td>No</td><td>Used only when a new lead is created.</td></tr>
+                      <tr><td><code>mode</code></td><td>No</td><td><code>ai</code> (live AI conversation) or <code>ivr</code> (play your IVR recording). Default: follows the agent's IVR toggle.</td></tr>
+                      <tr><td><code>agent_id</code></td><td>No</td><td>Default: your Voice agent.</td></tr>
+                      <tr><td><code>callback_url</code></td><td>No</td><td>Public https URL. The final result is POSTed here.</td></tr>
+                      <tr><td><code>callback_secret</code></td><td>No</td><td>Any string — sent back to you in the <code>X-PravaahAI-Secret</code> header so you can verify the request is ours.</td></tr>
+                      <tr><td><code>reference_id</code></td><td>No</td><td>Your own id (order id, CRM id…). Returned in every response and in the callback.</td></tr>
+                    </tbody>
+                  </table>
+                  <div style="font-size:12px;font-weight:700;color:var(--text-h);margin-bottom:6px;">cURL</div>
+                  <div class="dev-code-wrap"><button class="btn btn-ghost btn-sm" onclick="devCopyEl('dev-code-place')">Copy</button><pre class="dev-code" id="dev-code-place"></pre></div>
+                  <div style="font-size:12px;font-weight:700;color:var(--text-h);margin-bottom:6px;">Immediate response (202)</div>
+                  <div class="dev-code-wrap"><pre class="dev-code" id="dev-code-place-resp"></pre></div>
+                  <div style="font-size:12px;font-weight:700;color:var(--text-h);margin-bottom:6px;">Callback we POST to your <code>callback_url</code> when everything is ready</div>
+                  <div class="dev-code-wrap"><pre class="dev-code" id="dev-code-callback"></pre></div>
+                  <div class="ev-hint">AI summary and recording take about 1–2 minutes after the call ends — the callback is sent only when they are ready, so it contains everything. We retry up to 4 times if your server answers 5xx or doesn't respond. Prefer polling? <code>GET result_url</code> with your key until <code>"ready": true</code>. Not answered / rejected / failed calls are reported the same way (see <code>call_result</code>).</div>
+                  <table class="ld-mini-table" style="margin:12px 0 16px;">
+                    <thead><tr><th><code>call_result</code></th><th>Meaning</th></tr></thead>
+                    <tbody>
+                      <tr><td><code>answered</code></td><td>Lead picked up and spoke</td></tr>
+                      <tr><td><code>answered_no_reply</code></td><td>Picked up but said nothing</td></tr>
+                      <tr><td><code>cut_by_user</code></td><td>Lead rejected / hung up immediately</td></tr>
+                      <tr><td><code>not_answered</code></td><td>No answer, busy or unreachable</td></tr>
+                      <tr><td><code>failed</code></td><td>Call could not be connected</td></tr>
+                      <tr><td><code>in_progress</code></td><td>Call still running</td></tr>
+                    </tbody>
+                  </table>
+                  <table class="ld-mini-table" style="margin-bottom:6px;">
+                    <thead><tr><th>Result field</th><th>Meaning</th></tr></thead>
+                    <tbody>
+                      <tr><td><code>call_id</code>, <code>reference_id</code></td><td>Our id and yours</td></tr>
+                      <tr><td><code>ready</code></td><td><code>true</code> = summary, transcript and recording are final</td></tr>
+                      <tr><td><code>call_type</code>, <code>direction</code></td><td><code>ai | ivr | manual</code> · <code>outbound | inbound</code></td></tr>
+                      <tr><td><code>lead_id</code>, <code>lead_name</code>, <code>lead_phone</code></td><td>The lead (number of the lead)</td></tr>
+                      <tr><td><code>did</code>, <code>call_made_from</code>, <code>call_made_to</code></td><td>VoiceLink number used, and from → to</td></tr>
+                      <tr><td><code>call_result</code>, <code>answered</code>, <code>hangup_reason</code>, <code>hangup_cause</code>, <code>duration_secs</code></td><td>What happened on the call</td></tr>
+                      <tr><td><code>ai_summary</code>, <code>outcome</code>, <code>lead_status_after</code></td><td>AI summary, outcome (<code>interested</code>, <code>not_interested</code>, <code>callback_requested</code>…) and the lead's new status</td></tr>
+                      <tr><td><code>requirements</code></td><td>Requirements captured by the AI (budget, location…), empty if none</td></tr>
+                      <tr><td><code>transcript</code></td><td>List of <code>{role, text}</code></td></tr>
+                      <tr><td><code>recording_url</code></td><td>Call recording (empty if none)</td></tr>
+                      <tr><td><code>log</code></td><td>Call timeline (placed / ended with reason)</td></tr>
+                    </tbody>
+                  </table>
+                </div>
+                <div class="st-section">
+                  <div class="st-subtitle">☎️ Manual call — your own person talks, over our VoiceLink number</div>
+                  <div class="st-sub">Same as the dashboard Dialer, but for your own app. <code>POST</code> a phone number; we dial it and return a <b>WebSocket</b>. You stream your user's microphone into it and play back the lead's voice. No AI, no Eva minutes. The lead is added automatically if new. When the call ends, the transcript (both sides), AI summary and recording come back exactly like above (callback or polling).</div>
+                  <div class="form-row"><label>Endpoint (POST)</label>
+                    <div class="copy-row"><input class="form-input" id="dev-manual-endpoint" readonly><button class="btn btn-ghost btn-sm" onclick="devCopyEl('dev-manual-endpoint')">Copy</button></div></div>
+                  <table class="ld-mini-table" style="margin-bottom:16px;">
+                    <thead><tr><th>Field</th><th>Required</th><th>Notes</th></tr></thead>
+                    <tbody>
+                      <tr><td><code>phone</code></td><td>Yes</td><td>Lead's number</td></tr>
+                      <tr><td><code>did</code> or <code>caller_id</code></td><td>No</td><td>Which of your VoiceLink numbers to call from (number, or its id). Default: your first outbound number.</td></tr>
+                      <tr><td><code>name</code>, <code>callback_url</code>, <code>callback_secret</code>, <code>reference_id</code></td><td>No</td><td>Same as above</td></tr>
+                    </tbody>
+                  </table>
+                  <div style="font-size:12px;font-weight:700;color:var(--text-h);margin-bottom:6px;">Response (202)</div>
+                  <div class="dev-code-wrap"><pre class="dev-code" id="dev-code-manual-resp"></pre></div>
+                  <div style="font-size:12px;font-weight:700;color:var(--text-h);margin-bottom:6px;">WebSocket protocol</div>
+                  <table class="ld-mini-table" style="margin-bottom:12px;">
+                    <thead><tr><th>Direction</th><th>Message</th></tr></thead>
+                    <tbody>
+                      <tr><td>You → us (first)</td><td>JSON <code>{"type":"hello","sample_rate":16000}</code> — the sample rate of the audio you will send</td></tr>
+                      <tr><td>You → us</td><td>Binary frames: microphone audio, <b>PCM 16-bit little-endian, mono</b>, at that sample rate</td></tr>
+                      <tr><td>You → us</td><td>JSON <code>{"type":"hangup"}</code> — ends the call</td></tr>
+                      <tr><td>Us → you</td><td>JSON <code>{"type":"ready","play_rate":16000}</code></td></tr>
+                      <tr><td>Us → you</td><td>JSON <code>{"type":"status","state":"dialing | ringing | answered | connected | ended","reason":"..."}</code> — <code>connected</code> means the lead picked up and audio is live</td></tr>
+                      <tr><td>Us → you</td><td>Binary frames: the lead's voice, PCM 16-bit mono at <code>play_rate</code></td></tr>
+                    </tbody>
+                  </table>
+                  <div style="font-size:12px;font-weight:700;color:var(--text-h);margin-bottom:6px;">Example (Node.js)</div>
+                  <div class="dev-code-wrap"><button class="btn btn-ghost btn-sm" onclick="devCopyEl('dev-code-manual-node')">Copy</button><pre class="dev-code" id="dev-code-manual-node"></pre></div>
+                  <div class="ev-hint">Connect to <code>ws_connect_url</code> within <b>20 seconds</b> of the response, otherwise the call is dropped when the lead answers. Closing the socket hangs up the call. Use HTTPS/WSS and call this from a server or a browser app you control — the <code>token</code> is single-call and secret. Not answered → <code>status: ended</code> and a normal result with <code>call_result: not_answered</code>.</div>
+                </div>
+                <div class="st-section">
                   <div class="st-subtitle">🎧 Get AI summary, transcription &amp; recording by phone number</div>
                   <div class="st-sub">Send a phone number. If a lead with that number exists, you get every call (AI, IVR and manual) with its AI summary, transcription and recording URL. Use <code>GET</code> with <code>?phone=</code> or <code>POST</code> with <code>{"phone": "..."}</code>. Optional: <code>limit</code> (max 100), <code>transcript=0</code> to skip transcripts.</div>
                   <div class="form-row"><label>Endpoint</label>
@@ -7505,6 +7588,7 @@ async function loadDeveloperApi() {
 }
 
 function renderDeveloperApi() {
+  setTimeout(renderDeveloperCallDocs, 0);
   const d = DEV.info; if (!d) return;
   const g = id => document.getElementById(id);
   g("dev-locked").style.display = d.feature_enabled ? "none" : "block";
@@ -7560,6 +7644,97 @@ console.log(data);`;
   "lead_id": "665f1c2e9b1d4a0012ab34cd",
   "lead": { "name": "Rahul Sharma", "phone": "9876543210", "status": "pending", "source": "api", ... }
 }`;
+}
+function renderDeveloperCallDocs() {
+  const d = DEV.info; if (!d) return;
+  const g = id => document.getElementById(id);
+  if (!g("dev-place-endpoint")) return;
+  const base = d.endpoint.replace(/\/leads$/, "");
+  const key = DEV.newKey || "YOUR_API_KEY";
+  g("dev-place-endpoint").value = base + "/calls/place";
+  g("dev-manual-endpoint").value = base + "/calls/manual";
+
+  g("dev-code-place").textContent =
+`curl -X POST "${base}/calls/place" \\
+  -H "X-API-Key: ${key}" \\
+  -H "Content-Type: application/json" \\
+  -d '{
+    "phone": "9876543210",
+    "name": "Rahul Sharma",
+    "mode": "ai",
+    "reference_id": "order-1042",
+    "callback_url": "https://yourapp.com/hooks/pravaah-call",
+    "callback_secret": "any-secret-string"
+  }'`;
+
+  g("dev-code-place-resp").textContent = JSON.stringify({
+    success: true, call_id: "665f1c2e9b1d4a0012ab34cd", status: "queued", call_type: "ai",
+    lead_id: "665f1c2e9b1d4a0012ab1111", lead_created: true, lead_phone: "9876543210",
+    did: "18001234567", reference_id: "order-1042",
+    result_url: base + "/calls/665f1c2e9b1d4a0012ab34cd",
+    note: "The full result is pushed to your callback_url once it is completely ready (AI summary + recording)."
+  }, null, 2);
+
+  g("dev-code-callback").textContent = JSON.stringify({
+    event: "call.completed",
+    reference_id: "order-1042",
+    call: {
+      call_id: "665f1c2e9b1d4a0012ab34cd", reference_id: "order-1042", ready: true,
+      call_type: "ai", direction: "outbound",
+      lead_id: "665f1c2e9b1d4a0012ab1111", lead_name: "Rahul Sharma", lead_phone: "9876543210",
+      did: "18001234567", call_made_from: "18001234567", call_made_to: "9876543210",
+      call_result: "answered", status: "completed", answered: true,
+      outcome: "interested", hangup_reason: "completed", hangup_cause: "", duration_secs: 74,
+      ai_summary: "Lead wants a 2BHK in Gurgaon under 1.2 Cr and asked for a callback tomorrow.",
+      summary_pending: false, lead_status_after: "warm",
+      requirements: "budget: 1.2 Cr\nlocation: Gurgaon\ntype: 2BHK",
+      recording_url: "https://.../recording.mp3",
+      transcript: [{ role: "agent", text: "Hello Rahul..." }, { role: "lead", text: "Yes, tell me more" }],
+      log: [
+        { at: "2026-10-10T10:02:11Z", event: "call.placed", detail: "ai call · outbound" },
+        { at: "2026-10-10T10:03:25Z", event: "call.ended", detail: "answered · completed" }
+      ],
+      created_at: "2026-10-10T10:02:11Z", ended_at: "2026-10-10T10:03:25Z"
+    },
+    lead: { _id: "665f1c2e9b1d4a0012ab1111", name: "Rahul Sharma", phone: "9876543210", status: "warm" }
+  }, null, 2);
+
+  g("dev-code-manual-resp").textContent = JSON.stringify({
+    success: true, call_id: "665f1c2e9b1d4a0012ab99aa", status: "queued", call_type: "manual",
+    lead_id: "665f1c2e9b1d4a0012ab1111", lead_created: false, lead_phone: "9876543210",
+    did: "18001234567", reference_id: "",
+    ws_url: "wss://eva.yourdomain.com/ws/dialer/665f1c2e9b1d4a0012ab99aa",
+    token: "one-time-secret-token",
+    ws_connect_url: "wss://eva.yourdomain.com/ws/dialer/665f1c2e9b1d4a0012ab99aa?token=one-time-secret-token",
+    connect_within_secs: 20,
+    result_url: base + "/calls/665f1c2e9b1d4a0012ab99aa"
+  }, null, 2);
+
+  g("dev-code-manual-node").textContent =
+`import WebSocket from "ws";
+
+// 1) place the call
+const r = await fetch("${base}/calls/manual", {
+  method: "POST",
+  headers: { "X-API-Key": "${key}", "Content-Type": "application/json" },
+  body: JSON.stringify({ phone: "9876543210", callback_url: "https://yourapp.com/hooks/pravaah-call" }),
+});
+const call = await r.json();
+
+// 2) connect within 20 seconds
+const ws = new WebSocket(call.ws_connect_url);
+ws.on("open", () => ws.send(JSON.stringify({ type: "hello", sample_rate: 16000 })));
+ws.on("message", (data, isBinary) => {
+  if (isBinary) {
+    // lead's voice: PCM16 mono @ play_rate (16000) -> play it on your speaker
+  } else {
+    console.log(JSON.parse(data.toString()));   // ready / status events
+  }
+});
+
+// 3) send the user's microphone: ws.send(pcm16Buffer)   (binary, 16-bit little-endian, mono, 16000 Hz)
+// 4) hang up:                    ws.send(JSON.stringify({ type: "hangup" }))
+// 5) the final result (summary, transcript, recording) arrives on your callback_url`;
 }
 
 async function devGenerateKey() {
