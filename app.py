@@ -4365,6 +4365,116 @@ def api_public_add_lead(owner):
 
     return jsonify({"success": True, "duplicate": False, "lead_id": str(saved["_id"]), "lead": serialize_lead(saved)}), 201
 
+# ------------------------------------------------------------------
+# PUBLIC API — look up calls / AI summary / transcript / recording by phone number
+# ------------------------------------------------------------------
+def _find_leads_by_phone(owner_id, phone):
+    digits = re.sub(r"\D", "", phone or "")
+    if len(digits) < 6:
+        return []
+    tail = digits[-10:]
+    pattern = r"\D*".join(re.escape(c) for c in tail) + r"\D*$"
+    return list(leads_col.find({"owner_id": owner_id, "phone": {"$regex": pattern}}))
+
+
+def _iso_z(v):
+    return (v.isoformat() + "Z") if v else None
+
+
+def _public_call(c, with_transcript=True):
+    mode = c.get("call_mode", "ai")          # ai | ivr | manual
+    summary = c.get("summary", "") or ""
+    out = {
+        "call_id": str(c["_id"]),
+        "call_type": mode,
+        "direction": c.get("direction", "outbound"),
+        "call_result": derive_call_result(c),
+        "status": c.get("status", ""),
+        "outcome": c.get("outcome", ""),
+        "duration_secs": float(c.get("duration_secs", 0) or 0),
+        "ai_summary": "" if c.get("summary_pending") else summary,
+        "summary_pending": bool(c.get("summary_pending")),
+        "lead_status_after": c.get("lead_status_after", ""),
+        "recording_url": c.get("recording_url", "") or "",
+        "agent_name": c.get("agent_name", ""),
+        "created_at": _iso_z(c.get("created_at")),
+        "ended_at": _iso_z(c.get("ended_at")),
+    }
+    if with_transcript:
+        out["transcript"] = [{"role": t.get("role", ""), "text": t.get("text", "")}
+                             for t in (c.get("transcript") or [])]
+    return out
+
+
+@app.route("/api/public/v1/calls", methods=["GET", "POST"])
+@limiter.limit(os.getenv("RATELIMIT_PUBLIC_API", "120 per minute"))
+@api_key_required
+def api_public_calls_by_phone(owner):
+    """Send ?phone=9876543210 (GET) or {"phone": "..."} (POST).
+    If a lead with that number exists you get the lead + every call (AI, IVR and
+    manual) with AI summary, transcription and recording URL.
+    Optional: limit (default 20, max 100), transcript=0 to leave transcripts out."""
+    body = request.get_json(silent=True) or {}
+    phone = (request.args.get("phone") or body.get("phone") or "").strip()
+    if len(re.sub(r"\D", "", phone)) < 6:
+        return jsonify({"error": "phone is required"}), 400
+    try:
+        limit = max(1, min(int(request.args.get("limit") or body.get("limit") or 20), 100))
+    except (TypeError, ValueError):
+        limit = 20
+    with_tr = str(request.args.get("transcript", body.get("transcript", "1"))) != "0"
+
+    owner_id = str(owner["_id"])
+    leads = _find_leads_by_phone(owner_id, phone)
+    if not leads:
+        return jsonify({"found": False, "phone": phone, "calls": []}), 404
+
+    lead_ids = [str(l["_id"]) for l in leads]
+    rows = list(db["pravah-calls"].find(
+        {"owner_id": owner_id, "lead_id": {"$in": lead_ids}}
+    ).sort("created_at", -1).limit(limit))
+    calls = [_public_call(c, with_tr) for c in rows]
+    return jsonify({
+        "found": True, "phone": phone,
+        "lead": serialize_lead(leads[0]),
+        "total_calls": db["pravah-calls"].count_documents({"owner_id": owner_id, "lead_id": {"$in": lead_ids}}),
+        "latest": calls[0] if calls else None,
+        "calls": calls,
+    })
+
+
+@app.route("/api/public/v1/calls/<call_id>", methods=["GET"])
+@limiter.limit(os.getenv("RATELIMIT_PUBLIC_API", "120 per minute"))
+@api_key_required
+def api_public_call_detail(owner, call_id):
+    try:
+        oid = ObjectId(call_id)
+    except InvalidId:
+        return jsonify({"error": "Invalid call_id"}), 400
+    c = db["pravah-calls"].find_one({"_id": oid, "owner_id": str(owner["_id"])})
+    if not c:
+        return jsonify({"error": "Call not found"}), 404
+    return jsonify({"call": _public_call(c, True)})
+
+
+@app.route("/api/public/v1/messages", methods=["GET", "POST"])
+@limiter.limit(os.getenv("RATELIMIT_PUBLIC_API", "120 per minute"))
+@api_key_required
+def api_public_messages_by_phone(owner):
+    """WhatsApp conversation (last 10 messages kept) for a phone number."""
+    body = request.get_json(silent=True) or {}
+    phone = (request.args.get("phone") or body.get("phone") or "").strip()
+    if len(re.sub(r"\D", "", phone)) < 6:
+        return jsonify({"error": "phone is required"}), 400
+    owner_id = str(owner["_id"])
+    leads = _find_leads_by_phone(owner_id, phone)
+    if not leads:
+        return jsonify({"found": False, "phone": phone, "messages": []}), 404
+    msgs = list(messages_col.find({
+        "owner_id": owner_id, "lead_id": {"$in": [str(l["_id"]) for l in leads]},
+    }).sort("created_at", 1))
+    return jsonify({"found": True, "phone": phone, "lead": serialize_lead(leads[0]),
+                    "messages": [serialize_message(m) for m in msgs]})
 
 # ==================================================================
 # DIALER  —  manual call from the browser through Eva + VoiceLink DID
@@ -4400,9 +4510,12 @@ def request_manual_call_from_eva_voicelink(call_id, to_number, did_number, voice
                 "meeting": None,
                 "callback_url": f"{PRAVAAH_PUBLIC_BASE_URL}/api/eva-webhook/call-result",
             },
-            timeout=20,
+            timeout=30,
         )
-        data = resp.json()
+        try:
+            data = resp.json()
+        except ValueError:
+            return {"success": False, "error": f"Eva returned an invalid response (HTTP {resp.status_code}). Check Eva's server logs."}
         if resp.status_code >= 400:
             return {"success": False, "error": data.get("error", "Eva rejected the dialer call request")}
         return {"success": True, "call_sid": data.get("call_sid")}
@@ -10283,6 +10396,10 @@ def init_eva(app, db, users_col, leads_col):
 
         if call_result in ("not_answered", "cut_by_user", "failed"):
             summary = {**base, "summary": CALL_RESULT_TEXT.get(call_result, "")}
+        elif is_manual and lead_spoke:
+            # manual call with a real transcript -> same AI summary / status / follow-up as AI calls
+            defer_ai_summary = True
+            summary = {**base, "summary": "AI summary is being generated…", "outcome": "unclear"}
         elif is_manual:
             summary = {**base, "summary": f"Manual call from the dialer ({int(duration_secs)}s).", "outcome": "manual"}
         elif is_ivr:

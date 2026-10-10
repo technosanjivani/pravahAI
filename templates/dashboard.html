@@ -1969,6 +1969,9 @@ body.nav-collapsed .collapse-btn svg { transform: rotate(180deg); }
           <div class="st-nav-item" data-tab="security" onclick="stSwitchTab('security')">
             <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/><path d="M12 15v2"/></svg> Security
           </div>
+          <div class="st-nav-item" data-tab="developer" onclick="stSwitchTab('developer')">
+            <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg> Developer API
+          </div>
           <div class="st-nav-item" data-tab="faqs" onclick="stSwitchTab('faqs')">
             <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3"/><path d="M12 17h.01"/></svg> FAQs
           </div>
@@ -2263,6 +2266,40 @@ body.nav-collapsed .collapse-btn svg { transform: rotate(180deg); }
                 <div style="font-size:12px;font-weight:700;color:var(--text-h);margin-bottom:6px;">Response</div>
                 <div class="dev-code-wrap"><pre class="dev-code" id="dev-code-resp"></pre></div>
                 <div class="ev-hint">If the phone number already exists you get <code>200</code> with <code>"duplicate": true</code> and the existing <code>lead_id</code> — nothing is created twice. Errors: <code>401</code> bad key · <code>402</code> plan/limit · <code>400</code> bad data.</div>
+
+                <div class="st-section">
+                  <div class="st-subtitle">🎧 Get AI summary, transcription &amp; recording by phone number</div>
+                  <div class="st-sub">Send a phone number. If a lead with that number exists, you get every call (AI, IVR and manual) with its AI summary, transcription and recording URL. Use <code>GET</code> with <code>?phone=</code> or <code>POST</code> with <code>{"phone": "..."}</code>. Optional: <code>limit</code> (max 100), <code>transcript=0</code> to skip transcripts.</div>
+                  <div class="form-row"><label>Endpoint</label>
+                    <div class="copy-row"><input class="form-input" id="dev-calls-endpoint" readonly><button class="btn btn-ghost btn-sm" onclick="devCopyEl('dev-calls-endpoint')">Copy</button></div></div>
+                  <div style="font-size:12px;font-weight:700;color:var(--text-h);margin-bottom:6px;">cURL</div>
+                  <div class="dev-code-wrap"><button class="btn btn-ghost btn-sm" onclick="devCopyEl('dev-code-curl2')">Copy</button><pre class="dev-code" id="dev-code-curl2"></pre></div>
+                  <div style="font-size:12px;font-weight:700;color:var(--text-h);margin-bottom:6px;">Response</div>
+                  <div class="dev-code-wrap"><pre class="dev-code">{
+  "found": true,
+  "phone": "9876543210",
+  "lead": { "name": "Rahul Sharma", "status": "warm", ... },
+  "total_calls": 3,
+  "latest": { ...same shape as one item of "calls"... },
+  "calls": [{
+    "call_id": "665f1c2e9b1d4a0012ab34cd",
+    "call_type": "manual",            // ai | ivr | manual
+    "direction": "outbound",
+    "call_result": "answered",
+    "duration_secs": 74.0,
+    "ai_summary": "Lead asked for pricing ...",
+    "summary_pending": false,
+    "lead_status_after": "warm",
+    "recording_url": "https://.../recording.mp3",
+    "transcript": [
+      { "role": "agent", "text": "Hello Rahul..." },
+      { "role": "lead",  "text": "Yes, tell me more" }
+    ],
+    "created_at": "2026-10-09T18:02:11Z"
+  }]
+}</pre></div>
+                  <div class="ev-hint">Not found → <code>404</code> with <code>"found": false</code>. One call by id: <code>GET /api/public/v1/calls/&lt;call_id&gt;</code>. WhatsApp chat by number: <code>GET /api/public/v1/messages?phone=...</code>. For manual calls <code>agent</code> = you (dashboard user), <code>lead</code> = the person you called. A manual call's summary appears about a minute after it ends (<code>summary_pending</code> is <code>true</code> until then).</div>
+                </div>
               </div>
             </div>
           </div>
@@ -6421,7 +6458,7 @@ function ldTranscriptHtml(c, leadName) {
   if (!c || !(c.transcript || []).length) return ldEmpty("No transcript yet.");
   return `<div class="chat-thread" style="max-height:340px;">` + c.transcript.map(t => {
     const isLead = t.role === "lead" || t.role === "user";
-    return `<div class="chat-bubble ${isLead ? "in" : "out"}"><b style="font-size:10.5px;">${isLead ? esc(leadName) : "AI"}</b><br>${esc(t.text)}</div>`;
+    return `<div class="chat-bubble ${isLead ? "in" : "out"}"><b style="font-size:10.5px;">${isLead ? esc(leadName) : (c.call_mode === "manual" ? "You" : "AI")}</b><br>${esc(t.text)}</div>`;
   }).join("") + `</div>`;
 }
 
@@ -7480,6 +7517,12 @@ function renderDeveloperApi() {
     ? `Active key: ${d.key_prefix}•••••••••• · created ${ldFmt(d.created_at)} · last used ${d.last_used_at ? ldFmt(d.last_used_at) : "never"}`
     : "No API key yet. Generate one to start sending leads.";
   g("dev-endpoint").value = d.endpoint;
+  const _callsEp = d.endpoint.replace(/\/leads$/, "/calls");
+  const _k2 = DEV.newKey || "YOUR_API_KEY";
+  g("dev-calls-endpoint").value = _callsEp;
+  g("dev-code-curl2").textContent =
+`curl "${_callsEp}?phone=9876543210" \\
+  -H "X-API-Key: ${_k2}"`;
 
   const key = DEV.newKey || "YOUR_API_KEY";
   g("dev-code-curl").textContent =
