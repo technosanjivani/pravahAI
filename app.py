@@ -4301,6 +4301,179 @@ def api_revoke_api_key():
     return jsonify({"revoked": True})
 
 
+# ==================================================================
+# OUTBOUND WEBHOOK — Pravaah pushes finished call results to the
+# customer's own URL every hour (if enabled)
+# ==================================================================
+OUTBOUND_WEBHOOK_INTERVAL_SECS = int(os.getenv("OUTBOUND_WEBHOOK_INTERVAL_SECS", "3600"))   # 1 hour
+OUTBOUND_WEBHOOK_BATCH = 100       # leads per HTTP request
+OW_MASK = "●●●●●●●●"
+
+
+def _ow_cfg(user):
+    return (user or {}).get("outbound_webhook") or {}
+
+
+def _ow_build_item(c):
+    """One call -> one item of the 'leads' array (same shape for every send)."""
+    created = c.get("created_at")
+    called_at = (created + IST_OFFSET).strftime("%Y-%m-%dT%H:%M:%S") + "+05:30" if created else None
+    result = derive_call_result(c)
+    return {
+        "phone": c.get("lead_phone", "") or "",
+        "name": c.get("lead_name", "") or "",
+        "call_id": str(c["_id"]),
+        "call_result": result,
+        "answered": result in ("answered", "answered_no_reply"),
+        "outcome": c.get("outcome", "") or "",
+        "lead_status_after": c.get("lead_status_after", "") or "",
+        "duration_secs": float(c.get("duration_secs", 0) or 0),
+        "called_at": called_at,
+        "ai_summary": c.get("summary", "") or "",
+        "recording_url": c.get("recording_url", "") or "",
+        "transcript": [
+            {"role": "user" if t.get("role") in ("lead", "user") else "agent", "text": t.get("text", "")}
+            for t in (c.get("transcript") or [])
+        ],
+        "requirements": c.get("requirements", "") or "",
+    }
+
+
+def _ow_post(cfg, leads):
+    """POST {"leads": [...]} to the customer's URL. Secret header only if one was saved."""
+    headers = {"Content-Type": "application/json", "X-PravaahAI-Event": "leads.calls"}
+    if cfg.get("secret"):
+        headers["X-Webhook-Secret"] = cfg["secret"]
+    try:
+        r = requests.post(cfg["url"], json={"leads": leads}, headers=headers, timeout=25)
+        ok = 200 <= r.status_code < 300
+        return ok, r.status_code, ("" if ok else (r.text or "")[:200])
+    except Exception as e:
+        return False, None, str(e)[:200]
+
+
+def run_outbound_webhook(owner_id):
+    """Sends every finished call (summary ready, not yet sent, ended after the webhook was
+    enabled) to the owner's webhook URL. Returns {"success", "sent", "error"}."""
+    try:
+        user = users_col.find_one({"_id": ObjectId(owner_id)})
+    except (InvalidId, TypeError):
+        user = None
+    cfg = _ow_cfg(user)
+    if not cfg.get("url"):
+        return {"success": False, "sent": 0, "error": "No webhook URL saved"}
+
+    since = cfg.get("enabled_at") or (datetime.utcnow() - timedelta(hours=1))
+    calls = db["pravah-calls"]
+    rows = list(calls.find({
+        "owner_id": owner_id,
+        "ended_at": {"$gte": since},
+        "summary_pending": {"$ne": True},
+        "webhook_sent": {"$ne": True},
+        "lead_phone": {"$nin": ["", None]},
+    }).sort("ended_at", 1).limit(1000))
+
+    sent, err, status_code = 0, "", None
+    for i in range(0, len(rows), OUTBOUND_WEBHOOK_BATCH):
+        chunk = rows[i:i + OUTBOUND_WEBHOOK_BATCH]
+        ok, status_code, err = _ow_post(cfg, [_ow_build_item(c) for c in chunk])
+        if not ok:
+            err = err or f"HTTP {status_code}"
+            break
+        calls.update_many({"_id": {"$in": [c["_id"] for c in chunk]}}, {"$set": {"webhook_sent": True}})
+        sent += len(chunk)
+
+    users_col.update_one({"_id": user["_id"]}, {"$set": {
+        "outbound_webhook.last_run_at": datetime.utcnow(),
+        "outbound_webhook.last_count": sent,
+        "outbound_webhook.last_status": "error" if err else ("sent" if sent else "nothing_new"),
+        "outbound_webhook.last_error": err,
+        "outbound_webhook.last_http": status_code,
+    }})
+    return {"success": not err, "sent": sent, "error": err}
+
+
+@app.route("/api/outbound-webhook", methods=["GET"])
+@login_required
+@owner_required
+def api_get_outbound_webhook():
+    user = users_col.find_one({"_id": ObjectId(current_user_id())})
+    cfg = _ow_cfg(user)
+    return jsonify({
+        "enabled": bool(cfg.get("enabled")),
+        "url": cfg.get("url", ""),
+        "has_secret": bool(cfg.get("secret")),
+        "last_run_at": cfg["last_run_at"].isoformat() if cfg.get("last_run_at") else None,
+        "last_count": cfg.get("last_count", 0),
+        "last_status": cfg.get("last_status", ""),
+        "last_error": cfg.get("last_error", ""),
+        "interval_minutes": OUTBOUND_WEBHOOK_INTERVAL_SECS // 60,
+    })
+
+
+@app.route("/api/outbound-webhook", methods=["POST"])
+@login_required
+@owner_required
+def api_save_outbound_webhook():
+    data = request.get_json(silent=True) or {}
+    user = users_col.find_one({"_id": ObjectId(current_user_id())})
+    old = _ow_cfg(user)
+    enabled = bool(data.get("enabled"))
+    url = (data.get("url") or "").strip()
+    secret_in = data.get("secret")
+    secret = old.get("secret", "") if (secret_in is None or secret_in == OW_MASK) else (secret_in or "").strip()
+
+    if url and not _is_public_http_url(url):
+        return jsonify({"error": "Webhook URL must be a public http(s) URL"}), 400
+    if enabled and not url:
+        return jsonify({"error": "Enter your webhook URL before enabling"}), 400
+
+    new = {
+        "enabled": enabled, "url": url, "secret": secret,
+        "last_run_at": old.get("last_run_at"), "last_count": old.get("last_count", 0),
+        "last_status": old.get("last_status", ""), "last_error": old.get("last_error", ""),
+        # only calls that finish AFTER enabling are sent (old history is not dumped)
+        "enabled_at": old.get("enabled_at") if (enabled and old.get("enabled") and old.get("enabled_at")) else (datetime.utcnow() if enabled else old.get("enabled_at")),
+    }
+    users_col.update_one({"_id": user["_id"]}, {"$set": {"outbound_webhook": new}})
+    return jsonify({"saved": True})
+
+
+@app.route("/api/outbound-webhook/test", methods=["POST"])
+@login_required
+@owner_required
+@limiter.limit("10 per hour")
+def api_test_outbound_webhook():
+    """Sends ONE sample lead (call_id 'test_call') to the saved URL so the owner can check it."""
+    user = users_col.find_one({"_id": ObjectId(current_user_id())})
+    cfg = _ow_cfg(user)
+    if not cfg.get("url"):
+        return jsonify({"error": "Save your webhook URL first"}), 400
+    sample = [{
+        "phone": "+919876543210", "name": "Test Lead", "call_id": "test_call",
+        "call_result": "answered", "answered": True, "outcome": "interested", "lead_status_after": "hot",
+        "duration_secs": 42, "called_at": (_now_ist().strftime("%Y-%m-%dT%H:%M:%S") + "+05:30"),
+        "ai_summary": "This is a test event from PravaahAI.", "recording_url": "",
+        "transcript": [{"role": "agent", "text": "Hello!"}, {"role": "user", "text": "Hi, this is a test."}],
+        "requirements": "budget: 1 Cr\nlocation: Test City",
+    }]
+    ok, code, err = _ow_post(cfg, sample)
+    if not ok:
+        return jsonify({"error": f"Your server answered {code}: {err}" if code else f"Could not reach your URL: {err}"}), 400
+    return jsonify({"success": True, "http": code})
+
+
+@app.route("/api/outbound-webhook/send-now", methods=["POST"])
+@login_required
+@owner_required
+@limiter.limit("20 per hour")
+def api_send_now_outbound_webhook():
+    res = run_outbound_webhook(current_user_id())
+    if not res["success"]:
+        return jsonify({"error": res["error"]}), 400
+    return jsonify({"success": True, "sent": res["sent"]})
+
+
 @app.route("/api/public/v1/leads", methods=["POST"])
 @limiter.limit(os.getenv("RATELIMIT_PUBLIC_API", "120 per minute"))
 @api_key_required
@@ -11080,6 +11253,30 @@ def _scheduled_calls_scanner():
                 log("SCHEDULED-CALL", f"owner {owner_id}: {e}")
 
 
+def _outbound_webhook_scanner():
+    """Every minute: any owner with the webhook ON and last run older than 1 hour gets
+    their new finished calls pushed to their URL."""
+    while True:
+        time.sleep(60)
+        try:
+            cutoff = datetime.utcnow() - timedelta(seconds=OUTBOUND_WEBHOOK_INTERVAL_SECS)
+            owners = list(users_col.find({
+                "outbound_webhook.enabled": True,
+                "$or": [
+                    {"outbound_webhook.last_run_at": None},
+                    {"outbound_webhook.last_run_at": {"$lte": cutoff}},
+                ],
+            }, {"_id": 1}))
+        except Exception as e:
+            log("OUT-WEBHOOK", f"scan error: {e}")
+            continue
+        for o in owners:
+            try:
+                run_outbound_webhook(str(o["_id"]))
+            except Exception as e:
+                log("OUT-WEBHOOK", f"owner {o['_id']}: {e}")
+
+
 RUN_WORKERS = os.getenv("RUN_WORKERS", "1") == "1"   # set to "0" on scaled-out web replicas
 log("STARTUP", f"Background schedulers {'ENABLED' if RUN_WORKERS else 'DISABLED'} on this process (RUN_WORKERS={os.getenv('RUN_WORKERS','1')})")
 #new
@@ -11087,6 +11284,7 @@ if RUN_WORKERS:
     threading.Thread(target=_wa_campaign_scheduler, daemon=True, name="PravaahCampaignScheduler").start()
     threading.Thread(target=_meeting_reminder_scanner, daemon=True, name="PravaahMeetingReminderScanner").start()
     threading.Thread(target=_scheduled_calls_scanner, daemon=True, name="PravaahScheduledCallScanner").start()
+    threading.Thread(target=_outbound_webhook_scanner, daemon=True, name="PravaahOutboundWebhookScanner").start()
 
 init_eva(app, db, users_col, leads_col)
 if RUN_WORKERS:

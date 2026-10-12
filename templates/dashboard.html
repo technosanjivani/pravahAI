@@ -1985,6 +1985,9 @@ body.nav-collapsed .collapse-btn svg { transform: rotate(180deg); }
           <div class="st-nav-item" data-tab="developer" onclick="stSwitchTab('developer')">
             <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg> Developer API
           </div>
+          <div class="st-nav-item" data-tab="webhook" onclick="stSwitchTab('webhook')">
+            <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg> Webhook
+          </div>
           <div class="st-nav-item" data-tab="faqs" onclick="stSwitchTab('faqs')">
             <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3"/><path d="M12 17h.01"/></svg> FAQs
           </div>
@@ -2396,6 +2399,63 @@ body.nav-collapsed .collapse-btn svg { transform: rotate(180deg); }
 }</pre></div>
                   <div class="ev-hint">Not found → <code>404</code> with <code>"found": false</code>. One call by id: <code>GET /api/public/v1/calls/&lt;call_id&gt;</code>. WhatsApp chat by number: <code>GET /api/public/v1/messages?phone=...</code>. For manual calls <code>agent</code> = you (dashboard user), <code>lead</code> = the person you called. A manual call's summary appears about a minute after it ends (<code>summary_pending</code> is <code>true</code> until then).</div>
                 </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- ── Webhook (outbound) ── -->
+          <div class="st-pane" id="st-pane-webhook">
+            <div class="st-panel">
+              <div class="st-title">Webhook</div>
+              <div class="st-sub">When enabled, PravaahAI sends your finished call results (AI summary, transcript, recording, requirements) to your own URL <b>every hour</b>. Only calls that finish after you enable it are sent, and each call is sent once.</div>
+
+              <label class="ev-check-card" style="max-width:520px;margin-bottom:14px;">
+                <input type="checkbox" id="ow-enabled">
+                <span><b>Enable hourly webhook</b><span class="ev-hint">Nothing is sent while this is off.</span></span>
+              </label>
+
+              <div class="st-form">
+                <div class="form-row"><label>Webhook URL</label>
+                  <input class="form-input" id="ow-url" placeholder="https://your-domain.com/your-webhook-path">
+                  <div class="ev-hint">Must be a public https URL. We send a <b>POST</b> with a JSON body.</div></div>
+                <div class="form-row"><label>Secret <span style="color:var(--text-dim);font-size:11px;">(optional)</span></label>
+                  <input class="form-input" type="password" id="ow-secret" placeholder="Leave empty to send no secret">
+                  <div class="ev-hint">If set, it is sent in the <code>X-Webhook-Secret</code> header on every request so you can verify it's us. If your URL already contains <code>?secret=...</code>, you can leave this empty.</div></div>
+              </div>
+
+              <div class="integration-status" id="ow-status" style="margin:8px 0;"><span class="status-dot off"></span> <span>Not configured</span></div>
+
+              <div class="settings-actions" style="flex-wrap:wrap;">
+                <button class="btn btn-primary btn-sm" onclick="owSave()">Save</button>
+                <button class="btn btn-ghost btn-sm" onclick="owTest()">🧪 Send test</button>
+                <button class="btn btn-ghost btn-sm" onclick="owSendNow()">⚡ Send pending now</button>
+              </div>
+
+              <div class="st-section">
+                <div class="st-subtitle">JSON body we send</div>
+                <div class="st-sub">Method <code>POST</code>, <code>Content-Type: application/json</code>. Up to 100 leads per request. Your server should answer with a 2xx status — otherwise we retry the same calls on the next hourly run.</div>
+                <div class="dev-code-wrap"><button class="btn btn-ghost btn-sm" onclick="devCopyEl('ow-sample')">Copy</button><pre class="dev-code" id="ow-sample">{
+  "leads": [
+    {
+      "phone": "+919876543210",
+      "name": "Rahul Sharma",
+      "call_id": "call_8f3a91c2",
+      "call_result": "answered",
+      "answered": true,
+      "outcome": "interested",
+      "lead_status_after": "hot",
+      "duration_secs": 142,
+      "called_at": "2026-10-12T10:15:00+05:30",
+      "ai_summary": "Customer wants a 3 BHK in Gurgaon, budget around 1.2 Cr, possession in 3 months.",
+      "recording_url": "https://pravahai.sanjivanitechno.com/recordings/call_8f3a91c2.mp3",
+      "transcript": [
+        { "role": "agent", "text": "Hello, this is Nisha from Nisha Homes..." },
+        { "role": "user",  "text": "Yes, I am looking for a 3 BHK." }
+      ],
+      "requirements": "budget: 1.2 Cr\nlocation: Gurgaon\nbhk: 3 BHK\ntimeline: 3 months"
+    }
+  ]
+}</pre></div>
               </div>
             </div>
           </div>
@@ -5998,6 +6058,7 @@ function stSwitchTab(tab) {
   if (tab === 'calls') loadCallSettings();
   if (tab === 'security') secSetMode(secMode);
   if (tab === 'developer') loadDeveloperApi();
+  if (tab === 'webhook') loadOutboundWebhook();
 }
 
 /* ── Email provider toggle ── */
@@ -6248,6 +6309,56 @@ async function secResetPassword() {
     showToast("Password reset successfully ✓", "success");
   } catch (err) { showToast(err.message, "error"); }
   finally { btn.disabled = false; btn.textContent = "Reset password"; }
+}
+
+/* ── Outbound Webhook (Settings → Webhook) ── */
+async function loadOutboundWebhook() {
+  const g = id => document.getElementById(id);
+  try {
+    const d = await evApi("/api/outbound-webhook");
+    g("ow-enabled").checked = !!d.enabled;
+    g("ow-url").value = d.url || "";
+    g("ow-secret").value = d.has_secret ? "●●●●●●●●" : "";
+    let label = "Not configured", state = "off";
+    if (d.enabled && d.url) {
+      state = d.last_status === "error" ? "error" : "ok";
+      label = "Enabled · sends every " + (d.interval_minutes || 60) + " min";
+      if (d.last_run_at) {
+        label += " · last run " + ldFmt(d.last_run_at) + " (" + (d.last_status === "error" ? "failed: " + (d.last_error || "error") : d.last_count + " sent") + ")";
+      } else label += " · waiting for first run";
+    } else if (d.url) { label = "Saved, but disabled"; }
+    setStatus("ow-status", state, label);
+  } catch (e) { showToast(e.message, "error"); }
+}
+
+async function owSave() {
+  const g = id => document.getElementById(id);
+  try {
+    await evApi("/api/outbound-webhook", { method: "POST", body: JSON.stringify({
+      enabled: g("ow-enabled").checked,
+      url: g("ow-url").value.trim(),
+      secret: g("ow-secret").value,
+    })});
+    showToast("Webhook settings saved ✓", "success");
+    loadOutboundWebhook();
+  } catch (e) { showToast(e.message, "error"); }
+}
+
+async function owTest() {
+  await owSave();
+  try {
+    const d = await evApi("/api/outbound-webhook/test", { method: "POST", body: "{}" });
+    showToast("Test sent ✓ — your server answered " + d.http, "success");
+  } catch (e) { showToast(e.message, "error"); }
+}
+
+async function owSendNow() {
+  await owSave();
+  try {
+    const d = await evApi("/api/outbound-webhook/send-now", { method: "POST", body: "{}" });
+    showToast(d.sent ? d.sent + " call result(s) sent ✓" : "Nothing new to send right now", "success");
+    loadOutboundWebhook();
+  } catch (e) { showToast(e.message, "error"); loadOutboundWebhook(); }
 }
 
 /* Deep link: /dashboard?tab=settings-calls  or  /dashboard?tab=eva */
