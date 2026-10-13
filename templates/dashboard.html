@@ -2654,11 +2654,11 @@ body.nav-collapsed .collapse-btn svg { transform: rotate(180deg); }
   </div>
 </div>
 
-<!-- Lead Selector -->
+<!-- Lead Selector (server-side paged — fast with 50k+ leads) -->
 <div class="modal-overlay" id="lead-selector-modal">
   <div class="modal-box wide">
     <div class="modal-title">Assign Leads to Campaign</div>
-    <div class="modal-sub">Filter by Segment/Status first, then "Select Filtered" to grab exactly that group — repeat to combine multiple segments.</div>
+    <div class="modal-sub">Leads load 50 at a time, so this stays fast even with 50,000+ leads. Tick leads by hand, or apply a filter and click <b>Select all matching</b> to take the whole group in one click.</div>
     <div class="filter-row">
       <div class="form-row">
         <label style="font-size:11px;">Segment</label>
@@ -2675,13 +2675,18 @@ body.nav-collapsed .collapse-btn svg { transform: rotate(180deg); }
         </select>
       </div>
     </div>
-    <div style="display:flex;gap:8px;margin-bottom:10px;align-items:center;">
-      <input class="form-input" id="lead-sel-search" placeholder="Search leads…" oninput="filterLeadSelector()" style="flex:1;" />
-      <button class="btn btn-ghost btn-sm" onclick="selectAllLeads()" title="Selects every lead currently matching the search/filter above">＋ Select Filtered</button>
-      <button class="btn btn-ghost btn-sm" onclick="deselectAllLeads()" title="Unselects every lead currently matching the search/filter above">Clear Filtered</button>
+    <div style="display:flex;gap:8px;margin-bottom:8px;align-items:center;flex-wrap:wrap;">
+      <input class="form-input" id="lead-sel-search" placeholder="Search name, business, email, phone…" oninput="filterLeadSelector()" style="flex:1;min-width:200px;" />
+      <button class="btn btn-ghost btn-sm" onclick="csSelectPage()" title="Tick every lead on this page">＋ This page</button>
+      <button class="btn btn-ghost btn-sm" onclick="csClearPage()" title="Un-tick every lead on this page">This page ✕</button>
     </div>
-    <div style="font-size:11px;color:var(--text-dim);margin:-6px 0 10px;" id="camp-filter-summary"></div>
+    <div style="display:flex;gap:8px;margin-bottom:8px;align-items:center;flex-wrap:wrap;">
+      <button class="btn btn-primary btn-sm" id="cs-select-all-btn" onclick="csSelectAllMatching()">✓ Select all matching</button>
+      <button class="btn btn-ghost btn-sm" onclick="csClearAll()">Clear selection</button>
+    </div>
+    <div style="font-size:11.5px;color:var(--text-b);margin:0 0 10px;line-height:1.6;" id="camp-filter-summary"></div>
     <div class="lead-selector" id="lead-selector-list"></div>
+    <div class="pager" id="lead-selector-pager" style="margin-top:10px;justify-content:center;"></div>
     <div class="modal-actions">
       <button class="btn btn-ghost" onclick="closeModal('lead-selector-modal')">Cancel</button>
       <button class="btn btn-primary" onclick="confirmLeadSelection()">Confirm (<span id="sel-count">0</span> leads)</button>
@@ -3172,6 +3177,8 @@ async function subscribeToPush(reg) {
 // Flow builder (canvas) state
 let currentCampaignId      = null;
 let currentCampaignLeadIds = [];
+let currentCampaignLeadFilter = null;   // {all:true, segment_id, status, q, excluded_ids} when "select all matching" is used
+let currentCampaignLeadCount  = 0;
 let fbNodes  = [];   // {id, type, x, y, data}
 let fbEdges  = [];   // {id, source, target, source_handle}
 let selectedNodeId = null;
@@ -3204,6 +3211,8 @@ async function openFlowBuilder(campaignId) {
     fbNodes = JSON.parse(JSON.stringify(c.nodes && c.nodes.length ? c.nodes : [{id:"start",type:"start",x:40,y:160,data:{}}]));
     fbEdges = JSON.parse(JSON.stringify(c.edges || []));
     currentCampaignLeadIds = c.lead_ids || [];
+    currentCampaignLeadFilter = (c.lead_filter && c.lead_filter.all) ? c.lead_filter : null;
+    currentCampaignLeadCount = (c.lead_count ?? currentCampaignLeadIds.length) || 0;
     campaignTriggerEnabled = !!c.trigger_enabled;
     campaignTriggerType = c.trigger_type || "";
     campaignSendWindow = { start: c.send_window_start || "09:00", end: c.send_window_end || "22:00", custom: !!c.send_window_custom };
@@ -3314,8 +3323,11 @@ function updatePaletteCallAvailability() {
     : `No agent is call-ready via ${label} (your active provider) — set this up under Eva Voice AI → Calling Settings`;
 }
 
+function fbSelectedCount() {
+  return (currentCampaignLeadFilter && currentCampaignLeadFilter.all) ? currentCampaignLeadCount : currentCampaignLeadIds.length;
+}
 function updateFbLeadCount() {
-  document.getElementById("fb-lead-count").textContent = currentCampaignLeadIds.length;
+  document.getElementById("fb-lead-count").textContent = fbSelectedCount().toLocaleString();
 }
 
 /* ── rendering ── */
@@ -3663,9 +3675,17 @@ function updateNodeData(nodeId, key, value) {
 }
 
 async function previewAIGenerate(nodeId, kind) {
-  if (!currentCampaignLeadIds.length) { showToast("Assign at least one lead first.", "error"); return; }
+  if (!fbSelectedCount()) { showToast("Assign at least one lead first.", "error"); return; }
   const node = fbNodes.find(n => n.id === nodeId);
-  const leadId = currentCampaignLeadIds[0];
+  let leadId = currentCampaignLeadIds[0];
+  if (!leadId) {   // "select all matching" mode -> fetch just ONE lead
+    await saveFlow();
+    try {
+      const s = await (await fetch(`/api/campaigns/${currentCampaignId}/sample-leads?limit=1`)).json();
+      leadId = s.leads && s.leads[0] ? s.leads[0]._id : "";
+    } catch { leadId = ""; }
+  }
+  if (!leadId) { showToast("No lead found in your selection.", "error"); return; }
   showToast("Generating with AI…");
   try {
     const res = await fetch("/api/ai/generate", {
@@ -3689,17 +3709,18 @@ let testNodeIdx = null;
 async function openTestWhatsAppModal(nodeId) {
   testNodeIdx = nodeId;
   await saveFlow();
-  if (!allLeadsCache.length) await ensureAllLeadsCache();
   document.getElementById("test-wa-phone").value = "";
-  renderTestLeadOptions();
+  await renderTestLeadOptions();
   document.getElementById("test-whatsapp-modal").classList.add("open");
 }
-function renderTestLeadOptions() {
+async function renderTestLeadOptions() {
   const sel = document.getElementById("test-wa-lead");
-  const source = allLeadsCache.length ? allLeadsCache : leads;
-  const assigned = source.filter(l => currentCampaignLeadIds.includes(l._id));
-  sel.innerHTML = `<option value="">— none, use phone number below —</option>` +
-    assigned.map(l => `<option value="${l._id}">${esc(l.name)}${l.phone ? " (" + esc(l.phone) + ")" : " (no phone)"}</option>`).join("");
+  sel.innerHTML = `<option value="">— none, use phone number below —</option>`;
+  try {
+    const d = await (await fetch(`/api/campaigns/${currentCampaignId}/sample-leads?limit=30`)).json();
+    sel.innerHTML += (d.leads || []).map(l =>
+      `<option value="${l._id}">${esc(l.name)}${l.phone ? " (" + esc(l.phone) + ")" : " (no phone)"}</option>`).join("");
+  } catch { /* phone number field still works */ }
 }
 async function sendTestWhatsApp() {
   const phone  = document.getElementById("test-wa-phone").value.trim();
@@ -3758,9 +3779,18 @@ async function saveFlow() {
   try {
     const res = await fetch(`/api/campaigns/${currentCampaignId}`,{
       method:"PATCH", headers:{"Content-Type":"application/json"},
-      body: JSON.stringify({nodes: fbNodes, edges: fbEdges, lead_ids: currentCampaignLeadIds})
+      body: JSON.stringify({
+        nodes: fbNodes, edges: fbEdges,
+        lead_ids: currentCampaignLeadFilter ? [] : currentCampaignLeadIds,
+        lead_filter: currentCampaignLeadFilter || {},
+      })
     });
-    if (!res.ok) throw new Error("Save failed");
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || "Save failed");
+    if (data.campaign && data.campaign.lead_count != null) {
+      currentCampaignLeadCount = data.campaign.lead_count;   // server's real count
+      updateFbLeadCount();
+    }
     showToast("Flow saved ✓", "success");
   } catch(err) { showToast(err.message, "error"); }
 }
@@ -3829,95 +3859,197 @@ async function ensureAllLeadsCache() {
   return allLeadsCache;
 }
 
+
+
+/* ── Lead selector: server-side paging (never loads all leads) ── */
+const CS_PER_PAGE = 50;
+const CS = {
+  page: 1, pages: 1, total: 0, rows: [], seq: 0, timer: null,
+  filter: { segment_id: "", status: "", q: "" },        // what the list is currently showing
+  mode: "ids",                                          // "ids" = hand-picked | "filter" = ALL leads matching allFilter
+  ids: new Set(),                                       // hand-picked ids
+  allFilter: null, allTotal: 0, excluded: new Set(),    // "select all matching" mode
+};
+
+function csKey(f) { return [f.segment_id || "", f.status || "", (f.q || "").trim().toLowerCase()].join("|"); }
+function csSameFilter() { return CS.mode === "filter" && CS.allFilter && csKey(CS.allFilter) === csKey(CS.filter); }
+function csSelectedCount() { return CS.mode === "filter" ? Math.max(0, CS.allTotal - CS.excluded.size) : CS.ids.size; }
+function csRowChecked(id) { return CS.mode === "filter" ? (csSameFilter() && !CS.excluded.has(id)) : CS.ids.has(id); }
+function csFilterText(f) {
+  const parts = [];
+  if (f.segment_id) parts.push("Segment: " + (segments.find(s => s._id === f.segment_id)?.name || ""));
+  if (f.status) parts.push("Status: " + f.status);
+  if (f.q) parts.push(`Search: "${f.q}"`);
+  return parts.length ? parts.join(" · ") : "All leads";
+}
+
 async function openLeadSelector() {
-  await ensureAllLeadsCache();
-  campFilterSegment = ""; campFilterStatus = "";
-  document.getElementById("camp-filter-segment").innerHTML =
-    `<option value="">All Segments</option>` + segments.map(s => `<option value="${s._id}">${esc(s.name)}</option>`).join("");
-  document.getElementById("camp-filter-status").value = "";
-  document.getElementById("lead-sel-search").value = "";
-  renderCampFilterSummary();
-  renderLeadSelectorList("");
+  const saved = currentCampaignLeadFilter;
+  if (saved && saved.all) {
+    CS.mode = "filter";
+    CS.allFilter = { segment_id: saved.segment_id || "", status: saved.status || "", q: saved.q || "" };
+    CS.excluded = new Set(saved.excluded_ids || []);
+    CS.allTotal = currentCampaignLeadCount + CS.excluded.size;
+    CS.ids = new Set();
+    CS.filter = { ...CS.allFilter };
+  } else {
+    CS.mode = "ids";
+    CS.ids = new Set(currentCampaignLeadIds);
+    CS.allFilter = null; CS.allTotal = 0; CS.excluded = new Set();
+    CS.filter = { segment_id: "", status: "", q: "" };
+  }
+  CS.page = 1;
+  const segSel = document.getElementById("camp-filter-segment");
+  segSel.innerHTML = `<option value="">All Segments</option>` + segments.map(s => `<option value="${s._id}">${esc(s.name)}</option>`).join("");
+  segSel.value = CS.filter.segment_id;
+  document.getElementById("camp-filter-status").value = CS.filter.status;
+  document.getElementById("lead-sel-search").value = CS.filter.q;
   document.getElementById("lead-selector-modal").classList.add("open");
-  updateSelCount();
+  csRenderSummary();
+  csLoad();
 }
 
 function applyCampFilter() {
-  campFilterSegment = document.getElementById("camp-filter-segment").value;
-  campFilterStatus  = document.getElementById("camp-filter-status").value;
-  filterLeadSelector();
+  CS.filter.segment_id = document.getElementById("camp-filter-segment").value;
+  CS.filter.status = document.getElementById("camp-filter-status").value;
+  CS.page = 1;
+  csLoad();
 }
 
-function filteredSelectorLeads(q) {
-  let filtered = allLeadsCache.filter(l => !q || l.name.toLowerCase().includes(q) || (l.business_name||"").toLowerCase().includes(q));
-  if (campFilterSegment) filtered = filtered.filter(l => l.segment_id === campFilterSegment);
-  if (campFilterStatus)  filtered = filtered.filter(l => l.status === campFilterStatus);
-  return filtered;
+function filterLeadSelector() {   // search box (debounced, hits the server)
+  clearTimeout(CS.timer);
+  CS.timer = setTimeout(() => {
+    CS.filter.q = document.getElementById("lead-sel-search").value.trim();
+    CS.page = 1;
+    csLoad();
+  }, 300);
 }
 
-function renderCampFilterSummary() {
-  const el = document.getElementById("camp-filter-summary");
-  const q = document.getElementById("lead-sel-search").value.toLowerCase();
-  const visible = filteredSelectorLeads(q);
-  const parts = [];
-  if (campFilterSegment) parts.push(`Segment: ${esc(segments.find(s=>s._id===campFilterSegment)?.name || "")}`);
-  if (campFilterStatus)  parts.push(`Status: ${campFilterStatus}`);
-  el.textContent = parts.length
-    ? `Showing ${visible.length} lead${visible.length===1?"":"s"} — ${parts.join(" · ")}`
-    : `Showing all ${visible.length} lead${visible.length===1?"":"s"}`;
+async function csLoad() {
+  const my = ++CS.seq;
+  const list = document.getElementById("lead-selector-list");
+  list.innerHTML = `<div style="padding:20px;text-align:center;color:var(--text-dim);font-size:12.5px;">Loading…</div>`;
+  const p = new URLSearchParams({ page: CS.page, per_page: CS_PER_PAGE });
+  if (CS.filter.segment_id) p.set("segment_id", CS.filter.segment_id);
+  if (CS.filter.status) p.set("status", CS.filter.status);
+  if (CS.filter.q) p.set("q", CS.filter.q);
+  try {
+    const res = await fetch(`/api/leads?${p.toString()}`);
+    const d = await res.json();
+    if (my !== CS.seq) return;                 // a newer request replaced this one
+    if (!res.ok) throw new Error(d.error || "Could not load leads");
+    CS.rows = d.leads || [];
+    CS.total = d.total ?? CS.rows.length;
+    CS.pages = d.pages || 1;
+    CS.page = d.page || CS.page;
+    csRenderList();
+    csRenderSummary();
+  } catch (err) {
+    if (my === CS.seq) list.innerHTML = `<div style="padding:20px;text-align:center;color:var(--red);font-size:12.5px;">${esc(err.message)}</div>`;
+  }
 }
 
-function filterLeadSelector() {
-  const q = document.getElementById("lead-sel-search").value.toLowerCase();
-  renderCampFilterSummary();
-  renderLeadSelectorList(q);
-}
-
-function renderLeadSelectorList(q) {
-  const filtered = filteredSelectorLeads(q);
-  document.getElementById("lead-selector-list").innerHTML = filtered.length
-    ? filtered.map(l => `
-      <label class="lead-sel-item">
-        <input type="checkbox" value="${l._id}" ${currentCampaignLeadIds.includes(l._id)?"checked":""} onchange="toggleLeadSel('${l._id}',this.checked)" />
-        <div>
-          <div class="lead-sel-name">${esc(l.name)}</div>
-          <div style="font-size:11.5px;color:var(--text-b);">${esc(l.business_name||"")} ${l.phone?`· ${esc(l.phone)}`:""}</div>
-        </div>
-        <div class="lead-sel-meta">${l.email ? "✉️" : ""}${l.phone ? " 📞" : ""}</div>
-      </label>`).join("")
+function csRenderList() {
+  const list = document.getElementById("lead-selector-list");
+  list.innerHTML = CS.rows.length ? CS.rows.map(l => `
+    <label class="lead-sel-item">
+      <input type="checkbox" ${csRowChecked(l._id) ? "checked" : ""} onchange="csToggle('${l._id}',this.checked)" />
+      <div>
+        <div class="lead-sel-name">${esc(l.name)}</div>
+        <div style="font-size:11.5px;color:var(--text-b);">${esc(l.business_name||"")} ${l.phone ? `· ${esc(l.phone)}` : ""}</div>
+      </div>
+      <div class="lead-sel-meta">${l.email ? "✉️" : ""}${l.phone ? " 📞" : ""}</div>
+    </label>`).join("")
     : `<div style="padding:20px;text-align:center;color:var(--text-dim);">No leads match this search/filter</div>`;
+  document.getElementById("lead-selector-pager").innerHTML = pagerHtml(CS.page, CS.pages, "csGoPage");
 }
 
-function toggleLeadSel(id, checked) {
-  if (checked && !currentCampaignLeadIds.includes(id)) currentCampaignLeadIds.push(id);
-  else if (!checked) currentCampaignLeadIds = currentCampaignLeadIds.filter(x=>x!==id);
-  updateSelCount();
+function csGoPage(n) {
+  if (n < 1 || n > CS.pages || n === CS.page) return;
+  CS.page = n;
+  csLoad();
 }
 
-// "Select Filtered" / "Clear Filtered" only ever touch leads currently
-// matching the search + Segment/Status filter — never the whole account,
-// and never leads you already picked from a *different* filter pass.
-function selectAllLeads() {
-  const q = document.getElementById("lead-sel-search").value.toLowerCase();
-  const filteredIds = filteredSelectorLeads(q).map(l => l._id);
-  const set = new Set(currentCampaignLeadIds);
-  filteredIds.forEach(id => set.add(id));
-  currentCampaignLeadIds = Array.from(set);
-  renderLeadSelectorList(q);
-  updateSelCount();
+function csRenderSummary() {
+  document.getElementById("sel-count").textContent = csSelectedCount().toLocaleString();
+  let html = `Showing <b>${CS.total.toLocaleString()}</b> lead${CS.total === 1 ? "" : "s"} · ${esc(csFilterText(CS.filter))}`;
+  if (CS.mode === "filter") {
+    html += `<br>✅ <b>ALL ${CS.allTotal.toLocaleString()}</b> leads matching <b>${esc(csFilterText(CS.allFilter))}</b> are selected` +
+            (CS.excluded.size ? ` (${CS.excluded.size.toLocaleString()} un-ticked)` : "") + ".";
+    if (!csSameFilter()) html += `<br><span style="color:var(--text-dim);">The current view uses a different filter, so rows show as un-ticked. Use "Clear selection" to start over.</span>`;
+  } else if (CS.ids.size) {
+    html += `<br>✅ ${CS.ids.size.toLocaleString()} hand-picked lead${CS.ids.size === 1 ? "" : "s"} selected.`;
+  }
+  document.getElementById("camp-filter-summary").innerHTML = html;
+  const btn = document.getElementById("cs-select-all-btn");
+  btn.textContent = `✓ Select all ${CS.total.toLocaleString()} matching`;
+  btn.disabled = !CS.total || (csSameFilter() && CS.excluded.size === 0);
 }
-function deselectAllLeads() {
-  const q = document.getElementById("lead-sel-search").value.toLowerCase();
-  const filteredIdSet = new Set(filteredSelectorLeads(q).map(l => l._id));
-  currentCampaignLeadIds = currentCampaignLeadIds.filter(id => !filteredIdSet.has(id));
-  renderLeadSelectorList(q);
-  updateSelCount();
+
+function csToggle(id, checked) {
+  if (CS.mode === "filter") {
+    if (!csSameFilter()) { showToast("'All matching' is selected for a different filter. Clear the selection first to pick individual leads.", "error"); csRenderList(); return; }
+    if (checked) CS.excluded.delete(id); else CS.excluded.add(id);
+    if (CS.excluded.size > 5000) { showToast("Too many un-ticked leads — narrow the filter instead.", "error"); CS.excluded.delete(id); csRenderList(); return; }
+  } else {
+    if (checked) CS.ids.add(id); else CS.ids.delete(id);
+  }
+  csRenderSummary();
 }
-function updateSelCount() { document.getElementById("sel-count").textContent = currentCampaignLeadIds.length; }
+
+function csSelectPage() {
+  if (CS.mode === "filter") {
+    if (!csSameFilter()) { showToast("Clear the 'all matching' selection first.", "error"); return; }
+    CS.rows.forEach(r => CS.excluded.delete(r._id));
+  } else {
+    CS.rows.forEach(r => CS.ids.add(r._id));
+  }
+  csRenderList(); csRenderSummary();
+}
+
+function csClearPage() {
+  if (CS.mode === "filter") {
+    if (!csSameFilter()) { showToast("Clear the 'all matching' selection first.", "error"); return; }
+    CS.rows.forEach(r => CS.excluded.add(r._id));
+  } else {
+    CS.rows.forEach(r => CS.ids.delete(r._id));
+  }
+  csRenderList(); csRenderSummary();
+}
+
+function csSelectAllMatching() {
+  if (!CS.total) return;
+  if (CS.mode === "ids" && CS.ids.size && !confirm(`This replaces your ${CS.ids.size} hand-picked leads with ALL ${CS.total.toLocaleString()} leads matching the current filter. Continue?`)) return;
+  CS.mode = "filter";
+  CS.allFilter = { ...CS.filter };
+  CS.allTotal = CS.total;
+  CS.excluded = new Set();
+  CS.ids = new Set();
+  csRenderList(); csRenderSummary();
+}
+
+function csClearAll() {
+  CS.mode = "ids"; CS.ids = new Set(); CS.allFilter = null; CS.allTotal = 0; CS.excluded = new Set();
+  csRenderList(); csRenderSummary();
+}
+
 function confirmLeadSelection() {
+  if (CS.mode === "filter") {
+    currentCampaignLeadFilter = {
+      all: true, segment_id: CS.allFilter.segment_id, status: CS.allFilter.status,
+      q: CS.allFilter.q, excluded_ids: Array.from(CS.excluded),
+    };
+    currentCampaignLeadIds = [];
+    currentCampaignLeadCount = csSelectedCount();
+  } else {
+    currentCampaignLeadFilter = null;
+    currentCampaignLeadIds = Array.from(CS.ids);
+    currentCampaignLeadCount = CS.ids.size;
+  }
   closeModal("lead-selector-modal");
   updateFbLeadCount();
-  showToast(`${currentCampaignLeadIds.length} lead${currentCampaignLeadIds.length===1?"":"s"} selected`);
+  const n = fbSelectedCount();
+  showToast(`${n.toLocaleString()} lead${n === 1 ? "" : "s"} selected — click Save Flow to keep it`);
 }
 
 /* ════════════════════════════════════════════════
@@ -5294,7 +5426,7 @@ function renderCampaigns() {
     const badgeCls = `badge badge-${c.status}`;
     const stats = c.stats || {sent:0, failed:0, pending:0};
     const stepCount = Math.max(0, (c.nodes||[]).length - 1);
-    const leadsCount = isTrigger ? (stats.leads_reached ?? (c.lead_ids ? c.lead_ids.length : 0)) : (c.lead_ids ? c.lead_ids.length : 0);
+    const leadsCount = isTrigger ? (stats.leads_reached ?? (c.lead_count || 0)) : (c.lead_count || 0);
     return `<div class="campaign-card" onclick="openFlowBuilder('${c._id}')">
       <div class="camp-header">
         <div class="camp-name">${esc(c.name)}</div>

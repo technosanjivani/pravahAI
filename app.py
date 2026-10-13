@@ -1316,7 +1316,7 @@ def clean_lead_payload(data):
     }
 
 
-def serialize_campaign(c):
+def serialize_campaign(c, include_ids=False):
     return {
         "_id": str(c["_id"]),
         "name": c.get("name", ""),
@@ -1324,7 +1324,9 @@ def serialize_campaign(c):
         "status": c.get("status", "draft"),
         "nodes": c.get("nodes", []),
         "edges": c.get("edges", []),
-        "lead_ids": c.get("lead_ids", []),
+        "lead_ids": c.get("lead_ids", []) if include_ids else [],
+        "lead_filter": c.get("lead_filter") or {},
+        "lead_count": int(c["lead_count"]) if c.get("lead_count") is not None else len(c.get("lead_ids", [])),
         "schedule_type": c.get("schedule_type", "now"),
         "scheduled_at": c.get("scheduled_at").isoformat() if c.get("scheduled_at") else None,
         "created_at": c.get("created_at").isoformat() if c.get("created_at") else None,
@@ -3233,6 +3235,44 @@ def _log_execution(owner_id, campaign_id, lead_id, lead_name, step_index, status
     })
 
 
+LAUNCH_CHUNK_SIZE = 100   # leads loaded into memory at a time while a campaign runs
+
+
+def campaign_lead_query(campaign, owner_id):
+    """Mongo query for the leads of a campaign. Works for both modes:
+    - hand-picked: campaign['lead_ids']
+    - "select all matching": campaign['lead_filter'] (segment/status/search minus excluded ids)
+    Returns None if nothing is selected."""
+    flt = campaign.get("lead_filter") or {}
+    if flt.get("all"):
+        query = {"owner_id": owner_id}
+        seg = flt.get("segment_id") or ""
+        if seg == "__none__":
+            query["segment_id"] = {"$in": ["", None]}
+        elif seg:
+            query["segment_id"] = seg
+        if flt.get("status") in LEAD_STATUSES:
+            query["status"] = flt["status"]
+        q_text = (flt.get("q") or "").strip()
+        if q_text:
+            safe = re.escape(q_text[:200])
+            query["$or"] = [
+                {"name": {"$regex": safe, "$options": "i"}},
+                {"business_name": {"$regex": safe, "$options": "i"}},
+                {"email": {"$regex": safe, "$options": "i"}},
+                {"phone": {"$regex": safe, "$options": "i"}},
+            ]
+        excluded = [ObjectId(x) for x in (flt.get("excluded_ids") or []) if ObjectId.is_valid(x)]
+        if excluded:
+            query["_id"] = {"$nin": excluded}
+        return query
+
+    ids = [ObjectId(x) for x in (campaign.get("lead_ids") or []) if ObjectId.is_valid(x)]
+    if not ids:
+        return None
+    return {"owner_id": owner_id, "_id": {"$in": ids}}
+
+
 def launch_campaign(campaign_id: str, owner_id: str):
     campaign = campaigns_col.find_one({"_id": ObjectId(campaign_id), "owner_id": owner_id})
     if not campaign:
@@ -3247,32 +3287,40 @@ def launch_campaign(campaign_id: str, owner_id: str):
     if not user:
         return False
 
-    lead_ids = campaign.get("lead_ids", [])
-    if not lead_ids:
+    query = campaign_lead_query(campaign, owner_id)
+    if not query:
         return False
-
-    leads = list(leads_col.find({
-        "_id": {"$in": [ObjectId(lid) for lid in lead_ids]},
-        "owner_id": owner_id
-    }))
+    total = leads_col.count_documents(query)
+    if not total:
+        return False
 
     campaigns_col.update_one(
         {"_id": campaign["_id"]},
         {"$set": {
             "status": "running",
             "last_run_at": datetime.utcnow(),
-            "stats": {"sent": 0, "failed": 0, "pending": len(leads)},
+            "stats": {"sent": 0, "failed": 0, "pending": total},
         }}
     )
 
     def run():
-        # Pacing is handled per-message inside execute_campaign_for_lead via
-        # wait_for_wa_slot(): max 25 DMs/hour, random 1.5–5 min gap after each DM,
-        # daily cap with warm-up (30 -> 70). A campaign simply resumes the next day
-        # when today's cap is reached.
-        for lead in leads:
-            execute_campaign_for_lead(campaign, lead, user, owner_id)
-            campaigns_col.update_one({"_id": campaign["_id"]}, {"$inc": {"stats.pending": -1}})
+        # Leads are streamed in small chunks (ordered by _id), so memory stays tiny even
+        # for 50k+ leads and no long-lived DB cursor can time out during long waits.
+        # Pacing is handled per-message inside execute_campaign_for_lead via wait_for_wa_slot().
+        last_id = None
+        while True:
+            page_q = dict(query)
+            if last_id is not None:
+                id_cond = dict(page_q.get("_id") or {})
+                id_cond["$gt"] = last_id
+                page_q["_id"] = id_cond
+            chunk = list(leads_col.find(page_q).sort("_id", 1).limit(LAUNCH_CHUNK_SIZE))
+            if not chunk:
+                break
+            for lead in chunk:
+                execute_campaign_for_lead(campaign, lead, user, owner_id)
+                campaigns_col.update_one({"_id": campaign["_id"]}, {"$inc": {"stats.pending": -1}})
+            last_id = chunk[-1]["_id"]
         campaigns_col.update_one({"_id": campaign["_id"]}, {"$set": {"status": "completed"}, "$unset": {"waiting_until": ""}})
 
     t = threading.Thread(target=run, daemon=True)
@@ -6985,7 +7033,7 @@ def api_get_campaign(campaign_id):
     except InvalidId: return jsonify({"error": "Invalid campaign id"}), 400
     c = campaigns_col.find_one({"_id": oid, "owner_id": current_user_id()})
     if not c: return jsonify({"error": "Campaign not found"}), 404
-    return jsonify({"campaign": serialize_campaign(c)})
+    return jsonify({"campaign": serialize_campaign(c, include_ids=True)})
 
 
 @app.route("/api/campaigns/<campaign_id>", methods=["PUT", "PATCH"])
@@ -7004,7 +7052,29 @@ def api_update_campaign(campaign_id):
             nodes = [DEFAULT_START_NODE] + nodes
         update["nodes"] = nodes
     if "edges" in data:       update["edges"]       = data["edges"]
-    if "lead_ids" in data:    update["lead_ids"]    = data["lead_ids"]
+    if "lead_ids" in data or "lead_filter" in data:
+        flt_in = data.get("lead_filter")
+        if isinstance(flt_in, dict) and flt_in.get("all"):
+            # "select all matching" mode: store only the filter, not 50k ids
+            excluded = [x for x in (flt_in.get("excluded_ids") or []) if isinstance(x, str) and ObjectId.is_valid(x)]
+            if len(excluded) > 5000:
+                return jsonify({"error": "Too many leads un-ticked. Narrow the filter instead."}), 400
+            seg = str(flt_in.get("segment_id") or "")[:40]
+            stat = flt_in.get("status") if flt_in.get("status") in LEAD_STATUSES else ""
+            new_filter = {
+                "all": True, "segment_id": seg, "status": stat,
+                "q": str(flt_in.get("q") or "")[:200], "excluded_ids": excluded,
+            }
+            q_sel = campaign_lead_query({"lead_filter": new_filter, "lead_ids": []}, current_user_id())
+            update["lead_filter"] = new_filter
+            update["lead_ids"] = []
+            update["lead_count"] = leads_col.count_documents(q_sel) if q_sel else 0
+        else:
+            ids = [x for x in (data.get("lead_ids") or []) if isinstance(x, str) and ObjectId.is_valid(x)]
+            ids = list(dict.fromkeys(ids))
+            update["lead_filter"] = {}
+            update["lead_ids"] = ids
+            update["lead_count"] = len(ids)
     win_fields, win_err = clean_send_window_payload(data)
     if win_err:
         return jsonify({"error": win_err}), 400
@@ -7154,6 +7224,26 @@ def api_campaign_logs(campaign_id):
     ).sort("executed_at", -1).limit(500))
     return jsonify({"logs": [serialize_execution(e) for e in logs]})
 
+
+@app.route("/api/campaigns/<campaign_id>/sample-leads", methods=["GET"])
+@login_required
+@owner_required
+def api_campaign_sample_leads(campaign_id):
+    """First few selected leads of a campaign (used by 'Send Test' and 'Preview with AI').
+    Never loads the whole selection."""
+    try: oid = ObjectId(campaign_id)
+    except InvalidId: return jsonify({"error": "Invalid campaign id"}), 400
+    c = campaigns_col.find_one({"_id": oid, "owner_id": current_user_id()})
+    if not c: return jsonify({"error": "Campaign not found"}), 404
+    try:
+        limit = max(1, min(int(request.args.get("limit", 20)), 50))
+    except ValueError:
+        limit = 20
+    query = campaign_lead_query(c, current_user_id())
+    if not query:
+        return jsonify({"leads": []})
+    rows = leads_col.find(query, {"name": 1, "phone": 1}).sort("_id", 1).limit(limit)
+    return jsonify({"leads": [{"_id": str(l["_id"]), "name": l.get("name", ""), "phone": l.get("phone", "")} for l in rows]})
 
 # ==================================================================
 # INTEGRATIONS / CREDENTIALS API  (owner only)
