@@ -3203,6 +3203,7 @@ def execute_campaign_for_lead(campaign, lead, user, owner_id):
                     db["pravah-call-campaigns"], db["pravah-calls"],
                     campaign_id=campaign_id,
                     send_window=window,
+                    did_id=(data.get("did_id") or None),
                 )
                 if call_result.get("success"):
                     _log_execution(owner_id, campaign_id, lead_id, lead.get("name", ""), current_id, "sent", "call")
@@ -7192,8 +7193,9 @@ def api_campaigns_call_readiness():
         if active_provider == "twilio":
             call_ready = has_twilio
         elif active_provider == "voicelink":
+            # any agent can dial with any outbound VoiceLink DID, so an agent only needs at least one DID to exist
             has_caller_id = bool(caller_ids_col.find_one({
-                "owner_id": owner_id, "agent_id": str(a["_id"]), "status": "active",
+                "owner_id": owner_id, "status": "active",
                 "provider": "voicelink", "direction": {"$in": ["outbound", "both"]},
             }))
             call_ready = has_voicelink_creds and has_caller_id
@@ -7207,10 +7209,16 @@ def api_campaigns_call_readiness():
             "_id": str(a["_id"]), "name": a.get("name", ""),
             "call_ready": call_ready,
         })
+    dids = [{"_id": str(r["_id"]), "number": r.get("number", ""), "label": r.get("label", "")}
+            for r in caller_ids_col.find({
+                "owner_id": owner_id, "provider": "voicelink", "status": "active",
+                "direction": {"$in": ["outbound", "both"]},
+            }).sort("created_at", 1)]
     return jsonify({
         "any_ready": any(a["call_ready"] for a in out),
         "active_provider": active_provider,
         "agents": out,
+        "dids": dids,
     })
 
 
@@ -9965,7 +9973,7 @@ def api_link_orphan_calls():
     return jsonify({"linked_calls": linked, "leads": leads_touched})
 
 
-def place_outbound_call(owner_id, lead, agent, voip, campaigns_col, calls_col, campaign_id=None, call_mode=None, send_window=None, extra_fields=None):
+def place_outbound_call(owner_id, lead, agent, voip, campaigns_col, calls_col, campaign_id=None, call_mode=None, send_window=None, extra_fields=None, did_id=None):
     raw_phone = lead.get("phone", "")
     to_number_e164 = _e164(raw_phone)
     if not to_number_e164:
@@ -10045,12 +10053,23 @@ def place_outbound_call(owner_id, lead, agent, voip, campaigns_col, calls_col, c
         }
 
     if active_provider == "voicelink":
-        caller_row = caller_ids_col.find_one({
-            "owner_id": owner_id, "agent_id": str(agent["_id"]), "status": "active",
-            "provider": "voicelink", "direction": {"$in": ["outbound", "both"]},
-        })
+        # DID priority: 1) DID picked for this call/campaign  2) DID assigned to the agent  3) any outbound VoiceLink DID
+        _vl_base = {"owner_id": owner_id, "status": "active", "provider": "voicelink",
+                    "direction": {"$in": ["outbound", "both"]}}
+        caller_row = None
+        if did_id:
+            try:
+                caller_row = caller_ids_col.find_one({**_vl_base, "_id": ObjectId(str(did_id))})
+            except (InvalidId, TypeError):
+                caller_row = None
+            if not caller_row:
+                return _fail("The selected VoiceLink number is not available (deleted, paused or not outbound)")
         if not caller_row:
-            return _fail("No VoiceLink caller ID assigned to this agent")
+            caller_row = caller_ids_col.find_one({**_vl_base, "agent_id": str(agent["_id"])})
+        if not caller_row:
+            caller_row = caller_ids_col.find_one(_vl_base, sort=[("created_at", 1)])
+        if not caller_row:
+            return _fail("No outbound VoiceLink number found. Add one in Settings → Call Settings")
         calls_col.update_one({"_id": inserted.inserted_id}, {"$set": {"from_number": caller_row["number"], "provider": "voicelink"}})
 
         voicelink_creds = voicelink_col.find_one({"owner_id": owner_id}) or {}
@@ -10216,6 +10235,7 @@ def init_eva(app, db, users_col, leads_col):
     def serialize_campaign(c):
         return {
             "_id": str(c["_id"]), "name": c.get("name", ""), "agent_id": c.get("agent_id", ""),
+            "did_id": c.get("did_id", ""),
             "lead_ids": c.get("lead_ids", []), "status": c.get("status", "draft"),
             "stats": c.get("stats", {"total": 0, "completed": 0, "failed": 0, "pending": 0}),
             "created_at": c.get("created_at").isoformat() if c.get("created_at") else None,
@@ -10623,6 +10643,7 @@ def init_eva(app, db, users_col, leads_col):
 
         doc = {
             "owner_id": current_user_id(), "name": name, "agent_id": agent_id,
+            "did_id": (data.get("did_id") or "").strip(),
             "lead_ids": data.get("lead_ids", []),
             "status": "scheduled" if schedule_type == "schedule" else "draft",
             "scheduled_at": scheduled_at,
@@ -10693,8 +10714,8 @@ def init_eva(app, db, users_col, leads_col):
 
         voip = voip_col.find_one({"owner_id": owner_id})
         has_twilio = bool(voip and voip.get("account_sid") and voip.get("auth_token") and voip.get("from_number"))
-        if not has_twilio and not _agent_has_vanisetu_number(owner_id, agent["_id"]):
-            return False, {"error": "Add a VaniSetu caller ID (or Twilio credentials) for this agent before launching calls"}
+        if not has_twilio and not campaign.get("did_id") and not _agent_has_vanisetu_number(owner_id, agent["_id"]):
+            return False, {"error": "Add a caller ID (or Twilio credentials), or pick a number for this campaign, before launching calls"}
 
         target = lead_ids_target if lead_ids_target is not None else (campaign.get("lead_ids") or "all")
         if target == "all" or not target:
@@ -10755,7 +10776,8 @@ def init_eva(app, db, users_col, leads_col):
                 while True:
                     wait_for_send_window(window, campaigns_col, campaign["_id"])
                     result = place_outbound_call(owner_id, lead, agent, voip, campaigns_col, calls_col,
-                                                 campaign_id=str(campaign["_id"]), send_window=window)
+                                                 campaign_id=str(campaign["_id"]), send_window=window,
+                                                 did_id=(campaign.get("did_id") or None))
                     if result.get("ivr_limit") == "daily":
                         now_ist = _now_ist()
                         midnight = datetime.combine(now_ist.date() + timedelta(days=1), datetime.min.time())
@@ -10884,13 +10906,13 @@ def init_eva(app, db, users_col, leads_col):
     @login_required
     @require_active_plan
     def api_test_call():
-        """Ad-hoc test call: no lead needs to exist in the DB — just an
-        agent, a name, and a phone number, typed straight from the dashboard.
+        """Ad-hoc test call: pick ANY agent and (optionally) ANY VoiceLink number.
         call_type: "ai" (live AI conversation) or "ivr" (play the agent's IVR recording)."""
         data = request.get_json(silent=True) or {}
         agent_id = data.get("agent_id")
         phone = (data.get("phone") or "").strip()
         name = (data.get("name") or "").strip() or "Test Lead"
+        did_id = (data.get("caller_id") or "").strip()
         call_mode = "ivr" if (data.get("call_type") or "ai").lower() == "ivr" else "ai"
 
         if not agent_id or not phone:
@@ -10907,18 +10929,19 @@ def init_eva(app, db, users_col, leads_col):
 
         voip = voip_col.find_one({"owner_id": current_user_id()})
         has_twilio = bool(voip and voip.get("account_sid") and voip.get("auth_token") and voip.get("from_number"))
-        if not has_twilio and not _agent_has_vanisetu_number(current_user_id(), agent["_id"]):
-            return jsonify({"error": "Add a VaniSetu caller ID (or Twilio credentials) for this agent first"}), 400
+        # a DID picked by hand makes the agent's own caller-ID assignment unnecessary
+        if not has_twilio and not did_id and not _agent_has_vanisetu_number(current_user_id(), agent["_id"]):
+            return jsonify({"error": "Pick a number to call from, or add a caller ID for this agent first"}), 400
 
         user = users_col.find_one({"_id": ObjectId(current_user_id())})
-        if get_remaining_minutes(user) <= 0:
+        if call_mode == "ai" and get_remaining_minutes(user) <= 0:
             return jsonify({"error": "You are out of Eva minutes"}), 400
 
         # Real lead: reuses the lead with this number if one exists, else creates it
         test_lead = find_or_create_lead_by_phone(current_user_id(), phone, name, source="test_call")
         result = place_outbound_call(
             current_user_id(), test_lead, agent, voip, campaigns_col, calls_col,
-            campaign_id=None, call_mode=call_mode,
+            campaign_id=None, call_mode=call_mode, did_id=(did_id or None),
         )
         if not result.get("success"):
             return jsonify({"error": result.get("error", "Could not place call")}), 400

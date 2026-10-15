@@ -1767,6 +1767,9 @@ body.nav-collapsed .collapse-btn svg { transform: rotate(180deg); }
                   </select>
                   <div class="ev-hint" id="ev-tc-type-hint">Eva talks to the person live using the selected agent.</div></div>
                 <div class="form-row"><label>Agent</label><select class="form-input" id="ev-tc-agent"></select></div>
+                <div class="form-row"><label>Call from (VoiceLink number)</label>
+                  <select class="form-input" id="ev-tc-did"><option value="">Auto — agent's assigned number</option></select>
+                  <div class="ev-hint">Any agent can call from any of your VoiceLink numbers. Numbers assigned to an agent in Call Settings still handle that agent's incoming calls.</div></div>
                 <div class="form-row"><label>Name</label><input class="form-input" id="ev-tc-name" placeholder="e.g. Rahul"></div>
                 <div class="form-row"><label>Phone number</label><input class="form-input" id="ev-tc-phone" placeholder="09876543210"><div class="ev-hint" id="ev-tc-hint">Enter as 0 followed by the 10-digit number — e.g. 09876543210.</div></div>
                 <div class="settings-actions" style="align-items:center;">
@@ -3458,7 +3461,7 @@ function addNode(type, x, y) {
   const defaults = {
     whatsapp:  { message: "", use_ai: false, ai_instructions: "" },
     email:     { provider: "default", subject: "", body: "", use_ai: false, ai_instructions: "" },
-    call:      { agent_id: "" },
+    call:      { agent_id: "", did_id: "" },
     wait:      { amount: 1, unit: "minutes" },
     condition: { field: "email", operator: "exists", value: "" },
   };
@@ -3625,7 +3628,15 @@ function inspectorFieldsHtml(node) {
           ${readyAgents.map(a => `<option value="${a._id}"${d.agent_id===a._id?" selected":""}>${esc(a.name)}</option>`).join("")}
         </select>
       </div>
-      <div class="vars-hint">Calls go out via <b>${esc(label)}</b> (your active calling provider), using this agent's own opening line & system prompt.</div>`;
+      ${callReadiness.active_provider === "voicelink" ? `
+      <div class="step-field">
+        <label>Call from (VoiceLink number)</label>
+        <select class="step-select" onchange="updateNodeData('${node.id}','did_id',this.value)">
+          <option value=""${!d.did_id?" selected":""}>Auto — agent's assigned number</option>
+          ${(callReadiness.dids || []).map(x => `<option value="${x._id}"${d.did_id===x._id?" selected":""}>${esc(x.number)}${x.label?" · "+esc(x.label):""}</option>`).join("")}
+        </select>
+      </div>` : ""}
+      <div class="vars-hint">Calls go out via <b>${esc(label)}</b> (your active calling provider), using this agent's own opening line & system prompt. You can use a different agent in each Call step, so several bots can run outbound.</div>`;
   }
   if (node.type === "wait") {
     return `
@@ -7236,7 +7247,7 @@ function evGoToPlan() {
 
 /* ── page enter + sub-nav ── */
 async function evOnEnter() {
-  await Promise.all([evLoadAgents(), evLoadProviderHint()]);
+  await Promise.all([evLoadAgents(), evLoadProviderHint(), evLoadTestCallDids()]);
 }
 function evSwitchTab(tab) {
   document.querySelectorAll('.ev-nav-item[data-tab]').forEach(n => n.classList.toggle('active', n.dataset.tab === tab));
@@ -7542,6 +7553,17 @@ function evRenderTestCallAgents() {
     ? "Eva plays the agent's IVR recording, waits ~5s for a reply, then hangs up. Only agents with an IVR recording are listed. VoiceLink only."
     : 'Eva talks to the person live using the selected agent.';
 }
+async function evLoadTestCallDids() {
+  const sel = evEl('ev-tc-did');
+  if (!sel) return;
+  try {
+    const d = await evApi('/api/dialer/config');
+    const keep = sel.value;
+    sel.innerHTML = `<option value="">Auto — agent's assigned number</option>` +
+      (d.dids || []).map(x => `<option value="${x._id}">${esc(x.number)}${x.label ? ' · ' + esc(x.label) : ''}</option>`).join('');
+    if (keep) sel.value = keep;
+  } catch { /* silent */ }
+}
 async function evLoadProviderHint() {
   try {
     const d = await evApi('/api/voip');
@@ -7563,7 +7585,7 @@ async function evSendTestCall(e) {
   const st = evEl('ev-tc-status');
   st.textContent = 'Calling…';
   try {
-    await evApi('/api/test-call', { method: 'POST', body: JSON.stringify({ agent_id, name, phone, call_type }) });
+    await evApi('/api/test-call', { method: 'POST', body: JSON.stringify({ agent_id, name, phone, call_type, caller_id: evEl('ev-tc-did').value }) });
     st.textContent = 'Call placed ✓ — check this lead\'s Call Logs';
     showToast(call_type === 'ivr' ? 'IVR call placed' : 'Call placed', 'success');
     setTimeout(() => st.textContent = '', 4000);
