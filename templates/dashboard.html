@@ -705,6 +705,16 @@ body.nav-collapsed .collapse-btn svg { transform: rotate(180deg); }
 }
 @media (max-width: 900px) { .collapse-btn { display: none; } }
 
+/* Hard refresh button (top bar) */
+.refresh-btn { display:flex; align-items:center; justify-content:center; width:36px; height:36px; border-radius:var(--radius-sm);
+  background:var(--bg-hover); border:1px solid var(--border); cursor:pointer; color:var(--text-h); flex-shrink:0; transition: background .2s, transform .2s; }
+.refresh-btn:hover { background:#dbe9fc; }
+.refresh-btn:active { transform: scale(.94); }
+.refresh-btn svg { width:17px; height:17px; }
+.refresh-btn.spinning svg { animation: refreshSpin .7s linear infinite; }
+.refresh-btn[disabled] { opacity:.7; cursor:wait; }
+@keyframes refreshSpin { to { transform: rotate(360deg); } }
+
 /* ═════════ LEAD WORKSPACE ═════════ */
 .ld-grid { display:grid; grid-template-columns:minmax(0,1fr) 300px; gap:18px; align-items:start; }
 .ld-noLead .ld-grid { grid-template-columns: 1fr; }
@@ -978,6 +988,9 @@ body.nav-collapsed .collapse-btn svg { transform: rotate(180deg); }
     </button>
     <button class="ham-btn" onclick="openSidebar()">
       <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><line x1="4" y1="7" x2="20" y2="7"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="17" x2="20" y2="17"/></svg>
+    </button>
+    <button class="refresh-btn" id="hard-refresh-btn" onclick="hardRefresh()" title="Hard refresh (clears cache, same as Ctrl+Shift+R)">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>
     </button>
     <div class="minutes-pill" id="ev-minutes-pill" onclick="evGoToPlan()" title="Eva minutes remaining — click to view plan">
       <span>Eva minutes</span>
@@ -6806,6 +6819,29 @@ function renderWbapiQr(qr) {
    SIDEBAR COLLAPSE
 ════════════════════════════════════════════════ */
 if (localStorage.getItem('navCollapsed') === '1') document.body.classList.add('nav-collapsed');
+/* Hard refresh — clears caches + re-downloads the page, like Ctrl+Shift+R */
+async function hardRefresh() {
+  // a live Dialer call would be dropped by a reload, so ask first
+  if (typeof DL !== 'undefined' && DL.active && !confirm('A call is in progress. Refreshing will end it. Continue?')) return;
+  const btn = document.getElementById('hard-refresh-btn');
+  if (btn) { btn.disabled = true; btn.classList.add('spinning'); }
+  try {
+    // 1) clear every Cache Storage entry (service-worker caches)
+    if (window.caches && caches.keys) {
+      const keys = await caches.keys();
+      await Promise.all(keys.map(k => caches.delete(k)));
+    }
+    // 2) ask the service worker to fetch its newest version (no unregister, so push notifications keep working)
+    if ('serviceWorker' in navigator) {
+      const regs = await navigator.serviceWorker.getRegistrations();
+      await Promise.all(regs.map(r => r.update().catch(() => {})));
+    }
+    // 3) force the browser to re-download this page and replace the HTTP-cache copy
+    await fetch(location.href, { cache: 'reload', credentials: 'same-origin' }).catch(() => {});
+  } catch (e) { /* even if something fails, still reload below */ }
+  location.reload();
+}
+
 function toggleNav() {
   const c = document.body.classList.toggle('nav-collapsed');
   localStorage.setItem('navCollapsed', c ? '1' : '0');
