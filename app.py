@@ -375,6 +375,71 @@ def sarvam_ivr_tts(text: str, gender: str, speed: float, language: str = "auto")
         return {"success": False, "error": f"Sarvam TTS error: {e}"}
 
 
+def sarvam_clone_tts(text: str, voice_id: str, lang_code: str, sample_rate: int = 22050) -> dict:
+    """Cloned-voice TTS via Sarvam's clone websocket. Returns {"success", "audio" (WAV bytes)}.
+    Needs:  pip install websocket-client"""
+    if not SARVAM_API_KEY:
+        return {"success": False, "error": "SARVAM_API_KEY is not set in Pravah's .env"}
+    try:
+        import websocket as _ws_lib
+    except ImportError:
+        return {"success": False, "error": "Server is missing 'websocket-client' (pip install websocket-client)"}
+    ws = None
+    try:
+        ws = _ws_lib.create_connection(
+            "wss://api.sarvam.ai/voices/clone/ws?send_completion_event=true",
+            header=[f"api-subscription-key: {SARVAM_API_KEY}"],
+            subprotocols=[f"api-subscription-key.{SARVAM_API_KEY}"],
+            timeout=40,
+        )
+        ws.send(json.dumps({"type": "config", "data": {
+            "target_language_code": lang_code, "voice_id": voice_id,
+            "output_audio_codec": "linear16", "speech_sample_rate": str(sample_rate),
+        }}))
+        ws.send(json.dumps({"type": "text", "data": {"text": text}}))
+        ws.send(json.dumps({"type": "flush"}))
+        pcm, carry, first = bytearray(), b"", True
+        while True:
+            raw = ws.recv()
+            if not raw:
+                break
+            msg = json.loads(raw)
+            mtype = msg.get("type")
+            if mtype == "audio":
+                b = base64.b64decode(msg["data"]["audio"])
+                if first:
+                    first = False
+                    if b[:4] == b"RIFF":
+                        b = b[44:]
+                b = carry + b
+                if len(b) % 2:
+                    carry, b = b[-1:], b[:-1]
+                else:
+                    carry = b""
+                pcm.extend(b)
+            elif mtype == "event":
+                if (msg.get("data") or {}).get("event_type") == "final":
+                    break
+            elif mtype == "error":
+                return {"success": False, "error": (msg.get("data") or {}).get("message", "Sarvam clone TTS error")}
+        if not pcm:
+            return {"success": False, "error": "Cloned voice returned no audio"}
+        buf = io.BytesIO()
+        with wave.open(buf, "wb") as wf:
+            wf.setnchannels(1)
+            wf.setsampwidth(2)
+            wf.setframerate(sample_rate)
+            wf.writeframes(bytes(pcm))
+        return {"success": True, "audio": buf.getvalue()}
+    except Exception as e:
+        return {"success": False, "error": f"Cloned voice TTS error: {e}"}
+    finally:
+        try:
+            if ws:
+                ws.close()
+        except Exception:
+            pass
+
 def _ensure_cloudinary_ready() -> bool:
     if not cloudinary.config().cloud_name and os.getenv("CLOUDINARY_CLOUD_NAME"):
         cloudinary.config(
@@ -3927,6 +3992,7 @@ def api_public_widget_config(public_id):
         "agent": {
             "name": agent.get("name", ""),
             "system_prompt": agent_system_prompt,
+            "cloned_voice_id": agent.get("cloned_voice_id", ""),
             "gender": agent.get("gender", "female"),
             "language": agent.get("language", "auto"),
             "speaker": agent.get("speaker", ""),
@@ -6603,6 +6669,7 @@ def api_eva_webhook_inbound_call():
         "agent": {
             "name": agent.get("name", ""),
             "system_prompt": agent_system_prompt,
+            "cloned_voice_id": agent.get("cloned_voice_id", ""),
             "gender": agent.get("gender", "female"),
             "language": agent.get("language", "auto"),
             "speaker": agent.get("speaker", ""),
@@ -9798,10 +9865,13 @@ def request_call_from_eva_vanisetu(call_id, to_number, caller_id, agent, lead, o
                 "agent": {
                     "name": agent.get("name", ""),
                     "system_prompt": agent_system_prompt,
+                    "cloned_voice_id": agent.get("cloned_voice_id", ""),
                     "gender": agent.get("gender", "female"),
                     "language": agent.get("language", "auto"),
                     "speaker": agent.get("speaker", ""),
                     "opening_line": agent.get("opening_line", ""),
+                    "opening_audio_url": agent.get("opening_audio_url", ""),
+                    "opening_audio_text": agent.get("opening_audio_text", ""),
                     "min_duration_secs": agent.get("min_duration_secs", 20),
                     "max_duration_secs": agent.get("max_duration_secs", 180),
                 },
@@ -9869,10 +9939,13 @@ def request_call_from_eva_voicelink(call_id, to_number, did_number, voicelink_cr
                 "agent": {
                     "name": agent.get("name", ""),
                     "system_prompt": agent_system_prompt,
+                    "cloned_voice_id": agent.get("cloned_voice_id", ""),
                     "gender": agent.get("gender", "female"),
                     "language": agent.get("language", "auto"),
                     "speaker": agent.get("speaker", ""),
                     "opening_line": agent.get("opening_line", ""),
+                    "opening_audio_url": agent.get("opening_audio_url", ""),
+                    "opening_audio_text": agent.get("opening_audio_text", ""),
                     "min_duration_secs": agent.get("min_duration_secs", 20),
                     "max_duration_secs": agent.get("max_duration_secs", 180),
                 },
@@ -10233,6 +10306,7 @@ def init_eva(app, db, users_col, leads_col):
             "ivr_gender": a.get("ivr_gender", "female"),
             "ivr_speed": a.get("ivr_speed", 1.0),
             "ivr_language": a.get("ivr_language", "auto"),
+            "ivr_voice_clone_id": a.get("ivr_voice_clone_id", ""),
             # ---- Opening-line audio ----
             "opening_audio_url": a.get("opening_audio_url", ""),
             "opening_audio_text": a.get("opening_audio_text", ""),
@@ -10533,13 +10607,24 @@ def init_eva(app, db, users_col, leads_col):
         if len(text) > IVR_MAX_TEXT_CHARS:
             return jsonify({"error": f"Text is too long (max {IVR_MAX_TEXT_CHARS} characters)"}), 400
 
-        tts = sarvam_ivr_tts(text, gender, speed, language)
+        clone_id = (data.get("voice_clone_id") or "").strip()
+        vc = resolve_voice_clone(current_user_id(), clone_id) if clone_id else None
+        if clone_id and not vc:
+            return jsonify({"error": "Selected cloned voice no longer exists"}), 400
+
+        if vc:
+            lang_code = sarvam_lang_code(language, text, default=vc.get("language", "hi-IN"))
+            tts = sarvam_clone_tts(text, vc["voice_id"], lang_code)
+            gender = vc.get("gender", gender)
+        else:
+            tts = sarvam_ivr_tts(text, gender, speed, language)
         if not tts.get("success"):
             return jsonify({"error": tts.get("error", "TTS failed")}), 400
 
         saved, err = _ivr_store_audio(oid, agent, tts["audio"], {
             "ivr_source": "tts", "ivr_text": text, "ivr_gender": gender,
             "ivr_speed": speed, "ivr_language": language,
+            "ivr_voice_clone_id": vc["id"] if vc else "",
         })
         if err:
             return jsonify({"error": err}), 400
@@ -10703,6 +10788,28 @@ def init_eva(app, db, users_col, leads_col):
         }
         users_col.update_one({"_id": ObjectId(owner_id)}, {"$push": {"cloned_voices": entry}})
         return jsonify({"voice": {"id": entry["id"], "name": name, "gender": gender, "language": language}}), 201
+
+    @app.route("/api/voice-clones/<clone_id>/preview", methods=["POST"])
+    @login_required
+    @limiter.limit("30 per hour")
+    def api_preview_voice_clone(clone_id):
+        """Generates a short preview in the cloned voice (nothing is saved).
+        Optional body {"text": "..."}; default is a Hinglish intro sentence."""
+        vc = resolve_voice_clone(current_user_id(), clone_id)
+        if not vc:
+            return jsonify({"error": "Voice not found"}), 404
+        data = request.get_json(silent=True) or {}
+        text = (data.get("text") or "").strip()[:IVR_MAX_TEXT_CHARS]
+        if not text:
+            verb = "bol rahi hoon" if vc.get("gender") == "female" else "bol raha hoon"
+            text = f"Hello, main {vc.get('name', '')} {verb}, aapke dwara clone ki gayi aawaz mein."
+        language = data.get("language") if data.get("language") in AGENT_LANGUAGE_CHOICES else "auto"
+        lang_code = sarvam_lang_code(language, text, default=vc.get("language", "hi-IN"))
+        res = sarvam_clone_tts(text, vc["voice_id"], lang_code)
+        if not res.get("success"):
+            return jsonify({"error": res.get("error", "Preview failed")}), 400
+        return Response(res["audio"], mimetype="audio/wav")
+
 
     @app.route("/api/voice-clones/<clone_id>", methods=["DELETE"])
     @login_required

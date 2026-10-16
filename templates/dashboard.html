@@ -1725,15 +1725,25 @@ body.nav-collapsed .collapse-btn svg { transform: rotate(180deg); }
                         </optgroup>
                       </select>
                       <div class="ev-hint">Write the IVR text in this language's own script (e.g. Gujarati text in Gujarati letters). The lead's reply is also understood in this language.</div></div>
+                                        <div class="form-row" style="margin-top:12px;"><label>Voice</label>
+                      <select class="form-input" id="ev-ivr-voice" onchange="evIvrOnVoiceChange()"></select>
+                      <div class="ev-hint" id="ev-ivr-voice-hint">Standard AI voice. Create your own in Eva → Voice Clone.</div></div>
                     <div class="form-row" style="margin-top:12px;"><label>IVR text</label>
                       <textarea class="form-input" id="ev-ivr-text" rows="6" style="resize:vertical;" placeholder="Namaste! This is a quick call from ABC Realty. Are you still looking for a 2BHK? Please say yes or no."></textarea>
                       <div class="ev-hint">Same audio is played to every lead (merge tags like {{name}} are not supported).</div></div>
                     <div class="st-two" style="grid-template-columns:1fr 1fr;">
-                      <div class="form-row"><label>Voice</label><select class="form-input" id="ev-ivr-gender"><option value="female">Female</option><option value="male">Male</option></select></div>
+                      <div class="form-row"><label>Gender</label><select class="form-input" id="ev-ivr-gender"><option value="female">Female</option><option value="male">Male</option></select></div>
                       <div class="form-row"><label>Speed <b id="ev-ivr-speed-val" style="color:var(--accent-1);">1.00×</b></label><input type="range" id="ev-ivr-speed" min="0.5" max="1.5" step="0.05" value="1" oninput="evUpdateIvrSpeed()" style="width:100%;accent-color:var(--accent-1);"></div>
                     </div>
-                    <button class="btn btn-primary btn-sm" id="ev-ivr-gen-btn" onclick="evIvrGenerate()">🎙 Generate audio</button>
-                    <div class="ev-hint" style="margin-top:8px;">Regenerating replaces (and deletes) the current audio.</div>
+                    <div style="display:flex;gap:10px;flex-wrap:wrap;">
+                      <button class="btn btn-primary btn-sm" id="ev-ivr-gen-btn" onclick="evIvrGenerate()">🎙 Generate audio</button>
+                      <button class="btn btn-ghost btn-sm" id="ev-ivr-prev-btn" onclick="evIvrPreview()">▶ Preview cloned voice</button>
+                    </div>
+                    <div id="ev-ivr-prev-wrap" style="display:none;margin-top:12px;">
+                      <b style="font-size:11px;color:var(--text-b);text-transform:uppercase;letter-spacing:.05em;">Voice preview (not saved)</b>
+                      <audio id="ev-ivr-prev-audio" controls style="width:100%;margin-top:6px;"></audio>
+                    </div>
+                    <div class="ev-hint" style="margin-top:8px;">Regenerating replaces (and deletes) the current audio. After generating, the saved audio appears in "Current IVR audio" above so you can listen to it.</div>
                   </div>
                   <div>
                     <div class="st-subtitle">2 · Use your own voice</div>
@@ -7688,6 +7698,8 @@ function evOnIvrAgentChange() {
   evEl('ev-ivr-speed').value = (a && a.ivr_speed) ? a.ivr_speed : 1;
   evUpdateIvrSpeed();
   evIvrResetRecording();
+  const vs = evEl('ev-ivr-voice'); if (vs) vs.value = '';
+  evIvrFillVoiceSelect();
   evIvrRenderCurrent();
 }
 function evUpdateIvrSpeed() {
@@ -7726,12 +7738,67 @@ async function evIvrGenerate() {
     const d = await evApi(`/api/agents/${a._id}/ivr/generate`, { method: 'POST', body: JSON.stringify({
       text, gender: evEl('ev-ivr-gender').value, language: evEl('ev-ivr-language').value,
       speed: parseFloat(evEl('ev-ivr-speed').value),
+      voice_clone_id: evEl('ev-ivr-voice').value || '',
     })});
     evIvrReplaceAgent(d.agent);
-    showToast('IVR audio generated & saved', 'success');
+    showToast('IVR audio generated & saved — listen below in "Current IVR audio"', 'success');
   } catch (e) { showToast(e.message, 'error'); }
   finally { btn.disabled = false; evIvrRenderCurrent(); }
 }
+
+function evIvrSampleText(v) {
+  const verb = v.gender === 'female' ? 'bol rahi hoon' : 'bol raha hoon';
+  return `Hello, main ${v.name} ${verb}, aapke dwara clone ki gayi aawaz mein.`;
+}
+
+function evIvrFillVoiceSelect() {
+  const sel = evEl('ev-ivr-voice');
+  if (!sel) return;
+  const a = evIvrAgent();
+  const want = sel.value || (a ? (a.ivr_voice_clone_id || '') : '');
+  sel.innerHTML = `<option value="">Standard AI voice</option>` +
+    VC_LIST.map(v => `<option value="${v.id}">🧬 ${esc(v.name)} (${v.gender === 'male' ? 'Male' : 'Female'})</option>`).join('');
+  sel.value = VC_LIST.find(v => v.id === want) ? want : '';
+  evIvrOnVoiceChange(true);
+}
+
+function evIvrOnVoiceChange(silent) {
+  const v = VC_LIST.find(x => x.id === evEl('ev-ivr-voice').value);
+  const g = evEl('ev-ivr-gender'), sp = evEl('ev-ivr-speed');
+  const hint = evEl('ev-ivr-voice-hint'), prev = evEl('ev-ivr-prev-btn');
+  if (v) {
+    g.value = v.gender; g.disabled = true; sp.disabled = true;
+    prev.style.display = '';
+    hint.textContent = `Cloned voice "${v.name}". Gender is locked to the voice and speed isn't adjustable.`;
+    if (silent !== true && !evEl('ev-ivr-text').value.trim()) evEl('ev-ivr-text').value = evIvrSampleText(v);
+  } else {
+    g.disabled = false; sp.disabled = false;
+    prev.style.display = 'none';
+    evEl('ev-ivr-prev-wrap').style.display = 'none';
+    hint.textContent = 'Standard AI voice. Create your own in Eva → Voice Clone.';
+  }
+}
+
+async function evIvrPreview() {
+  const vid = evEl('ev-ivr-voice').value;
+  if (!vid) { showToast('Select a cloned voice to preview', 'error'); return; }
+  const btn = evEl('ev-ivr-prev-btn');
+  btn.disabled = true; const old = btn.textContent; btn.textContent = 'Generating preview…';
+  try {
+    const res = await fetch(`/api/voice-clones/${vid}/preview`, {
+      method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({ text: evEl('ev-ivr-text').value.trim(), language: evEl('ev-ivr-language').value }),
+    });
+    if (!res.ok) { const d = await res.json().catch(() => ({})); throw new Error(d.error || 'Preview failed'); }
+    const blob = await res.blob();
+    const audio = evEl('ev-ivr-prev-audio');
+    audio.src = URL.createObjectURL(blob);
+    evEl('ev-ivr-prev-wrap').style.display = 'block';
+    audio.play().catch(() => {});
+  } catch (e) { showToast(e.message, 'error'); }
+  finally { btn.disabled = false; btn.textContent = old; }
+}
+
 async function evSaveIvrEnabled() {
   const a = evIvrAgent();
   if (!a) return;
@@ -7895,6 +7962,7 @@ async function vcLoad() {
     const a = EV_AGENTS.find(x => x._id === EV_EDITING_ID) || null;
     vcFillAgentVoiceSelect(a, keep);
   }
+  evIvrFillVoiceSelect();   // IVR voice dropdown
 }
 
 function vcRenderList() {
