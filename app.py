@@ -865,12 +865,14 @@ _last_ai_call_time = {}  # owner_id -> epoch seconds
 #   * daily cap with warm-up: day 1 = 30, +4 per day, 70 max from day 10
 # Shared by every campaign (manual + trigger) of the same owner.
 # ----------------------------------
-WA_HOURLY_MAX    = int(os.getenv("WA_HOURLY_MAX", "25"))
-WA_DAILY_START   = int(os.getenv("WA_DAILY_START", "30"))    # day-1 limit
-WA_DAILY_MAX     = int(os.getenv("WA_DAILY_MAX", "70"))      # limit after warm-up
-WA_WARMUP_DAYS   = int(os.getenv("WA_WARMUP_DAYS", "10"))
-WA_GAP_MIN_SECS  = int(os.getenv("WA_GAP_MIN_SECS", "90"))   # 1.5 min
-WA_GAP_MAX_SECS  = int(os.getenv("WA_GAP_MAX_SECS", "300"))  # 5 min
+WA_DAILY_MAX      = int(os.getenv("WA_DAILY_MAX", "100"))        # hard cap: messages per IST day
+WA_DAILY_START    = int(os.getenv("WA_DAILY_START", str(WA_DAILY_MAX)))  # set lower (e.g. 30) if you want a warm-up
+WA_WARMUP_DAYS    = int(os.getenv("WA_WARMUP_DAYS", "10"))
+WA_BATCH_SIZE     = int(os.getenv("WA_BATCH_SIZE", "25"))        # messages per "turn"
+WA_GAP_MIN_SECS   = int(os.getenv("WA_GAP_MIN_SECS", "40"))      # random gap between two messages in a turn
+WA_GAP_MAX_SECS   = int(os.getenv("WA_GAP_MAX_SECS", "150"))
+WA_BATCH_REST_MIN = float(os.getenv("WA_BATCH_REST_MIN", "15"))  # minutes of rest after every full turn
+WA_BATCH_REST_MAX = float(os.getenv("WA_BATCH_REST_MAX", "30"))
 
 wa_send_state_col = db["pravah-wa-send-state"]
 try:
@@ -880,14 +882,34 @@ except Exception:
 _wa_slot_lock = threading.Lock()
 
 
+class CampaignStopped(Exception):
+    """Raised inside a campaign worker when its campaign was deleted."""
+
+
+def campaign_pause_gate(campaign_oid) -> bool:
+    """Blocks while the campaign is PAUSED. Returns False if the campaign no longer exists."""
+    while True:
+        try:
+            c = campaigns_col.find_one({"_id": campaign_oid}, {"status": 1})
+        except Exception:
+            time.sleep(5)
+            continue
+        if not c:
+            return False
+        if c.get("status") != "paused":
+            return True
+        time.sleep(3)
+
+
 def wa_daily_cap_for_day(days_since_start: int) -> int:
-    """day 0 -> 30, day 1 -> 34, day 2 -> 38 ... day 10+ -> 70"""
+    """Flat 100/day by default. If WA_DAILY_START < WA_DAILY_MAX it ramps up over WA_WARMUP_DAYS."""
     step = (WA_DAILY_MAX - WA_DAILY_START) / max(1, WA_WARMUP_DAYS)
     return int(min(WA_DAILY_MAX, round(WA_DAILY_START + step * max(0, days_since_start))))
 
 
 def _wa_try_reserve(owner_id: str):
-    """Atomically tries to reserve ONE send slot. Returns (ok, wait_secs, reason)."""
+    """Atomically tries to reserve ONE send slot. Returns (ok, wait_secs, reason).
+    reason: 'daily' (day cap hit) | 'batch' (resting after a full turn of 25) | 'gap' (short random gap)."""
     now = datetime.utcnow()
     today = _now_ist().strftime("%Y-%m-%d")
     with _wa_slot_lock:
@@ -896,15 +918,17 @@ def _wa_try_reserve(owner_id: str):
             try:
                 wa_send_state_col.insert_one({
                     "owner_id": owner_id, "warmup_start": today, "day": today,
-                    "sent_today": 0, "recent": [], "next_send_at": None,
+                    "sent_today": 0, "in_batch": 0, "resting": False, "next_send_at": None,
                 })
             except Exception:
                 pass
             st = wa_send_state_col.find_one({"owner_id": owner_id}) or {
-                "warmup_start": today, "day": today, "sent_today": 0, "recent": [], "next_send_at": None,
+                "warmup_start": today, "day": today, "sent_today": 0, "in_batch": 0,
+                "resting": False, "next_send_at": None,
             }
 
         sent_today = int(st.get("sent_today", 0)) if st.get("day") == today else 0
+        in_batch = int(st.get("in_batch", 0) or 0)
         try:
             days_since = (datetime.strptime(today, "%Y-%m-%d") - datetime.strptime(st.get("warmup_start", today), "%Y-%m-%d")).days
         except Exception:
@@ -917,31 +941,34 @@ def _wa_try_reserve(owner_id: str):
             midnight = datetime.combine(now_ist.date() + timedelta(days=1), datetime.min.time())
             return False, (midnight - now_ist).total_seconds() + 30, "daily"
 
-        # 2) hourly cap (rolling 60 min)
-        recent = [t for t in (st.get("recent") or []) if now - t < timedelta(hours=1)]
-        if len(recent) >= WA_HOURLY_MAX:
-            return False, (min(recent) + timedelta(hours=1) - now).total_seconds() + 5, "hourly"
-
-        # 3) random gap since the previous DM
+        # 2) random gap (or long rest after a full turn) since the previous message
         nxt = st.get("next_send_at")
         if nxt and nxt > now:
-            return False, (nxt - now).total_seconds(), "gap"
+            return False, (nxt - now).total_seconds(), ("batch" if st.get("resting") else "gap")
 
-        # reserve the slot
-        recent.append(now)
+        # 3) reserve this slot
+        in_batch += 1
+        if in_batch >= WA_BATCH_SIZE:            # turn finished -> long rest
+            in_batch, resting = 0, True
+            delay = random.uniform(WA_BATCH_REST_MIN, WA_BATCH_REST_MAX) * 60
+        else:
+            resting = False
+            delay = random.uniform(WA_GAP_MIN_SECS, WA_GAP_MAX_SECS)
         wa_send_state_col.update_one({"owner_id": owner_id}, {"$set": {
-            "day": today, "sent_today": sent_today + 1, "recent": recent,
-            "next_send_at": now + timedelta(seconds=random.uniform(WA_GAP_MIN_SECS, WA_GAP_MAX_SECS)),
+            "day": today, "sent_today": sent_today + 1, "in_batch": in_batch,
+            "resting": resting, "next_send_at": now + timedelta(seconds=delay),
         }})
         return True, 0, ""
 
 
 def wait_for_wa_slot(owner_id: str, window: dict, campaign_oid=None):
     """Blocks the campaign thread until it is SAFE to send the next cold DM
-    (inside send window + under hourly/daily caps + random gap passed)."""
+    (inside send window + campaign not paused + under daily cap + gap/rest passed)."""
     announced = False
     while True:
         wait_for_send_window(window, campaigns_col, campaign_oid)
+        if campaign_oid is not None and not campaign_pause_gate(campaign_oid):
+            raise CampaignStopped()
         ok, wait, why = _wa_try_reserve(owner_id)
         if ok:
             if announced and campaign_oid is not None:
@@ -950,7 +977,7 @@ def wait_for_wa_slot(owner_id: str, window: dict, campaign_oid=None):
                 except Exception:
                     pass
             return
-        if why in ("daily", "hourly") and campaign_oid is not None and not announced:
+        if why in ("daily", "batch") and campaign_oid is not None:
             try:
                 campaigns_col.update_one({"_id": campaign_oid}, {"$set": {
                     "waiting_until": datetime.utcnow() + timedelta(seconds=wait)}})
@@ -3111,6 +3138,9 @@ def execute_campaign_for_lead(campaign, lead, user, owner_id):
 
     while current_id and hops < 200:  # safety cap against accidental loops
         hops += 1
+        # ⏸ nothing (WhatsApp / email / call) executes while the campaign is paused
+        if not campaign.get("trigger_enabled") and not campaign_pause_gate(campaign["_id"]):
+            raise CampaignStopped()   # campaign was deleted
         node = nodes.get(current_id)
         if not node:
             break
@@ -3159,38 +3189,9 @@ def execute_campaign_for_lead(campaign, lead, user, owner_id):
 
                 message = render_template_vars(message, lead)
 
-                # 🛡️ SAFE SENDING: waits for send window + max 25/hour + random 1.5–5 min gap
-                # + daily cap with warm-up (30 on day 1 -> 70 after 10 days)
+                # 🛡️ SAFE SENDING: send window + not paused + 100/day + 25 per turn + random gaps
                 wait_for_wa_slot(owner_id, window, campaign["_id"])
 
-                # Campaign WhatsApp ALWAYS goes through Wirebase API (number auto-fixed to +91XXXXXXXXXX)
-                send_result = send_whatsapp_campaign(user, phone, message)
-                if send_result.get("success"):
-                    messages_col.insert_one({
-                        "owner_id": owner_id, "lead_id": lead_id, "direction": "out",
-                        "channel": "wbapi", "text": message, "created_at": datetime.utcnow(),
-                    })
-                    _log_execution(owner_id, campaign_id, lead_id, lead.get("name", ""), current_id, "sent", "whatsapp")
-                    _bump_campaign_stat(campaign["_id"], "sent")
-                else:
-                    _log_execution(owner_id, campaign_id, lead_id, lead.get("name", ""), current_id, "failed", "whatsapp", send_result.get("error", "Send failed"))
-                    _bump_campaign_stat(campaign["_id"], "failed")
-
-            current_id = _find_next_node(edges_by_source, current_id)
-
-            if data.get("use_ai"):
-                throttle_ai_call(owner_id)
-                ai_result = generate_ai_content(lead, "whatsapp", data.get("ai_instructions", ""), ai_wa_prompt)
-                if ai_result.get("success"):
-                    message = ai_result.get("message", message)
-
-            message = render_template_vars(message, lead)
-
-            if not phone:
-                _log_execution(owner_id, campaign_id, lead_id, lead.get("name", ""), current_id, "failed", "whatsapp", "Lead has no phone number")
-                _bump_campaign_stat(campaign["_id"], "failed")
-            else:
-                # Campaign WhatsApp ALWAYS goes through Wirebase API (number auto-fixed to +91XXXXXXXXXX)
                 send_result = send_whatsapp_campaign(user, phone, message)
                 if send_result.get("success"):
                     messages_col.insert_one({
@@ -3375,23 +3376,32 @@ def launch_campaign(campaign_id: str, owner_id: str):
     )
 
     def run():
-        # Leads are streamed in small chunks (ordered by _id), so memory stays tiny even
-        # for 50k+ leads and no long-lived DB cursor can time out during long waits.
-        # Pacing is handled per-message inside execute_campaign_for_lead via wait_for_wa_slot().
+        # Leads are streamed in small chunks (ordered by _id), so memory stays tiny even for 50k+ leads.
         last_id = None
-        while True:
-            page_q = dict(query)
-            if last_id is not None:
-                id_cond = dict(page_q.get("_id") or {})
-                id_cond["$gt"] = last_id
-                page_q["_id"] = id_cond
-            chunk = list(leads_col.find(page_q).sort("_id", 1).limit(LAUNCH_CHUNK_SIZE))
-            if not chunk:
-                break
-            for lead in chunk:
-                execute_campaign_for_lead(campaign, lead, user, owner_id)
-                campaigns_col.update_one({"_id": campaign["_id"]}, {"$inc": {"stats.pending": -1}})
-            last_id = chunk[-1]["_id"]
+        try:
+            while True:
+                page_q = dict(query)
+                if last_id is not None:
+                    id_cond = dict(page_q.get("_id") or {})
+                    id_cond["$gt"] = last_id
+                    page_q["_id"] = id_cond
+                chunk = list(leads_col.find(page_q).sort("_id", 1).limit(LAUNCH_CHUNK_SIZE))
+                if not chunk:
+                    break
+                for lead in chunk:
+                    if not campaign_pause_gate(campaign["_id"]):   # blocks while paused
+                        return                                      # campaign deleted
+                    try:
+                        execute_campaign_for_lead(campaign, lead, user, owner_id)
+                    except CampaignStopped:
+                        return
+                    except Exception as e:
+                        log("CAMPAIGN", f"{campaign_id}: lead {lead.get('_id')} crashed — {e}")
+                        _bump_campaign_stat(campaign["_id"], "failed")
+                    campaigns_col.update_one({"_id": campaign["_id"]}, {"$inc": {"stats.pending": -1}})
+                last_id = chunk[-1]["_id"]
+        except CampaignStopped:
+            return
         campaigns_col.update_one({"_id": campaign["_id"]}, {"$set": {"status": "completed"}, "$unset": {"waiting_until": ""}})
 
     t = threading.Thread(target=run, daemon=True)
@@ -4179,7 +4189,7 @@ def api_eva_webhook_widget_session_result():
                 if lead_text:
                     old_status = lead.get("status", "warm")
                     new_status = classify_lead_temperature(lead, lead_text, [], old_status)
-                    leads_col.update_one({"_id": lead["_id"]}, {"$set": {"status": new_status, "updated_at": datetime.utcnow()}})
+                    leads_col.update_one({"_id": lead["_id"]}, {"$set": stamp_status({"status": new_status, "updated_at": datetime.utcnow()}, old_status, new_status)})
                     fresh_lead = leads_col.find_one({"_id": lead["_id"]})
                     fire_status_trigger(owner_id, fresh_lead, old_status, new_status)   # 🔔 trigger campaigns
         except Exception:
@@ -5246,22 +5256,26 @@ def _leads_scope_query():
     return query
 
 
-def _apply_leads_date_filter(query, args):
-    """Reads date_preset ('today'|'week'|'month') or date_from/date_to
-    (YYYY-MM-DD) from the request args and narrows the query's created_at."""
-    preset = (args.get("date_preset") or "").strip()
-    date_from = (args.get("date_from") or "").strip()
-    date_to = (args.get("date_to") or "").strip()
-    now = datetime.utcnow()
+def stamp_status(update: dict, old_status: str, new_status: str) -> dict:
+    """Call on any lead $set dict that changes 'status'. Adds status_changed_at ONLY when
+    the status really changes. This powers the 'status changed today' filter."""
+    if new_status and new_status != old_status:
+        update["status_changed_at"] = datetime.utcnow()
+    return update
+
+
+def _ist_range_utc(preset, date_from="", date_to=""):
+    """IST-aware (start_utc, end_utc) for today / week / month or a custom YYYY-MM-DD range."""
+    now = _now_ist()
+    today0 = datetime.combine(now.date(), datetime.min.time())
     start = end = None
     if preset == "today":
-        start = now.replace(hour=0, minute=0, second=0, microsecond=0)
-        end = start + timedelta(days=1)
+        start, end = today0, today0 + timedelta(days=1)
     elif preset == "week":
-        start = (now - timedelta(days=now.weekday())).replace(hour=0, minute=0, second=0, microsecond=0)
+        start = today0 - timedelta(days=today0.weekday())
         end = start + timedelta(days=7)
     elif preset == "month":
-        start = now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+        start = today0.replace(day=1)
         end = (start.replace(year=start.year + 1, month=1) if start.month == 12
                else start.replace(month=start.month + 1))
     elif date_from or date_to:
@@ -5273,11 +5287,37 @@ def _apply_leads_date_filter(query, args):
             end = (datetime.strptime(date_to, "%Y-%m-%d") + timedelta(days=1)) if date_to else None
         except ValueError:
             end = None
+    if start:
+        start -= IST_OFFSET
+    if end:
+        end -= IST_OFFSET
+    return start, end
+
+
+def _status_changed_cond(rng: dict) -> dict:
+    """Leads whose status changed inside rng. Old leads without status_changed_at fall back to updated_at."""
+    return {"$or": [
+        {"status_changed_at": rng},
+        {"status_changed_at": {"$exists": False}, "updated_at": rng},
+    ]}
+
+
+def _apply_leads_date_filter(query, args):
+    """Reads date_preset ('today'|'week'|'month') or date_from/date_to (YYYY-MM-DD, IST).
+    date_field='status' -> leads whose STATUS changed in that range (e.g. status=hot + today = became hot today).
+    Otherwise filters on created_at."""
+    preset = (args.get("date_preset") or "").strip()
+    date_from = (args.get("date_from") or "").strip()
+    date_to = (args.get("date_to") or "").strip()
+    start, end = _ist_range_utc(preset, date_from, date_to)
     if start or end:
         rng = {}
         if start: rng["$gte"] = start
         if end:   rng["$lt"] = end
-        query["created_at"] = rng
+        if (args.get("date_field") or "").strip() == "status":
+            query.setdefault("$and", []).append(_status_changed_cond(rng))
+        else:
+            query["created_at"] = rng
     return query
 
 @app.route("/api/leads", methods=["GET"])
@@ -5430,7 +5470,7 @@ def api_update_lead_status(lead_id):
     if not existing:
         return jsonify({"error": "Lead not found"}), 404
     old_status = existing.get("status", "pending")
-    result = leads_col.update_one(query, {"$set": {"status": status, "updated_at": datetime.utcnow()}})
+    result = leads_col.update_one(query, {"$set": stamp_status({"status": status, "updated_at": datetime.utcnow()}, old_status, status)})
     if result.matched_count == 0:
         return jsonify({"error": "Lead not found"}), 404
     fresh = leads_col.find_one({"_id": oid})
@@ -5753,15 +5793,15 @@ def api_leads_template():
 @app.route("/api/leads/export", methods=["GET"])
 @login_required
 def api_leads_export():
-    """Export the current lead list (respecting the same scoping as the
-    leads list view, plus any q/segment_id/status filters) as an Excel file."""
+    """Excel export of the filtered leads. Sheet 1 = All Leads, then one sheet each for Hot / Warm / Cold / Pending."""
+    from openpyxl.utils import get_column_letter
     query = _leads_scope_query()
     q = request.args.get("q", "").strip()
     segment_id = request.args.get("segment_id", "").strip()
-    status = request.args.get("status", "").strip()    
+    status = request.args.get("status", "").strip()
     if q:
-     q_safe = re.escape(q[:200])
-     query["$or"] = [
+        q_safe = re.escape(q[:200])
+        query["$or"] = [
             {"name": {"$regex": q_safe, "$options": "i"}},
             {"business_name": {"$regex": q_safe, "$options": "i"}},
             {"email": {"$regex": q_safe, "$options": "i"}},
@@ -5774,17 +5814,39 @@ def api_leads_export():
     query = _apply_leads_date_filter(query, request.args)
     leads = list(leads_col.find(query).sort("created_at", -1))
     segment_names = {str(s["_id"]): s.get("name", "") for s in segments_col.find({"owner_id": current_user_id()})}
-    rows = [{
-        "Name": l.get("name", ""), "Business Name": l.get("business_name", ""),
-        "Email": l.get("email", ""), "Phone": l.get("phone", ""),
-        "Website": l.get("website", ""), "Description": l.get("description", ""),
-        "Segment": segment_names.get(l.get("segment_id", ""), ""),
-        "Status": l.get("status", "pending"),
-    } for l in leads]
-    df = pd.DataFrame(rows, columns=["Name", "Business Name", "Email", "Phone", "Website", "Description", "Segment", "Status"])
+
+    def ist(dt):
+        return (dt + IST_OFFSET).strftime("%d-%m-%Y %H:%M") if dt else ""
+
+    cols = ["Name", "Business Name", "Email", "Phone", "Website", "Description",
+            "Segment", "Status", "Requirements", "Status Changed (IST)", "Added On (IST)"]
+    by_status = {"hot": [], "warm": [], "cold": [], "pending": []}
+    all_rows = []
+    for l in leads:
+        st = l.get("status", "pending")
+        row = {
+            "Name": l.get("name", ""), "Business Name": l.get("business_name", ""),
+            "Email": l.get("email", ""), "Phone": l.get("phone", ""),
+            "Website": l.get("website", ""), "Description": l.get("description", ""),
+            "Segment": segment_names.get(l.get("segment_id", ""), ""),
+            "Status": st, "Requirements": l.get("requirements", ""),
+            "Status Changed (IST)": ist(l.get("status_changed_at") or l.get("updated_at")),
+            "Added On (IST)": ist(l.get("created_at")),
+        }
+        all_rows.append(row)
+        by_status.setdefault(st, []).append(row)
+
+    sheets = [(f"All Leads ({len(all_rows)})", all_rows)] + [
+        (f"{s.capitalize()} ({len(by_status[s])})", by_status[s]) for s in ("hot", "warm", "cold", "pending")
+    ]
     buffer = io.BytesIO()
     with pd.ExcelWriter(buffer, engine="openpyxl") as writer:
-        df.to_excel(writer, index=False, sheet_name="Leads")
+        for name, rows in sheets:
+            pd.DataFrame(rows, columns=cols).to_excel(writer, index=False, sheet_name=name)
+            ws = writer.sheets[name]
+            for i, col in enumerate(cols, start=1):
+                width = max([len(col)] + [len(str(r.get(col, ""))) for r in rows[:300]])
+                ws.column_dimensions[get_column_letter(i)].width = min(width + 2, 45)
     buffer.seek(0)
     return send_file(
         buffer,
@@ -6058,6 +6120,7 @@ def api_lead_update_status_with_note(lead_id):
     changes = []
     if status and status != old_status:
         update["status"] = status
+        update["status_changed_at"] = datetime.utcnow()
         changes.append(f"Status: {old_status} → {status}")
     if stage and stage != lead.get("stage"):
         update["stage"] = stage
@@ -7192,17 +7255,50 @@ def api_delete_campaign(campaign_id):
 @owner_required
 @require_feature("campaigns_automation")
 def api_launch_campaign(campaign_id):
-    try: ObjectId(campaign_id)
+    try: oid = ObjectId(campaign_id)
     except InvalidId: return jsonify({"error": "Invalid campaign id"}), 400
+    cur = campaigns_col.find_one({"_id": oid, "owner_id": current_user_id()}, {"status": 1})
+    if cur and cur.get("status") in ("running", "paused"):
+        return jsonify({"error": "This campaign is already running. Use Pause / Resume on the Campaigns page."}), 400
     ok = launch_campaign(campaign_id, current_user_id())
     if not ok:
         return jsonify({"error": "Could not launch campaign. Check leads are attached and integrations are configured."}), 400
     return jsonify({
         "launched": True,
-        "note": (f"Safe-send mode: max {WA_HOURLY_MAX} WhatsApp DMs/hour, a random "
-                 f"{WA_GAP_MIN_SECS/60:.1f}–{WA_GAP_MAX_SECS/60:.0f} min gap after every message, "
-                 f"daily limit starts at {WA_DAILY_START} and grows to {WA_DAILY_MAX} over {WA_WARMUP_DAYS} days."),
+        "note": (f"Safe-send mode: max {WA_DAILY_MAX} WhatsApp messages/day, {WA_BATCH_SIZE} per turn, "
+                 f"random {WA_GAP_MIN_SECS}–{WA_GAP_MAX_SECS}s gap between messages and a "
+                 f"{WA_BATCH_REST_MIN:.0f}–{WA_BATCH_REST_MAX:.0f} min rest after every {WA_BATCH_SIZE}."),
     })
+
+
+@app.route("/api/campaigns/<campaign_id>/pause", methods=["POST"])
+@login_required
+@owner_required
+def api_pause_campaign(campaign_id):
+    try: oid = ObjectId(campaign_id)
+    except InvalidId: return jsonify({"error": "Invalid campaign id"}), 400
+    res = campaigns_col.update_one(
+        {"_id": oid, "owner_id": current_user_id(), "status": "running"},
+        {"$set": {"status": "paused", "paused_at": datetime.utcnow(), "updated_at": datetime.utcnow()}},
+    )
+    if res.matched_count == 0:
+        return jsonify({"error": "Only a running campaign can be paused"}), 400
+    return jsonify({"campaign": serialize_campaign(campaigns_col.find_one({"_id": oid}))})
+
+
+@app.route("/api/campaigns/<campaign_id>/resume", methods=["POST"])
+@login_required
+@owner_required
+def api_resume_campaign(campaign_id):
+    try: oid = ObjectId(campaign_id)
+    except InvalidId: return jsonify({"error": "Invalid campaign id"}), 400
+    res = campaigns_col.update_one(
+        {"_id": oid, "owner_id": current_user_id(), "status": "paused"},
+        {"$set": {"status": "running", "updated_at": datetime.utcnow()}, "$unset": {"paused_at": ""}},
+    )
+    if res.matched_count == 0:
+        return jsonify({"error": "Only a paused campaign can be resumed"}), 400
+    return jsonify({"campaign": serialize_campaign(campaigns_col.find_one({"_id": oid}))})
 
 
 @app.route("/api/campaigns/<campaign_id>/trigger", methods=["POST"])
@@ -8654,7 +8750,7 @@ def _process_incoming_whatsapp(owner_id: str, phone_raw: str, text: str):
         new_status = classify_lead_temperature(lead, text, history, old_status)
 
         # 2. Assign to a team member on first-ever reply, round robin
-        update = {"status": new_status, "updated_at": datetime.utcnow()}
+        update = stamp_status({"status": new_status, "updated_at": datetime.utcnow()}, old_status, new_status)
         if not lead.get("assigned_to"):
             assigned = assign_round_robin(owner_id)
             if assigned:
@@ -9325,71 +9421,78 @@ def api_eva_webhook_book_meeting():
 @app.route("/api/dashboard/stats", methods=["GET"])
 @login_required
 def api_dashboard_stats():
+    """?range=today|week|month|all  (IST days). Default = today."""
     owner_id = current_user_id()
     leads_query = _leads_scope_query()
 
-    total_leads = leads_col.count_documents(leads_query)
-    week_ago = datetime.utcnow() - timedelta(days=7)
-    new_this_week = leads_col.count_documents({**leads_query, "created_at": {"$gte": week_ago}})
+    rng_key = (request.args.get("range") or "today").strip().lower()
+    if rng_key not in ("today", "week", "month", "all"):
+        rng_key = "today"
+    start, end = _ist_range_utc(rng_key)
 
-    status_counts = {"cold": 0, "warm": 0, "hot": 0}
+    def in_range(field):
+        return {field: {"$gte": start, "$lt": end}} if start else {}
+
+    total_leads = leads_col.count_documents(leads_query)
+    new_in_range = leads_col.count_documents({**leads_query, **in_range("created_at")})
+
+    # Lead temperature: leads whose status changed in the range (all leads when range = all)
+    status_counts = {}
     for s in LEAD_STATUSES:
-        status_counts[s] = leads_col.count_documents({**leads_query, "status": s})
+        q = {**leads_query, "status": s}
+        if start:
+            q["$and"] = [_status_changed_cond({"$gte": start, "$lt": end})]
+        status_counts[s] = leads_col.count_documents(q)
 
     exec_query = {"owner_id": owner_id}
     if not is_owner():
         my_lead_ids = [str(l["_id"]) for l in leads_col.find(leads_query, {"_id": 1})]
         exec_query["lead_id"] = {"$in": my_lead_ids}
 
-    # Messages = WhatsApp + Email only. Calls are counted separately below.
+    # Messages = WhatsApp + Email only. Calls are counted separately.
     msg_filter = {"channel": {"$ne": "call"}}
-    messages_sent = executions_col.count_documents({**exec_query, **msg_filter, "status": "sent"})
-    messages_failed = executions_col.count_documents({**exec_query, **msg_filter, "status": "failed"})
+    exec_range = in_range("executed_at")
+    messages_sent = executions_col.count_documents({**exec_query, **msg_filter, **exec_range, "status": "sent"})
+    messages_failed = executions_col.count_documents({**exec_query, **msg_filter, **exec_range, "status": "failed"})
 
-    # Calls (every call placed: call-now, campaigns, auto-call, flow steps, test calls)
     calls_col_ = db["pravah-calls"]
     calls_query = {"owner_id": owner_id}
-    if "lead_id" in exec_query:                      # team members: only their assigned leads
+    if "lead_id" in exec_query:
         calls_query["lead_id"] = exec_query["lead_id"]
-    today_start = datetime.utcnow().replace(hour=0, minute=0, second=0, microsecond=0)
-    month_start = today_start.replace(day=1)
-    calls_total = calls_col_.count_documents(calls_query)
-    calls_today = calls_col_.count_documents({**calls_query, "created_at": {"$gte": today_start}})
-    calls_answered = calls_col_.count_documents({**calls_query, "call_result": {"$in": ["answered", "answered_no_reply"]}})
+    calls_in_range = {**calls_query, **in_range("created_at")}
+    calls_total = calls_col_.count_documents(calls_in_range)
+    calls_answered = calls_col_.count_documents({**calls_in_range, "call_result": {"$in": ["answered", "answered_no_reply"]}})
+    calls_all_time = calls_col_.count_documents(calls_query)
 
     channel_breakdown = {
-        "whatsapp": executions_col.count_documents({**exec_query, "status": "sent", "channel": "whatsapp", "executed_at": {"$gte": month_start}}),
-        "email": executions_col.count_documents({**exec_query, "status": "sent", "channel": {"$regex": "^email"}, "executed_at": {"$gte": month_start}}),
-        "voice": calls_col_.count_documents({**calls_query, "created_at": {"$gte": month_start}}),
+        "whatsapp": executions_col.count_documents({**exec_query, **exec_range, "status": "sent", "channel": "whatsapp"}),
+        "email": executions_col.count_documents({**exec_query, **exec_range, "status": "sent", "channel": {"$regex": "^email"}}),
+        "voice": calls_total,
     }
 
-    # Last 14 days sent-message timeseries for the chart
-    since = datetime.utcnow() - timedelta(days=14)
-    daily = {}
-    for e in executions_col.find({**exec_query, "status": "sent", "executed_at": {"$gte": since}}, {"executed_at": 1}):
-        day = e["executed_at"].strftime("%Y-%m-%d")
-        daily[day] = daily.get(day, 0) + 1
-    timeseries = []
-    for i in range(13, -1, -1):
-        day = (datetime.utcnow() - timedelta(days=i)).strftime("%Y-%m-%d")
-        timeseries.append({"date": day, "sent": daily.get(day, 0)})
-
-    with_email = leads_col.count_documents({**leads_query, "email": {"$nin": ["", None]}})
-    with_website = leads_col.count_documents({**leads_query, "website": {"$nin": ["", None]}})
+    # Active agents = agents that own at least one channel (WhatsApp / Voice / Widget / Email)
+    agents_all = list(db["pravah-agents"].find({"owner_id": owner_id}, {"name": 1, "channels": 1}))
+    active_names = []
+    for a in agents_all:
+        ch = dict(DEFAULT_AGENT_CHANNELS)
+        ch.update(a.get("channels") or {})
+        if any(ch.get(k) for k in AGENT_CHANNEL_KEYS):
+            active_names.append(a.get("name", "") or "Agent")
 
     return jsonify({
+        "range": rng_key,
         "total_leads": total_leads,
-        "new_this_week": new_this_week,
-        "with_email": with_email,
-        "with_website": with_website,
+        "new_in_range": new_in_range,
         "messages_sent": messages_sent,
         "messages_failed": messages_failed,
         "calls_total": calls_total,
-        "calls_today": calls_today,
         "calls_answered": calls_answered,
+        "calls_all_time": calls_all_time,
         "channel_breakdown": channel_breakdown,
         "status_counts": status_counts,
-        "timeseries": timeseries,
+        "active_agents_count": len(active_names),
+        "active_agent_names": active_names,
+        "agents_total": len(agents_all),
     })
 
 
@@ -9646,6 +9749,7 @@ def run_deferred_call_summary(call_id: str):
         lead_update = {
             "status": summary["lead_status"], "ai_score": summary["ai_score"], "updated_at": datetime.utcnow(),
         }
+        stamp_status(lead_update, old_status, summary["lead_status"])
         if summary.get("requirements"):          # never wipe saved requirements with an empty result
             lead_update["requirements"] = summary["requirements"]
         leads_col.update_one({"_id": lead["_id"]}, {"$set": lead_update})
@@ -11296,10 +11400,10 @@ def init_eva(app, db, users_col, leads_col):
         if lead.get("_id"):
             old_status = lead.get("status", "pending")
             if touch_lead:
-                leads_col.update_one({"_id": lead["_id"]}, {"$set": {
+                leads_col.update_one({"_id": lead["_id"]}, {"$set": stamp_status({
                     "status": summary["lead_status"], "ai_score": summary["ai_score"],
                     "updated_at": datetime.utcnow(),
-                }})
+                }, old_status, summary["lead_status"])})
             fresh_lead = leads_col.find_one({"_id": lead["_id"]})
             fire_trigger_campaigns(call_doc["owner_id"], fresh_lead, "call_ended")
             if touch_lead:
