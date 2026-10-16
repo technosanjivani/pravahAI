@@ -534,6 +534,11 @@ def refresh_agent_opening_audio(agent: dict, force: bool = False):
         if old_public_id:
             delete_ivr_audio_from_cloudinary(old_public_id)
 
+    if agent.get("cloned_voice_id"):
+        # cloned voice: Eva speaks the opening line live in that voice, so no pre-recorded default-voice audio
+        _drop("")
+        return True, ""
+
     if not text or not re.search(r"[A-Za-z0-9\u0900-\u097F]", text):
         _drop("")
         return True, ""
@@ -9728,6 +9733,7 @@ def request_call_from_eva(call_id, to_number, twilio_creds, agent, lead, owner_i
                 "agent": {
                     "name": agent.get("name", ""),
                     "system_prompt": agent_system_prompt,
+                    "cloned_voice_id": agent.get("cloned_voice_id", ""),
                     "gender": agent.get("gender", "female"),
                     "language": agent.get("language", "auto"),
                     "speaker": agent.get("speaker", ""),
@@ -10209,6 +10215,8 @@ def init_eva(app, db, users_col, leads_col):
             "gender": a.get("gender", "female"), "language": a.get("language", "auto"),
             "speaker": a.get("speaker", ""), "opening_line": a.get("opening_line", ""),
             "whatsapp_details": a.get("whatsapp_details", ""),
+            "voice_clone_id": a.get("voice_clone_id", ""),
+            "cloned_voice_id": a.get("cloned_voice_id", ""),
             "min_duration_secs": a.get("min_duration_secs", 20), "max_duration_secs": a.get("max_duration_secs", 180),
             "auto_call_new_leads": bool(a.get("auto_call_new_leads", False)),
             "office_hours_enabled": bool(a.get("office_hours_enabled", False)),
@@ -10312,6 +10320,14 @@ def init_eva(app, db, users_col, leads_col):
             "tasks": tasks,
             "created_at": datetime.utcnow(), "updated_at": datetime.utcnow(),
         }
+        _vc = resolve_voice_clone(current_user_id(), (data.get("voice_clone_id") or "").strip())
+        if _vc:
+            doc["voice_clone_id"] = _vc["id"]
+            doc["cloned_voice_id"] = _vc["voice_id"]
+            doc["gender"] = _vc["gender"]          # grammar (karta/karti) follows the cloned voice's gender
+        else:
+            doc["voice_clone_id"] = ""
+            doc["cloned_voice_id"] = ""
         result = agents_col.insert_one(doc)
         enforce_single_channel_owner(current_user_id(), result.inserted_id, channels)
         try:
@@ -10336,6 +10352,15 @@ def init_eva(app, db, users_col, leads_col):
             update["gender"] = data["gender"]
         if data.get("language") in AGENT_LANGUAGE_CHOICES:
             update["language"] = data["language"]
+        if "voice_clone_id" in data:
+            _vc = resolve_voice_clone(current_user_id(), (data.get("voice_clone_id") or "").strip())
+            if _vc:
+                update["voice_clone_id"] = _vc["id"]
+                update["cloned_voice_id"] = _vc["voice_id"]
+                update["gender"] = _vc["gender"]
+            else:
+                update["voice_clone_id"] = ""
+                update["cloned_voice_id"] = ""
         if "min_duration_secs" in data:
             update["min_duration_secs"] = int(data["min_duration_secs"] or 20)
         if "max_duration_secs" in data:
@@ -10378,6 +10403,7 @@ def init_eva(app, db, users_col, leads_col):
             clean_opening_text(before.get("opening_line") or "") != clean_opening_text(after.get("opening_line") or "")
             or (before.get("gender") or "female") != (after.get("gender") or "female")
             or (before.get("language") or "auto") != (after.get("language") or "auto")
+            or (before.get("cloned_voice_id") or "") != (after.get("cloned_voice_id") or "")
         )
         if voice_changed:
             try:
@@ -10574,6 +10600,128 @@ def init_eva(app, db, users_col, leads_col):
             "$unset": {"ivr_audio_url": "", "ivr_public_id": "", "ivr_source": ""},
         })
         return jsonify({"agent": serialize_agent(agents_col.find_one({"_id": oid}))})
+
+    # ---------------- Voice Clone (Sarvam) ----------------
+    SARVAM_VOICE_CREATE_URL = "https://api.sarvam.ai/voices/create"
+    VOICE_CLONE_MAX = int(os.getenv("VOICE_CLONE_MAX_PER_ACCOUNT", "5"))
+    VC_LANGS = {"en-IN", "hi-IN", "bn-IN", "gu-IN", "kn-IN", "ml-IN", "mr-IN", "od-IN", "pa-IN", "ta-IN", "te-IN"}
+
+    def resolve_voice_clone(owner_id, clone_id):
+        """Finds one of this owner's cloned voices (stored inside the user doc). Returns dict or None."""
+        if not clone_id:
+            return None
+        try:
+            u = users_col.find_one({"_id": ObjectId(owner_id)}, {"cloned_voices": 1}) or {}
+        except (InvalidId, TypeError):
+            return None
+        for v in (u.get("cloned_voices") or []):
+            if v.get("id") == clone_id:
+                return v
+        return None
+
+    @app.route("/api/voice-clones", methods=["GET"])
+    @login_required
+    def api_list_voice_clones():
+        owner_id = current_user_id()
+        u = users_col.find_one({"_id": ObjectId(owner_id)}, {"cloned_voices": 1}) or {}
+        used = {}
+        for a in agents_col.find({"owner_id": owner_id, "voice_clone_id": {"$nin": ["", None]}}, {"voice_clone_id": 1}):
+            used[a["voice_clone_id"]] = used.get(a["voice_clone_id"], 0) + 1
+        return jsonify({
+            "max": VOICE_CLONE_MAX,
+            "voices": [{
+                "id": v.get("id"), "name": v.get("name", ""), "gender": v.get("gender", "female"),
+                "language": v.get("language", "en-IN"), "agents_using": used.get(v.get("id"), 0),
+                "created_at": v["created_at"].isoformat() if v.get("created_at") else None,
+            } for v in (u.get("cloned_voices") or [])],
+        })
+
+    @app.route("/api/voice-clones", methods=["POST"])
+    @login_required
+    @owner_required
+    @require_feature("eva_voice")
+    @limiter.limit("10 per hour")
+    def api_create_voice_clone():
+        """multipart: file (WAV ~15s), name, gender (male|female), language (e.g. en-IN)."""
+        if not SARVAM_API_KEY:
+            return jsonify({"error": "SARVAM_API_KEY is not set on the server"}), 500
+        owner_id = current_user_id()
+        name = (request.form.get("name") or "").strip()
+        gender = (request.form.get("gender") or "").strip().lower()
+        language = (request.form.get("language") or "en-IN").strip()
+        f = request.files.get("file")
+
+        if not name or len(name) > 40:
+            return jsonify({"error": "Give the voice a name (max 40 characters)"}), 400
+        if gender not in ("male", "female"):
+            return jsonify({"error": "Select the gender of this voice (male or female)"}), 400
+        if language not in VC_LANGS:
+            return jsonify({"error": "Unsupported language"}), 400
+        if not f:
+            return jsonify({"error": "Upload a reference audio (about 15 seconds)"}), 400
+
+        audio = f.read()
+        if not audio or len(audio) > 15 * 1024 * 1024:
+            return jsonify({"error": "Audio is empty or too large"}), 400
+        try:
+            with wave.open(io.BytesIO(audio), "rb") as wf:
+                secs = wf.getnframes() / float(wf.getframerate() or 1)
+        except Exception:
+            return jsonify({"error": "Reference audio must be a valid WAV file"}), 400
+        if secs < 5 or secs > 30:
+            return jsonify({"error": f"Reference audio is {secs:.0f}s — use about 15 seconds (5–30s allowed)"}), 400
+
+        u = users_col.find_one({"_id": ObjectId(owner_id)}, {"cloned_voices": 1}) or {}
+        existing = u.get("cloned_voices") or []
+        if len(existing) >= VOICE_CLONE_MAX:
+            return jsonify({"error": f"You can keep up to {VOICE_CLONE_MAX} cloned voices. Delete one first."}), 400
+        if any((v.get("name") or "").lower() == name.lower() for v in existing):
+            return jsonify({"error": "You already have a voice with this name"}), 400
+
+        try:
+            resp = requests.post(
+                SARVAM_VOICE_CREATE_URL,
+                headers={"api-subscription-key": SARVAM_API_KEY},
+                data={"name": name, "language": language},
+                files={"file": ("reference.wav", audio, "audio/wav")},
+                timeout=120,
+            )
+        except Exception as e:
+            return jsonify({"error": f"Could not reach Sarvam: {e}"}), 502
+        if resp.status_code >= 400:
+            return jsonify({"error": f"Sarvam could not clone this audio ({resp.status_code}): {resp.text[:300]}"}), 400
+        try:
+            voice_id = (resp.json().get("data") or {}).get("voice_id")
+        except ValueError:
+            voice_id = None
+        if not voice_id:
+            return jsonify({"error": f"Sarvam did not return a voice_id: {resp.text[:300]}"}), 502
+
+        entry = {
+            "id": secrets.token_hex(6), "name": name, "gender": gender, "language": language,
+            "voice_id": voice_id, "created_at": datetime.utcnow(),
+        }
+        users_col.update_one({"_id": ObjectId(owner_id)}, {"$push": {"cloned_voices": entry}})
+        return jsonify({"voice": {"id": entry["id"], "name": name, "gender": gender, "language": language}}), 201
+
+    @app.route("/api/voice-clones/<clone_id>", methods=["DELETE"])
+    @login_required
+    @owner_required
+    def api_delete_voice_clone(clone_id):
+        owner_id = current_user_id()
+        if not resolve_voice_clone(owner_id, clone_id):
+            return jsonify({"error": "Voice not found"}), 404
+        users_col.update_one({"_id": ObjectId(owner_id)}, {"$pull": {"cloned_voices": {"id": clone_id}}})
+        # agents that used it go back to the default voice
+        affected = list(agents_col.find({"owner_id": owner_id, "voice_clone_id": clone_id}))
+        agents_col.update_many({"owner_id": owner_id, "voice_clone_id": clone_id},
+                               {"$set": {"voice_clone_id": "", "cloned_voice_id": ""}})
+        for a in affected:
+            try:
+                refresh_agent_opening_audio(agents_col.find_one({"_id": a["_id"]}))
+            except Exception as e:
+                log("OPENING-AUDIO", f"voice-clone delete refresh: {e}")
+        return jsonify({"deleted": True, "agents_reset": len(affected)})
 
     # ---------------- VOIP creds ----------------
     @app.route("/api/voip", methods=["GET"])

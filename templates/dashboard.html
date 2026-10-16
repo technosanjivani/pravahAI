@@ -1500,6 +1500,9 @@ body.nav-collapsed .collapse-btn svg { transform: rotate(180deg); }
           <div class="ev-nav-item" data-tab="ivr" onclick="evSwitchTab('ivr')">
             <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><path d="M12 19v4M8 23h8"/></svg> IVR
           </div>
+          <div class="ev-nav-item" data-tab="voiceclone" onclick="evSwitchTab('voiceclone')">
+            <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12h2M6 8v8M10 4v16M14 7v10M18 9v6M22 12h-2"/></svg> Voice Clone
+          </div>
           <div class="ev-nav-item" data-tab="testcall" onclick="evSwitchTab('testcall')">
             <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.13.96.36 1.9.68 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.91.32 1.85.55 2.81.68A2 2 0 0 1 22 16.92z"/></svg> Test Call
           </div>
@@ -1581,6 +1584,13 @@ body.nav-collapsed .collapse-btn svg { transform: rotate(180deg); }
                         <option value="od">Odia (ଓଡ଼ିଆ)</option>
                       </optgroup>
                     </select></div>
+                </div>
+                <div class="st-form">
+                  <div class="form-row"><label>Voice</label>
+                    <select class="form-input" id="ev-a-voice" onchange="evOnVoiceChange()">
+                      <option value="">Default voice (current integration)</option>
+                    </select>
+                    <div class="ev-hint" id="ev-a-voice-hint">Uses the standard voice for the gender selected above. Create your own in Eva → Voice Clone.</div></div>
                 </div>
                 <div class="st-section">
                   <div class="st-subtitle">Call workflow</div>
@@ -1749,6 +1759,54 @@ body.nav-collapsed .collapse-btn svg { transform: rotate(180deg); }
                       </div>
                     </div>
                   </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- ── VOICE CLONE ── -->
+          <div class="sub-pane" id="ev-pane-voiceclone">
+            <div class="st-panel">
+              <div class="st-title">Voice Clone</div>
+              <div class="st-sub">Upload a clear recording of <b>one speaker, about 15 seconds</b> (no music or background noise). We create a cloned voice you can then pick for any agent under <b>Agents → Profile → Voice</b>. Only clone voices you own or have permission to use.</div>
+
+              <div class="ev-grid-2">
+                <div>
+                  <div class="st-subtitle">1 · Create a new voice</div>
+                  <div class="form-row" style="margin-top:12px;"><label>Voice name</label>
+                    <input class="form-input" id="vc-name" maxlength="40" placeholder="e.g. Riya — Sales voice"></div>
+                  <div class="st-two" style="grid-template-columns:1fr 1fr;">
+                    <div class="form-row"><label>Gender</label>
+                      <select class="form-input" id="vc-gender">
+                        <option value="">— Select gender —</option>
+                        <option value="female">Female</option>
+                        <option value="male">Male</option>
+                      </select></div>
+                    <div class="form-row"><label>Voice language</label>
+                      <select class="form-input" id="vc-language">
+                        <option value="en-IN">English</option><option value="hi-IN">Hindi</option>
+                        <option value="pa-IN">Punjabi</option><option value="gu-IN">Gujarati</option>
+                        <option value="mr-IN">Marathi</option><option value="bn-IN">Bengali</option>
+                        <option value="ta-IN">Tamil</option><option value="te-IN">Telugu</option>
+                        <option value="kn-IN">Kannada</option><option value="ml-IN">Malayalam</option>
+                        <option value="od-IN">Odia</option>
+                      </select></div>
+                  </div>
+                  <div class="ev-hint" style="margin:-4px 0 12px;">Gender decides how the agent speaks about itself (Hindi: karta / karti). Language = the language of your recording.</div>
+                  <div class="form-row"><label>Reference audio (≈ 15 seconds)</label>
+                    <input type="file" id="vc-file" accept="audio/*,.mp3,.wav,.m4a,.aac,.ogg,.opus,.webm" onchange="vcOnFileChosen(event)" style="width:100%;font-size:12.5px;">
+                    <div class="ev-hint">MP3, WAV, M4A, OGG… allowed 5–30 seconds. It's converted automatically.</div></div>
+                  <div id="vc-preview" style="display:none;margin-bottom:12px;">
+                    <audio id="vc-audio" controls style="width:100%;"></audio>
+                    <div class="ev-hint" id="vc-info"></div>
+                  </div>
+                  <button class="btn btn-primary btn-sm" id="vc-create-btn" onclick="vcCreate()">🧬 Clone voice</button>
+                  <span class="ev-hint" id="vc-status" style="margin-left:8px;"></span>
+                </div>
+
+                <div>
+                  <div class="st-subtitle">2 · Your cloned voices <span class="ev-hint" id="vc-count" style="font-weight:500;"></span></div>
+                  <div id="vc-list" style="margin-top:12px;"></div>
                 </div>
               </div>
             </div>
@@ -7247,11 +7305,12 @@ function evGoToPlan() {
 
 /* ── page enter + sub-nav ── */
 async function evOnEnter() {
-  await Promise.all([evLoadAgents(), evLoadProviderHint(), evLoadTestCallDids()]);
+  await Promise.all([evLoadAgents(), evLoadProviderHint(), evLoadTestCallDids(), vcLoad()]);
 }
 function evSwitchTab(tab) {
   document.querySelectorAll('.ev-nav-item[data-tab]').forEach(n => n.classList.toggle('active', n.dataset.tab === tab));
   document.querySelectorAll('[id^="ev-pane-"]').forEach(p => p.classList.toggle('active', p.id === 'ev-pane-' + tab));
+  if (tab === 'voiceclone') vcLoad();
 }
 
 /* ── agents list ── */
@@ -7326,6 +7385,7 @@ function evFillAgentCard(a) {
   set('ev-a-name', a ? a.name : '');
   set('ev-a-gender', a ? a.gender : 'female');
   set('ev-a-language', a ? a.language : 'auto');
+  vcFillAgentVoiceSelect(a, '');
   set('ev-a-opening', a ? a.opening_line : '');
   set('ev-a-prompt', a ? a.system_prompt : '');
   set('ev-a-min', a ? a.min_duration_secs : 20);
@@ -7368,6 +7428,12 @@ function evRenderOpeningAudio(a) {
   if (!box) return;
   const audio = evEl('ev-opening-audio'), st = evEl('ev-opening-audio-status'), btn = evEl('ev-opening-regen-btn');
   box.style.display = 'block';
+  if (a && a.voice_clone_id) {
+    audio.style.display = 'none'; audio.removeAttribute('src'); audio.dataset.url = '';
+    btn.style.display = 'none';
+    st.textContent = '🧬 This agent uses a cloned voice — the greeting is spoken live in that voice (no pre-recorded audio needed).';
+    return;
+  }
 
   // Brand-new, unsaved agent: audio is auto-generated on first save
   if (!a || !a._id) {
@@ -7459,6 +7525,7 @@ async function evSaveAgent() {
     language: evEl('ev-a-language').value,
     opening_line: evEl('ev-a-opening').value.trim(),
     system_prompt: evEl('ev-a-prompt').value.trim(),
+    voice_clone_id: evEl('ev-a-voice').value || '',
     min_duration_secs: parseInt(evEl('ev-a-min').value || '20'),
     max_duration_secs: parseInt(evEl('ev-a-max').value || '180'),
     auto_call_new_leads: evEl('ev-a-autocall').checked,
@@ -7806,6 +7873,151 @@ async function evIvrSaveRecording() {
 /* ════════════════════════════════════════════════
    MEETINGS → tabs + MEETING TEMPLATES
 ════════════════════════════════════════════════ */
+/* ════════════════════════════════════════════════
+   VOICE CLONE
+════════════════════════════════════════════════ */
+let VC_LIST = [];
+let VC_WAV = null;
+let VC_BUSY = false;
+
+async function vcLoad() {
+  try {
+    const d = await evApi('/api/voice-clones');
+    VC_LIST = d.voices || [];
+    const c = evEl('vc-count');
+    if (c) c.textContent = `(${VC_LIST.length}/${d.max || 5})`;
+  } catch (e) { /* silent */ }
+  vcRenderList();
+  // refresh the agent's Voice dropdown, keeping whatever is currently picked
+  const sel = evEl('ev-a-voice');
+  if (sel) {
+    const keep = sel.value;
+    const a = EV_AGENTS.find(x => x._id === EV_EDITING_ID) || null;
+    vcFillAgentVoiceSelect(a, keep);
+  }
+}
+
+function vcRenderList() {
+  const box = evEl('vc-list');
+  if (!box) return;
+  if (!VC_LIST.length) {
+    box.innerHTML = `<div class="empty-state" style="padding:26px 10px;font-size:12.5px;">No cloned voices yet. Create your first one on the left.</div>`;
+    return;
+  }
+  box.innerHTML = VC_LIST.map(v => `
+    <div class="ev-agent-row" style="cursor:default;">
+      <div class="ev-agent-avatar" style="font-size:18px;">🧬</div>
+      <div style="flex:1;min-width:0;">
+        <div class="ev-agent-name">${esc(v.name)}</div>
+        <div class="ev-agent-sub">${v.gender === 'male' ? 'Male' : 'Female'} · ${esc(v.language)}${v.agents_using ? ` · used by ${v.agents_using} agent${v.agents_using === 1 ? '' : 's'}` : ''}</div>
+      </div>
+      <button class="btn btn-danger btn-sm" onclick="vcDelete('${v.id}','${esc(v.name).replace(/'/g, '')}')">🗑</button>
+    </div>`).join('');
+}
+
+/* any audio → mono 24 kHz WAV (better quality for cloning than the 16 kHz IVR converter) */
+async function vcBlobToWav(blob, rate) {
+  const buf = await blob.arrayBuffer();
+  const ctx = new (window.AudioContext || window.webkitAudioContext)();
+  const decoded = await ctx.decodeAudioData(buf);
+  ctx.close();
+  const offline = new OfflineAudioContext(1, Math.max(1, Math.ceil(decoded.duration * rate)), rate);
+  const src = offline.createBufferSource();
+  src.buffer = decoded; src.connect(offline.destination); src.start();
+  const rendered = await offline.startRendering();
+  return evEncodeWav16(rendered.getChannelData(0), rate);
+}
+
+async function vcOnFileChosen(event) {
+  const file = event.target.files && event.target.files[0];
+  VC_WAV = null;
+  evEl('vc-preview').style.display = 'none';
+  const st = evEl('vc-status');
+  if (!file) return;
+  if (file.size > 25 * 1024 * 1024) { showToast('File is too large (max 25 MB)', 'error'); event.target.value = ''; return; }
+  st.textContent = 'Processing audio…';
+  try {
+    const wav = await vcBlobToWav(file, 24000);
+    const secs = (wav.size - 44) / (24000 * 2);
+    if (secs < 5) throw new Error(`audio is only ${secs.toFixed(1)}s — please use about 15 seconds`);
+    if (secs > 30) throw new Error(`audio is ${Math.round(secs)}s — please trim it to about 15 seconds (max 30s)`);
+    VC_WAV = wav;
+    evEl('vc-audio').src = URL.createObjectURL(wav);
+    evEl('vc-info').textContent = `${secs.toFixed(1)} seconds ✓ — listen to make sure it's clear, then clone.`;
+    evEl('vc-preview').style.display = 'block';
+    st.textContent = '';
+  } catch (err) {
+    st.textContent = '';
+    event.target.value = '';
+    showToast('Could not use this audio: ' + err.message, 'error');
+  }
+}
+
+async function vcCreate() {
+  if (VC_BUSY) return;
+  const name = evEl('vc-name').value.trim();
+  const gender = evEl('vc-gender').value;
+  const language = evEl('vc-language').value;
+  if (!name) { showToast('Give your voice a name first', 'error'); evEl('vc-name').focus(); return; }
+  if (!gender) { showToast('Select the gender of this voice (male / female)', 'error'); evEl('vc-gender').focus(); return; }
+  if (!VC_WAV) { showToast('Upload a ~15 second reference audio first', 'error'); return; }
+
+  VC_BUSY = true;
+  const btn = evEl('vc-create-btn'), st = evEl('vc-status');
+  btn.disabled = true; btn.textContent = 'Cloning…';
+  st.textContent = 'Creating your voice — this can take up to a minute…';
+  try {
+    const fd = new FormData();
+    fd.append('file', VC_WAV, 'reference.wav');
+    fd.append('name', name);
+    fd.append('gender', gender);
+    fd.append('language', language);
+    const res = await fetch('/api/voice-clones', { method: 'POST', body: fd });
+    const d = await res.json().catch(() => ({}));
+    if (res.status === 402 && d.plan_blocked) { showPlanBlockedModal(d); return; }
+    if (!res.ok) throw new Error(d.error || 'Could not clone the voice');
+    showToast(`Voice "${name}" cloned ✓ — pick it in Agents → Profile → Voice`, 'success');
+    evEl('vc-name').value = ''; evEl('vc-gender').value = ''; evEl('vc-file').value = '';
+    evEl('vc-preview').style.display = 'none'; VC_WAV = null;
+    await vcLoad();
+  } catch (err) { showToast(err.message, 'error'); }
+  finally { VC_BUSY = false; btn.disabled = false; btn.textContent = '🧬 Clone voice'; st.textContent = ''; }
+}
+
+async function vcDelete(id, name) {
+  if (!confirm(`Delete the voice "${name}"? Agents using it go back to the default voice.`)) return;
+  try {
+    const d = await evApi('/api/voice-clones/' + id, { method: 'DELETE' });
+    showToast('Voice deleted' + (d.agents_reset ? ` — ${d.agents_reset} agent(s) reset to default voice` : ''));
+    await evLoadAgents();
+    await vcLoad();
+  } catch (e) { showToast(e.message, 'error'); }
+}
+
+/* agent card → Voice dropdown */
+function vcFillAgentVoiceSelect(a, keepValue) {
+  const sel = evEl('ev-a-voice');
+  if (!sel) return;
+  sel.innerHTML = `<option value="">Default voice (current integration)</option>` +
+    VC_LIST.map(v => `<option value="${v.id}">🧬 ${esc(v.name)} (${v.gender === 'male' ? 'Male' : 'Female'})</option>`).join('');
+  const want = keepValue || (a ? (a.voice_clone_id || '') : '');
+  sel.value = VC_LIST.find(v => v.id === want) ? want : '';
+  evOnVoiceChange();
+}
+
+function evOnVoiceChange() {
+  const sel = evEl('ev-a-voice'), g = evEl('ev-a-gender'), hint = evEl('ev-a-voice-hint');
+  if (!sel || !g) return;
+  const v = VC_LIST.find(x => x.id === sel.value);
+  if (v) {
+    g.value = v.gender; g.disabled = true;
+    hint.textContent = `Cloned voice "${v.name}" is used for every call, widget chat and greeting of this agent. Gender is locked to ${v.gender} to match the voice.`;
+  } else {
+    g.disabled = false;
+    hint.textContent = 'Uses the standard voice for the gender selected above. Create your own in Eva → Voice Clone.';
+  }
+}
+
 const MT_WEEKDAYS = ["monday","tuesday","wednesday","thursday","friday","saturday","sunday"];
 let MT_SLOTS = [];
 let MT_EDIT = false;
