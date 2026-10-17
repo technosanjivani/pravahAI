@@ -302,6 +302,63 @@ tbody tr:hover { background: var(--bg-hover); }
 .toast.show { display:block; animation: fadeIn .2s ease; }
 .toast.err { background: var(--red); }
 
+/* ── Email inbox ───────────────────── */
+.nav-badge { margin-left:auto; background:var(--accent-1); color:#fff; font-size:10.5px; font-weight:800; padding:2px 7px; border-radius:999px; display:none; }
+.ib-wrap { display:grid; grid-template-columns:190px 1fr; gap:16px; align-items:start; }
+.ib-side { display:flex; flex-direction:column; gap:4px; }
+.ib-compose-btn { width:100%; justify-content:center; padding:12px 16px; margin-bottom:10px; border-radius:14px; }
+.ib-folder { display:flex; align-items:center; justify-content:space-between; padding:9px 14px; border-radius:999px; font-size:13px; font-weight:700; color:var(--text-b); cursor:pointer; }
+.ib-folder:hover { background:var(--bg-hover); }
+.ib-folder.active { background:var(--accent-grad-soft); color:var(--accent-1); }
+.ib-notice { background:rgba(220,38,38,.07); border:1px solid rgba(220,38,38,.18); color:var(--red); padding:10px 14px; border-radius:var(--radius-sm); font-size:12.5px; font-weight:600; margin-bottom:14px; display:none; }
+.ib-main { margin-bottom:0; }
+.ib-toolbar { display:flex; gap:10px; align-items:center; padding:12px 14px; border-bottom:1px solid var(--border); }
+.ib-toolbar input { flex:1; padding:8px 12px; border:1px solid var(--border); border-radius:999px; font-size:13px; background:var(--bg-base); outline:none; color:var(--text-h); }
+.ib-list { max-height:calc(100vh - 300px); overflow-y:auto; }
+.ib-row { display:grid; grid-template-columns:200px 1fr auto; gap:14px; align-items:center; padding:11px 16px; border-bottom:1px solid var(--border); cursor:pointer; background:var(--bg-base); font-size:13px; color:var(--text-b); }
+.ib-row:hover { box-shadow:inset 3px 0 0 var(--accent-1); background:var(--bg-hover); }
+.ib-row.unread { background:#fff; color:var(--text-h); font-weight:800; }
+.ib-row .ib-from, .ib-row .ib-subj { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.ib-row .ib-meta { font-size:12px; color:var(--text-dim); white-space:nowrap; font-weight:700; }
+.ib-more { padding:14px; text-align:center; }
+.ib-reader-head { display:flex; align-items:center; gap:8px; padding:12px 16px; border-bottom:1px solid var(--border); flex-wrap:wrap; }
+.ib-reader-body { padding:20px 22px; }
+.ib-subject { font-size:20px; font-weight:800; color:var(--text-h); margin-bottom:14px; word-break:break-word; }
+.ib-from-line { display:flex; align-items:center; gap:12px; margin-bottom:6px; }
+.ib-avatar { width:38px; height:38px; border-radius:50%; background:var(--accent-grad); color:#fff; display:flex; align-items:center; justify-content:center; font-weight:800; flex-shrink:0; }
+.ib-sub { font-size:12px; color:var(--text-dim); font-weight:600; }
+.ib-frame { width:100%; border:none; min-height:260px; margin-top:16px; background:#fff; border-radius:8px; }
+.ib-atts { display:flex; flex-wrap:wrap; gap:8px; margin-top:16px; }
+.ib-att { display:inline-flex; align-items:center; gap:6px; padding:7px 12px; border:1px solid var(--border); border-radius:10px; font-size:12px; font-weight:700; color:var(--text-h); background:var(--bg-base); }
+.ib-att:hover { background:var(--bg-hover); color:var(--accent-1); }
+.ib-reply-bar { display:flex; gap:10px; margin-top:22px; padding-top:18px; border-top:1px solid var(--border); }
+
+/* compose window (bottom-right, like Gmail) */
+.cw { position:fixed; right:24px; bottom:0; width:580px; max-width:96vw; background:#fff; border:1px solid var(--border); border-radius:14px 14px 0 0; box-shadow:0 12px 40px rgba(11,30,61,.28); z-index:90; display:none; flex-direction:column; max-height:86vh; }
+.cw.open { display:flex; }
+.cw-head { background:var(--accent-2); color:#fff; padding:10px 14px; border-radius:14px 14px 0 0; display:flex; align-items:center; justify-content:space-between; font-size:13px; font-weight:700; cursor:pointer; }
+.cw-head .cw-title { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:380px; }
+.cw-head button { background:none; border:none; color:#fff; font-size:15px; width:26px; height:26px; border-radius:6px; }
+.cw-head button:hover { background:rgba(255,255,255,.18); }
+.cw.min .cw-body { display:none; }
+.cw-body { display:flex; flex-direction:column; min-height:0; flex:1; }
+.cw-row { display:flex; align-items:center; gap:8px; border-bottom:1px solid var(--border); padding:0 14px; }
+.cw-row label { font-size:12.5px; color:var(--text-dim); font-weight:700; min-width:34px; }
+.cw-row input { flex:1; border:none; outline:none; padding:10px 0; font-size:13px; color:var(--text-h); background:transparent; }
+.cw-row .cw-link { font-size:12px; color:var(--text-dim); font-weight:700; cursor:pointer; }
+.cw-row .cw-link:hover { color:var(--accent-1); text-decoration:underline; }
+.cw-editor { flex:1; min-height:200px; max-height:42vh; overflow-y:auto; padding:14px; font-size:14px; outline:none; color:#222; line-height:1.5; }
+.cw-files { display:none; flex-wrap:wrap; gap:6px; padding:8px 14px; border-top:1px solid var(--border); }
+.cw-chip { display:inline-flex; align-items:center; gap:6px; background:var(--bg-base); border:1px solid var(--border); padding:4px 10px; border-radius:999px; font-size:12px; font-weight:700; }
+.cw-chip small { color:var(--text-dim); font-weight:600; }
+.cw-chip b { cursor:pointer; color:var(--text-dim); }
+.cw-chip b:hover { color:var(--red); }
+.cw-foot { display:flex; align-items:center; gap:6px; padding:10px 14px; border-top:1px solid var(--border); flex-wrap:wrap; }
+.cw-tool { width:30px; height:30px; border-radius:7px; border:none; background:none; font-size:13px; color:var(--text-b); font-weight:800; }
+.cw-tool:hover { background:var(--bg-hover); color:var(--accent-1); }
+.cw.drag { outline:3px dashed var(--accent-1); }
+@media (max-width:900px){ .ib-wrap{grid-template-columns:1fr;} .ib-row{grid-template-columns:120px 1fr auto;} .cw{right:0;} }
+
 ::-webkit-scrollbar { width:8px; height:8px; }
 ::-webkit-scrollbar-thumb { background: rgba(37,99,235,.18); border-radius:8px; }
 </style>
@@ -334,6 +391,12 @@ tbody tr:hover { background: var(--bg-hover); }
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>
       Plans
     </div>
+
+        <div class="nav-item" data-section="features">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg>
+      Plan Features
+    </div>
+
     <div class="nav-item" data-section="pricing">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M12 6v12M15 9.5c0-1.4-1.3-2.5-3-2.5s-3 1.1-3 2.5 1.3 2 3 2.5 3 1.1 3 2.5-1.3 2.5-3 2.5-3-1.1-3-2.5"/></svg>
       Eva Pricing
@@ -342,8 +405,13 @@ tbody tr:hover { background: var(--bg-hover); }
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="9" cy="21" r="1"/><circle cx="20" cy="21" r="1"/><path d="M1 1h4l2.7 13.4a2 2 0 0 0 2 1.6h9.7a2 2 0 0 0 2-1.6L23 6H6"/></svg>
       Add-on orders
     </div>
+    <div class="nav-item" data-section="inbox">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="M22 7l-10 6L2 7"/></svg>
+      Email Inbox
+      <span class="nav-badge" id="ibNavBadge"></span>
+    </div>
     <div class="nav-item" data-section="agents">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="10" rx="2"/><circle cx="12" cy="5" r="2"/><path d="M12 7v4M8 16h.01M16 16h.01"/></svg>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="10" rx="2"/>
       Agents
     </div>
     <div class="nav-item" data-section="campaigns">
@@ -461,6 +529,34 @@ tbody tr:hover { background: var(--bg-hover); }
       </div>
     </section>
 
+    <!-- PLAN FEATURES -->
+    <section class="section" id="sec-features">
+      <div class="section-head">
+        <div>
+          <h1>Plan features &amp; limits</h1>
+          <p class="desc">Tick what each plan includes and type its limits. Saves instantly; customers see it within seconds.</p>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+          <select id="fmRegion" onchange="fmSetRegion(this.value)" style="padding:8px 12px;border:1px solid var(--border);border-radius:var(--radius-sm);background:var(--bg-base);">
+            <option value="">All regions</option><option value="india">India</option><option value="international">International</option>
+          </select>
+          <button class="btn btn-ghost" onclick="fmOpenAdd('feature')">+ New feature</button>
+          <button class="btn btn-primary" onclick="fmOpenAdd('limit')">+ New limit</button>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-body" style="padding:0;overflow-x:auto;"><table id="fmTable"><tbody><tr><td class="empty-state">Loading…</td></tr></tbody></table></div>
+      </div>
+      <div class="card">
+        <div class="card-body" style="font-size:12.5px;color:var(--text-b);line-height:1.8;">
+          <b style="color:var(--text-h);">Adding a brand-new feature later:</b> click <b>+ New feature</b>, then tick it on the plans that get it.
+          To make it actually lock something in the app, add <code>data-feature="your_key"</code> to the button/menu item in <code>dashboard.html</code>
+          and/or <code>@require_feature("your_key")</code> above the API route — one line each, once. After that, every plan decision stays here.
+          For a limit, the code reads it with <code>plan_limit_value(owner_id, "your_key_limit")</code> (0 = unlimited).
+        </div>
+      </div>
+    </section>
+
     <!-- PRICING -->
     <section class="section" id="sec-pricing">
       <div class="section-head">
@@ -512,6 +608,65 @@ tbody tr:hover { background: var(--bg-hover); }
         </div>
       </div>
     </section>
+
+
+    <!-- EMAIL INBOX -->
+    <section class="section" id="sec-inbox">
+      <div class="section-head">
+        <div>
+          <h1>Email inbox</h1>
+          <p class="desc" id="ibAddr">Resend mailbox</p>
+        </div>
+      </div>
+      <div class="ib-notice" id="ibNotice"></div>
+      <div class="ib-wrap">
+        <aside class="ib-side">
+          <button class="btn btn-primary ib-compose-btn" onclick="ibCompose()">✏️ Compose</button>
+          <div class="ib-folder active" id="ibF_inbox" onclick="ibFolder('inbox')"><span>📥 Inbox</span></div>
+          <div class="ib-folder" id="ibF_sent" onclick="ibFolder('sent')"><span>📤 Sent</span></div>
+        </aside>
+
+        <div class="card ib-main">
+          <!-- list view -->
+          <div id="ibListView">
+            <div class="ib-toolbar">
+              <input type="text" id="ibSearch" placeholder="Search loaded emails (sender, subject)…" oninput="ibRender()">
+              <button class="btn btn-ghost btn-sm" onclick="ibLoad(true)">⟳ Refresh</button>
+            </div>
+            <div class="ib-list" id="ibList"><div class="empty-state">Loading…</div></div>
+            <div class="ib-more" id="ibMore"></div>
+          </div>
+
+          <!-- reading view -->
+          <div id="ibReadView" style="display:none;">
+            <div class="ib-reader-head">
+              <button class="btn btn-ghost btn-sm" onclick="ibShowList()">← Back</button>
+              <button class="btn btn-ghost btn-sm" onclick="ibReply(false)">↩ Reply</button>
+              <button class="btn btn-ghost btn-sm" id="ibReplyAllBtn" onclick="ibReply(true)">↩↩ Reply all</button>
+              <button class="btn btn-ghost btn-sm" onclick="ibForward()">➡ Forward</button>
+              <button class="btn btn-ghost btn-sm" id="ibUnreadBtn" onclick="ibMarkUnread()">✉ Mark unread</button>
+            </div>
+            <div class="ib-reader-body">
+              <div class="ib-subject" id="ibSubject"></div>
+              <div class="ib-from-line">
+                <div class="ib-avatar" id="ibAvatar">?</div>
+                <div style="flex:1;min-width:0;">
+                  <div id="ibFromLine" style="font-weight:800;"></div>
+                  <div class="ib-sub" id="ibToLine"></div>
+                </div>
+                <div class="ib-sub" id="ibDateLine"></div>
+              </div>
+              <iframe id="ibFrame" class="ib-frame" sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox"></iframe>
+              <div class="ib-atts" id="ibAtts"></div>
+              <div class="ib-reply-bar">
+                <button class="btn btn-ghost" onclick="ibReply(false)">↩ Reply</button>
+                <button class="btn btn-ghost" onclick="ibForward()">➡ Forward</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>    
 
     <!-- AGENTS -->
     <section class="section" id="sec-agents">
@@ -663,16 +818,7 @@ tbody tr:hover { background: var(--bg-hover); }
         <div class="field"><label>Eva minutes included</label><input type="number" id="pl_minutes" value="0"></div>
       </div>
       <div style="font-size:11.5px;font-weight:800;color:var(--text-b);text-transform:uppercase;letter-spacing:.04em;margin-top:4px;">Usage caps <span style="font-weight:500;text-transform:none;">(0 = unlimited)</span></div>
-      <div class="form-grid">
-        <div class="field"><label>Max leads</label><input type="number" min="0" id="pl_lead_limit" value="0"></div>
-        <div class="field"><label>Max automation flows</label><input type="number" min="0" id="pl_flow_limit" value="0"></div>
-        <div class="field"><label>Max AI agents</label><input type="number" min="0" id="pl_agent_limit" value="0"></div>
-        <div class="field"><label>Max team members</label><input type="number" min="0" id="pl_team_limit" value="0"></div>
-        <div class="field"><label>IVR calls / day included (0 = no daily cap)</label><input type="number" min="0" id="pl_ivr_daily" value="0"></div>
-        <div class="field"><label>IVR calls / day max with top-ups</label><input type="number" min="0" id="pl_ivr_max" value="0"></div>
-        <div class="field"><label>IVR calls per plan period (total)</label><input type="number" min="0" id="pl_ivr_monthly" value="0"></div>
-        <div class="field"><label>AI WhatsApp chats (total)</label><input type="number" min="0" id="pl_ai_chats" value="0"></div>
-      </div>
+      <div class="form-grid" id="pl_limit_fields"></div>
       <div class="field"><label>Features (one per line, shown to customer)</label><textarea id="pl_features"></textarea></div>
       <div class="field">
         <label style="display:flex;align-items:center;gap:8px;">
@@ -710,6 +856,65 @@ tbody tr:hover { background: var(--bg-hover); }
     <div class="modal-foot">
       <button class="btn btn-ghost" onclick="closeModal('adminPwModal')">Cancel</button>
       <button class="btn btn-primary" id="submitAdminPw">Update password</button>
+    </div>
+  </div>
+</div>
+
+<!-- Compose window -->
+<div class="cw" id="cw">
+  <div class="cw-head" onclick="cwToggleMin()">
+    <span class="cw-title" id="cw_title">New message</span>
+    <span>
+      <button onclick="event.stopPropagation();cwToggleMin()" title="Minimize">—</button>
+      <button onclick="event.stopPropagation();cwClose(false)" title="Close">✕</button>
+    </span>
+  </div>
+  <div class="cw-body">
+    <div class="cw-row">
+      <label>To</label>
+      <input type="text" id="cw_to" placeholder="name@example.com, another@example.com">
+      <span class="cw-link" onclick="cwShow('cw_ccrow')">Cc</span>
+      <span class="cw-link" onclick="cwShow('cw_bccrow')">Bcc</span>
+    </div>
+    <div class="cw-row" id="cw_ccrow" style="display:none;"><label>Cc</label><input type="text" id="cw_cc"></div>
+    <div class="cw-row" id="cw_bccrow" style="display:none;"><label>Bcc</label><input type="text" id="cw_bcc"></div>
+    <div class="cw-row"><input type="text" id="cw_subject" placeholder="Subject" oninput="$('cw_title').textContent = this.value || 'New message'"></div>
+    <div class="cw-editor" id="cw_editor" contenteditable="true"></div>
+    <div class="cw-files" id="cw_files"></div>
+    <div class="cw-foot">
+      <button class="btn btn-primary btn-sm" id="cw_send" onclick="ibSend()">Send</button>
+      <button class="cw-tool" onmousedown="event.preventDefault()" onclick="cwFmt('bold')" title="Bold"><b>B</b></button>
+      <button class="cw-tool" onmousedown="event.preventDefault()" onclick="cwFmt('italic')" title="Italic"><i>I</i></button>
+      <button class="cw-tool" onmousedown="event.preventDefault()" onclick="cwFmt('underline')" title="Underline"><u>U</u></button>
+      <button class="cw-tool" onmousedown="event.preventDefault()" onclick="cwFmt('strikeThrough')" title="Strikethrough"><s>S</s></button>
+      <button class="cw-tool" onmousedown="event.preventDefault()" onclick="cwFmt('insertUnorderedList')" title="Bullet list">•≡</button>
+      <button class="cw-tool" onmousedown="event.preventDefault()" onclick="cwFmt('insertOrderedList')" title="Numbered list">1.</button>
+      <button class="cw-tool" onmousedown="event.preventDefault()" onclick="cwLink()" title="Insert link">🔗</button>
+      <button class="cw-tool" onmousedown="event.preventDefault()" onclick="cwFmt('removeFormat')" title="Clear formatting">Tx</button>
+      <button class="cw-tool" onclick="$('cw_fileinput').click()" title="Attach files from your device">📎</button>
+      <input type="file" id="cw_fileinput" multiple style="display:none;">
+      <span style="flex:1;"></span>
+      <button class="cw-tool" onclick="cwClose(false)" title="Discard draft">🗑</button>
+    </div>
+  </div>
+</div>
+
+<!-- Add feature / limit -->
+<div class="modal-overlay" id="catalogModal">
+  <div class="modal">
+    <div class="modal-head"><h3 id="catalogModalTitle">New feature</h3><div class="modal-close" onclick="closeModal('catalogModal')">✕</div></div>
+    <div class="modal-body">
+      <input type="hidden" id="cat_kind">
+      <div class="field"><label>Display name</label><input type="text" id="cat_label" placeholder="e.g. AI Call Summaries"></div>
+      <div class="field"><label>Key <span style="font-weight:400;text-transform:none;">(optional — made from the name)</span></label><input type="text" id="cat_key" placeholder="ai_call_summaries"></div>
+      <div class="field"><label>Note for yourself (optional)</label><input type="text" id="cat_desc"></div>
+      <div class="field" id="cat_default_row">
+        <label style="display:flex;align-items:center;gap:8px;"><input type="checkbox" id="cat_default" style="width:auto;"> Switch it ON for all existing plans (otherwise tick it plan by plan)</label>
+      </div>
+    </div>
+    <div class="modal-foot">
+      <button class="btn btn-ghost" onclick="closeModal('catalogModal')">Cancel</button>
+      <button class="btn btn-primary" onclick="fmSaveNew()">Add</button>
     </div>
   </div>
 </div>
@@ -775,6 +980,8 @@ function loadSection(name) {
   if (name === 'campaigns') loadCampaigns();
   if (name === 'callstats') loadCallStats();
   if (name === 'addons') loadAddonOrders();
+  if (name === 'inbox') ibInit();
+  if (name === 'features') loadFeatureMatrix();
 }
 
 // ---------------- Overview ----------------
@@ -1023,54 +1230,54 @@ async function loadPlans() {
   } catch (e) { toast(e.message, true); }
 }
 
-const PLAN_FEATURE_KEYS = {
-  whatsapp_bot: "WhatsApp AI Auto-Reply",
-  email_campaigns: "Email Campaigns",
-  eva_voice: "Eva Voice AI Calling",
-  meetings: "Meeting Scheduling",
-  team_members: "Team Members",
-  inventory: "Real Estate Inventory / Site Visits",
-  campaigns_automation: "Automation Campaigns (Flow Builder)",
-  api_access: "API Access",
-};
+// ---------------- Plan catalog (features + limits come from the server) ----------------
+let PLAN_CATALOG = { features: [], limits: [] };
+async function ensureCatalog(force) {
+  if (!force && PLAN_CATALOG.features.length) return PLAN_CATALOG;
+  PLAN_CATALOG = await api('/api/admin/plan-catalog');
+  return PLAN_CATALOG;
+}
 
 function renderFeatureChecks(flags) {
-  const box = $('pl_feature_checks');
   flags = flags || {};
-  box.innerHTML = Object.entries(PLAN_FEATURE_KEYS).map(([key, label]) => `
-    <label style="display:flex;align-items:center;gap:7px;font-size:12.5px;font-weight:600;color:var(--text-h);">
-      <input type="checkbox" data-feature-key="${key}" ${flags[key] !== false ? 'checked' : ''} style="width:auto;">
-      ${label}
-    </label>`).join('');
+  $('pl_feature_checks').innerHTML = PLAN_CATALOG.features.map(f => {
+    const on = flags[f.key] === undefined ? f.default : !!flags[f.key];
+    return `<label style="display:flex;align-items:center;gap:7px;font-size:12.5px;font-weight:600;color:var(--text-h);">
+      <input type="checkbox" data-feature-key="${f.key}" ${on ? 'checked' : ''} style="width:auto;"> ${escapeHtml(f.label)}</label>`;
+  }).join('');
 }
 function readFeatureChecks() {
   const out = {};
-  document.querySelectorAll('#pl_feature_checks input[data-feature-key]').forEach(cb => {
-    out[cb.dataset.featureKey] = cb.checked;
-  });
+  document.querySelectorAll('#pl_feature_checks input[data-feature-key]').forEach(cb => { out[cb.dataset.featureKey] = cb.checked; });
+  return out;
+}
+function renderLimitFields(p) {
+  p = p || {};
+  $('pl_limit_fields').innerHTML = PLAN_CATALOG.limits.map(l => `
+    <div class="field"><label>${escapeHtml(l.label)}</label><input type="number" min="0" data-limit-key="${l.key}" value="${p[l.key] || 0}"></div>`).join('');
+}
+function readLimitFields() {
+  const out = {};
+  document.querySelectorAll('#pl_limit_fields input[data-limit-key]').forEach(i => { out[i.dataset.limitKey] = parseInt(i.value || '0', 10) || 0; });
   return out;
 }
 
-const PLAN_NUM_FIELDS = {
-  lead_limit: 'pl_lead_limit', flow_limit: 'pl_flow_limit', agent_limit: 'pl_agent_limit',
-  team_limit: 'pl_team_limit', ivr_daily_included: 'pl_ivr_daily', ivr_daily_max: 'pl_ivr_max',
-  ivr_monthly_limit: 'pl_ivr_monthly', ai_chat_limit: 'pl_ai_chats',
-};
-
-$('openCreatePlan').addEventListener('click', () => {
+$('openCreatePlan').addEventListener('click', async () => {
+  try { await ensureCatalog(true); } catch (e) { toast(e.message, true); return; }
   $('planModalTitle').textContent = 'New plan';
   $('pl_id').value = '';
   $('pl_name').value = ''; $('pl_region').value = 'india'; $('pl_price').value = ''; $('pl_list_price').value = '';
   $('pl_billing').value = 'monthly'; $('pl_duration').value = 30; $('pl_minutes').value = 0;
-  Object.values(PLAN_NUM_FIELDS).forEach(id => $(id).value = 0);
   $('pl_features').value = '';
   $('pl_is_custom').checked = false;
   $('pl_sync').checked = true;
+  renderLimitFields({});
   renderFeatureChecks({});
   openModal('planModal');
 });
 
-function editPlan(p) {
+async function editPlan(p) {
+  try { await ensureCatalog(true); } catch (e) { toast(e.message, true); return; }
   $('planModalTitle').textContent = 'Edit plan';
   $('pl_id').value = p._id;
   $('pl_name').value = p.name;
@@ -1080,10 +1287,10 @@ function editPlan(p) {
   $('pl_billing').value = p.billing_cycle;
   $('pl_duration').value = p.duration_days;
   $('pl_minutes').value = p.eva_minutes_included;
-  Object.entries(PLAN_NUM_FIELDS).forEach(([k, id]) => $(id).value = p[k] || 0);
   $('pl_features').value = (p.features || []).join('\n');
   $('pl_is_custom').checked = !!p.is_custom;
   $('pl_sync').checked = true;
+  renderLimitFields(p);
   renderFeatureChecks(p.features_enabled || {});
   openModal('planModal');
 }
@@ -1103,8 +1310,8 @@ $('submitPlan').addEventListener('click', async () => {
       is_custom: $('pl_is_custom').checked,
       features_enabled: readFeatureChecks(),
       sync_users: $('pl_sync').checked,
+      ...readLimitFields(),
     };
-    Object.entries(PLAN_NUM_FIELDS).forEach(([k, el]) => payload[k] = parseInt($(el).value || '0', 10) || 0);
     let res;
     if (id) res = await api(`/api/admin/plans/${id}`, { method: 'PUT', body: JSON.stringify(payload) });
     else res = await api('/api/admin/plans', { method: 'POST', body: JSON.stringify(payload) });
@@ -1114,6 +1321,92 @@ $('submitPlan').addEventListener('click', async () => {
     loadPlans();
   } catch (e) { toast(e.message, true); }
 });
+
+// ---------------- Plan Features page (matrix) ----------------
+let FM_REGION = '';
+function fmSetRegion(v) { FM_REGION = v; loadFeatureMatrix(); }
+
+function fmLabelCell(kind, it) {
+  return `<td><div style="font-weight:700;">${escapeHtml(it.label)}</div>
+    <div class="cell-sub"><code>${it.key}</code>${it.builtin ? '' : ' · custom'}${it.description ? ' · ' + escapeHtml(it.description) : ''}</div></td>`;
+}
+function fmActions(kind, it) {
+  return `<td style="white-space:nowrap;"><button class="btn btn-ghost btn-sm" onclick="fmEdit('${kind}','${it.key}')" title="Rename">✎</button>
+    ${it.builtin ? '' : `<button class="btn btn-danger btn-sm" onclick="fmDelete('${kind}','${it.key}')" title="Delete">🗑</button>`}</td>`;
+}
+
+async function loadFeatureMatrix() {
+  try {
+    const [cat, pl] = await Promise.all([ensureCatalog(true), api('/api/admin/plans')]);
+    let plans = (pl.plans || []).slice();
+    if (FM_REGION) plans = plans.filter(p => p.region === FM_REGION);
+    plans.sort((a, b) => a.region.localeCompare(b.region) || (a.price - b.price));
+    if (!plans.length) { $('fmTable').innerHTML = '<tbody><tr><td class="empty-state">No plans for this region yet</td></tr></tbody>'; return; }
+    const span = plans.length + 2;
+    const sect = t => `<tr><td colspan="${span}" style="background:var(--bg-base);font-weight:800;font-size:11.5px;text-transform:uppercase;letter-spacing:.04em;color:var(--text-b);">${t}</td></tr>`;
+    let h = '<thead><tr><th style="min-width:280px;">Feature / limit</th>' + plans.map(p =>
+      `<th style="text-align:center;min-width:120px;">${escapeHtml(p.name)}<div class="cell-sub" style="text-transform:none;">${p.region}${p.is_custom ? ' · custom' : ''}</div></th>`).join('') + '<th></th></tr></thead><tbody>';
+    h += sect('Features (on / off)');
+    cat.features.forEach(f => {
+      h += '<tr>' + fmLabelCell('feature', f) + plans.map(p =>
+        `<td style="text-align:center;"><input type="checkbox" style="width:18px;height:18px;" ${(p.features_enabled || {})[f.key] ? 'checked' : ''} onchange="fmToggle('${p._id}','${f.key}',this.checked)"></td>`).join('') + fmActions('feature', f) + '</tr>';
+    });
+    h += sect('Limits (0 = unlimited)');
+    cat.limits.forEach(l => {
+      h += '<tr>' + fmLabelCell('limit', l) + plans.map(p =>
+        `<td style="text-align:center;"><input type="number" min="0" value="${p[l.key] || 0}" style="width:84px;padding:6px 8px;border:1px solid var(--border);border-radius:8px;text-align:center;" onchange="fmLimit('${p._id}','${l.key}',this.value)"></td>`).join('') + fmActions('limit', l) + '</tr>';
+    });
+    $('fmTable').innerHTML = h + '</tbody>';
+  } catch (e) { toast(e.message, true); }
+}
+
+async function fmToggle(planId, key, on) {
+  try {
+    await api('/api/admin/plans/' + planId, { method: 'PATCH', body: JSON.stringify({ features_enabled: { [key]: on }, sync_users: false }) });
+    allPlansCache = []; toast('Saved');
+  } catch (e) { toast(e.message, true); loadFeatureMatrix(); }
+}
+async function fmLimit(planId, key, val) {
+  try {
+    await api('/api/admin/plans/' + planId, { method: 'PATCH', body: JSON.stringify({ [key]: parseInt(val || '0', 10) || 0, sync_users: false }) });
+    allPlansCache = []; toast('Saved');
+  } catch (e) { toast(e.message, true); loadFeatureMatrix(); }
+}
+
+function fmOpenAdd(kind) {
+  $('cat_kind').value = kind;
+  $('catalogModalTitle').textContent = kind === 'feature' ? 'New feature' : 'New limit';
+  $('cat_default_row').style.display = kind === 'feature' ? 'block' : 'none';
+  ['cat_label', 'cat_key', 'cat_desc'].forEach(id => $(id).value = '');
+  $('cat_default').checked = false;
+  openModal('catalogModal');
+}
+async function fmSaveNew() {
+  try {
+    await api('/api/admin/plan-catalog', { method: 'POST', body: JSON.stringify({
+      kind: $('cat_kind').value, label: $('cat_label').value.trim(), key: $('cat_key').value.trim(),
+      description: $('cat_desc').value.trim(), default: $('cat_default').checked,
+    })});
+    closeModal('catalogModal'); toast('Added ✓'); loadFeatureMatrix();
+  } catch (e) { toast(e.message, true); }
+}
+async function fmEdit(kind, key) {
+  const it = (kind === 'feature' ? PLAN_CATALOG.features : PLAN_CATALOG.limits).find(x => x.key === key);
+  if (!it) return;
+  const label = prompt('Display name', it.label);
+  if (label === null) return;
+  const description = prompt('Note for yourself', it.description || '');
+  try {
+    await api(`/api/admin/plan-catalog/${kind}/${key}`, { method: 'PATCH', body: JSON.stringify({ label, description: description === null ? it.description : description }) });
+    toast('Saved'); loadFeatureMatrix();
+  } catch (e) { toast(e.message, true); }
+}
+async function fmDelete(kind, key) {
+  if (!confirm(`Delete "${key}"? It's removed from every plan. Code that still checks it will treat it as allowed / unlimited.`)) return;
+  try { await api(`/api/admin/plan-catalog/${kind}/${key}`, { method: 'DELETE' }); toast('Deleted'); loadFeatureMatrix(); }
+  catch (e) { toast(e.message, true); }
+}
+
 async function deletePlan(id) {
   if (!confirm('Delete this plan? Users on it will be unassigned.')) return;
   try {
@@ -1248,6 +1541,268 @@ async function setAddonNote(id, note) {
   try { await api('/api/admin/addon-orders/' + id, { method: 'PATCH', body: JSON.stringify({ admin_note: note }) }); toast('Note saved'); }
   catch (e) { toast(e.message, true); }
 }
+
+// ---------------- Email inbox (Resend) ----------------
+const IB = { folder: 'inbox', items: [], cursor: '', hasMore: false, current: null, cfg: null, loading: false, unread: 0 };
+const CW = { files: [], inReplyTo: '' };
+const IB_MAX_BYTES = 28 * 1024 * 1024;
+
+function ibName(s) {
+  s = (s || '').trim();
+  const m = s.match(/^"?([^"<]*?)"?\s*<([^>]+)>$/);
+  return m ? ((m[1] || m[2]).trim()) : s;
+}
+function ibEmail(s) {
+  s = (s || '').trim();
+  const m = s.match(/<([^>]+)>/);
+  return (m ? m[1] : s).trim();
+}
+function ibDate(iso, full) {
+  if (!iso) return '';
+  const d = new Date(iso);
+  if (isNaN(d)) return iso;
+  if (full) return d.toLocaleString([], { weekday:'short', day:'numeric', month:'short', year:'numeric', hour:'numeric', minute:'2-digit' });
+  const now = new Date();
+  if (d.toDateString() === now.toDateString()) return d.toLocaleTimeString([], { hour:'numeric', minute:'2-digit' });
+  if (d.getFullYear() === now.getFullYear()) return d.toLocaleDateString([], { day:'numeric', month:'short' });
+  return d.toLocaleDateString([], { day:'numeric', month:'short', year:'numeric' });
+}
+function ibSize(n) {
+  n = Number(n) || 0;
+  if (n < 1024) return n + ' B';
+  if (n < 1048576) return (n / 1024).toFixed(0) + ' KB';
+  return (n / 1048576).toFixed(1) + ' MB';
+}
+function ibSetBadge(n) {
+  IB.unread = Math.max(0, n);
+  const b = $('ibNavBadge');
+  b.textContent = IB.unread;
+  b.style.display = IB.unread ? 'inline-block' : 'none';
+}
+async function ibRefreshBadge() {
+  try { const d = await api('/api/admin/inbox/unread-count'); ibSetBadge(d.count || 0); } catch (e) {}
+}
+
+async function ibInit() {
+  try {
+    IB.cfg = await api('/api/admin/inbox/config');
+    $('ibAddr').textContent = IB.cfg.address ? 'Mailbox: ' + IB.cfg.address : 'Resend mailbox';
+    const n = $('ibNotice');
+    if (!IB.cfg.configured) { n.style.display = 'block'; n.textContent = 'RESEND_API_KEY is missing. Add it to your .env and restart the server.'; }
+    else if (!IB.cfg.address) { n.style.display = 'block'; n.textContent = 'Add RESEND_INBOX_EMAIL=you@yourdomain.com to .env (needed to send and to show Sent mail).'; }
+    else n.style.display = 'none';
+  } catch (e) { toast(e.message, true); }
+  ibShowList();
+  ibLoad(true);
+}
+
+function ibFolder(f) {
+  IB.folder = f;
+  $('ibF_inbox').classList.toggle('active', f === 'inbox');
+  $('ibF_sent').classList.toggle('active', f === 'sent');
+  $('ibSearch').value = '';
+  ibShowList();
+  ibLoad(true);
+}
+
+function ibShowList() { $('ibListView').style.display = 'block'; $('ibReadView').style.display = 'none'; ibRender(); }
+
+async function ibLoad(reset) {
+  if (IB.loading) return;
+  IB.loading = true;
+  if (reset) { IB.items = []; IB.cursor = ''; IB.hasMore = false; $('ibList').innerHTML = '<div class="empty-state">Loading…</div>'; $('ibMore').innerHTML = ''; }
+  try {
+    const p = new URLSearchParams({ folder: IB.folder, limit: 25 });
+    if (IB.cursor) p.set('after', IB.cursor);
+    const d = await api('/api/admin/inbox/list?' + p.toString());
+    IB.items = IB.items.concat(d.items || []);
+    IB.cursor = d.next_cursor || '';
+    IB.hasMore = !!d.has_more;
+    ibRender();
+    if (IB.folder === 'inbox' && reset) ibRefreshBadge();
+  } catch (e) {
+    if (reset) $('ibList').innerHTML = `<div class="empty-state">${escapeHtml(e.message)}</div>`;
+    else toast(e.message, true);
+  } finally { IB.loading = false; }
+}
+
+function ibRow(m) {
+  const who = IB.folder === 'sent' ? 'To: ' + (m.to || []).map(ibName).join(', ') : ibName(m.from);
+  return `<div class="ib-row ${m.read ? '' : 'unread'}" onclick="ibOpen('${m.id}')">
+    <div class="ib-from">${escapeHtml(who)}</div>
+    <div class="ib-subj">${escapeHtml(m.subject)}</div>
+    <div class="ib-meta">${m.has_attachments ? '📎 ' : ''}${escapeHtml(ibDate(m.created_at))}</div>
+  </div>`;
+}
+function ibRender() {
+  const q = ($('ibSearch').value || '').trim().toLowerCase();
+  const rows = IB.items.filter(m => !q || ((m.subject || '') + ' ' + (m.from || '') + ' ' + (m.to || []).join(' ')).toLowerCase().includes(q));
+  $('ibList').innerHTML = rows.length ? rows.map(ibRow).join('')
+    : `<div class="empty-state">${IB.folder === 'inbox' ? 'No emails in your inbox yet' : 'No sent emails yet'}</div>`;
+  $('ibMore').innerHTML = IB.hasMore ? '<button class="btn btn-ghost btn-sm" onclick="ibLoad(false)">Load older emails</button>' : '';
+}
+
+async function ibOpen(id) {
+  try {
+    const m = await api(`/api/admin/inbox/message/${IB.folder}/${id}`);
+    IB.current = m;
+    const it = IB.items.find(x => x.id === id);
+    if (it && !it.read) { it.read = true; ibSetBadge(IB.unread - 1); }
+    ibShowRead(m);
+  } catch (e) { toast(e.message, true); }
+}
+
+function ibShowRead(m) {
+  $('ibListView').style.display = 'none';
+  $('ibReadView').style.display = 'block';
+  $('ibSubject').textContent = m.subject;
+  const fromName = ibName(m.from) || '(unknown)';
+  $('ibAvatar').textContent = (fromName[0] || '?').toUpperCase();
+  $('ibFromLine').innerHTML = `${escapeHtml(fromName)} <span class="ib-sub">&lt;${escapeHtml(ibEmail(m.from))}&gt;</span>`;
+  let to = 'to ' + ((m.to || []).map(ibName).join(', ') || '—');
+  if ((m.cc || []).length) to += ' · cc ' + m.cc.map(ibName).join(', ');
+  $('ibToLine').textContent = to;
+  $('ibDateLine').textContent = ibDate(m.created_at, true);
+  $('ibUnreadBtn').style.display = m.folder === 'inbox' ? '' : 'none';
+  $('ibReplyAllBtn').style.display = ((m.to || []).length + (m.cc || []).length) > 1 ? '' : 'none';
+
+  const frame = $('ibFrame');
+  const body = m.html || ('<pre style="white-space:pre-wrap;font-family:inherit;margin:0;">' + escapeHtml(m.text || '(empty message)') + '</pre>');
+  frame.onload = () => { try { frame.style.height = (frame.contentDocument.documentElement.scrollHeight + 24) + 'px'; } catch (e) {} };
+  frame.srcdoc = '<base target="_blank"><style>body{font-family:Arial,Helvetica,sans-serif;font-size:14px;color:#222;margin:0;padding:4px;word-wrap:break-word}img{max-width:100%;height:auto}blockquote{margin:6px 0 6px 4px;padding-left:10px;border-left:2px solid #ccd}</style>' + body;
+
+  const atts = (m.attachments || []).filter(a => !a.inline);
+  $('ibAtts').innerHTML = atts.map(a =>
+    `<a class="ib-att" href="/api/admin/inbox/attachment/${m.folder}/${m.id}/${a.id}" target="_blank">📎 ${escapeHtml(a.filename)} <span class="ib-sub">${ibSize(a.size)}</span></a>`
+  ).join('');
+}
+
+async function ibMarkUnread() {
+  if (!IB.current) return;
+  try {
+    await api('/api/admin/inbox/read', { method: 'POST', body: JSON.stringify({ id: IB.current.id, read: false }) });
+    const it = IB.items.find(x => x.id === IB.current.id);
+    if (it) it.read = false;
+    ibSetBadge(IB.unread + 1);
+    ibShowList();
+  } catch (e) { toast(e.message, true); }
+}
+
+// ---- reply / forward ----
+function ibPlainText(m) {
+  if (m.text) return m.text;
+  try { return $('ibFrame').contentDocument.body.innerText || ''; } catch (e) { return ''; }
+}
+function ibQuoteHtml(m, forward) {
+  const text = escapeHtml(ibPlainText(m)).replace(/\n/g, '<br>');
+  if (forward) {
+    return `<br><br>---------- Forwarded message ---------<br>From: ${escapeHtml(m.from)}<br>Date: ${escapeHtml(ibDate(m.created_at, true))}<br>Subject: ${escapeHtml(m.subject)}<br>To: ${escapeHtml((m.to || []).join(', '))}<br><br>${text}`;
+  }
+  return `<br><br><div>On ${escapeHtml(ibDate(m.created_at, true))}, ${escapeHtml(m.from)} wrote:</div><blockquote style="margin:6px 0 0 4px;padding-left:10px;border-left:2px solid #c7d2e5;color:#5c6b8a;">${text}</blockquote>`;
+}
+function ibReply(all) {
+  const m = IB.current; if (!m) return;
+  const me = ((IB.cfg && IB.cfg.address) || '').toLowerCase();
+  let to;
+  if (m.folder === 'sent') to = (m.to || []).map(ibEmail);
+  else to = [ibEmail((m.reply_to && m.reply_to[0]) || m.from)];
+  let cc = [];
+  if (all) cc = [...(m.to || []), ...(m.cc || [])].map(ibEmail).filter(e => e && e.toLowerCase() !== me && !to.includes(e));
+  ibCompose({
+    to: to.join(', '), cc: cc.join(', '),
+    subject: /^re:/i.test(m.subject) ? m.subject : 'Re: ' + m.subject,
+    html: ibQuoteHtml(m, false), inReplyTo: m.message_id,
+  });
+}
+function ibForward() {
+  const m = IB.current; if (!m) return;
+  ibCompose({ subject: /^fwd?:/i.test(m.subject) ? m.subject : 'Fwd: ' + m.subject, html: ibQuoteHtml(m, true) });
+}
+
+// ---- compose window ----
+function ibCompose(o) {
+  o = o || {};
+  if (!IB.cfg) api('/api/admin/inbox/config').then(c => IB.cfg = c).catch(() => {});
+  CW.files = []; CW.inReplyTo = o.inReplyTo || '';
+  $('cw_to').value = o.to || '';
+  $('cw_cc').value = o.cc || '';
+  $('cw_bcc').value = '';
+  $('cw_subject').value = o.subject || '';
+  $('cw_editor').innerHTML = o.html || '';
+  $('cw_ccrow').style.display = o.cc ? 'flex' : 'none';
+  $('cw_bccrow').style.display = 'none';
+  $('cw_title').textContent = o.subject || 'New message';
+  cwRenderFiles();
+  $('cw').classList.add('open');
+  $('cw').classList.remove('min');
+  const target = o.to ? $('cw_editor') : $('cw_to');
+  target.focus();
+  if (target === $('cw_editor')) {
+    const r = document.createRange(); r.setStart(target, 0); r.collapse(true);
+    const s = window.getSelection(); s.removeAllRanges(); s.addRange(r);
+  }
+}
+function cwShow(id) { $(id).style.display = 'flex'; }
+function cwToggleMin() { $('cw').classList.toggle('min'); }
+function cwClose(force) {
+  const dirty = $('cw_to').value.trim() || $('cw_editor').innerText.trim() || CW.files.length;
+  if (!force && dirty && !confirm('Discard this draft?')) return;
+  $('cw').classList.remove('open');
+}
+function cwFmt(cmd, val) { document.execCommand(cmd, false, val || null); $('cw_editor').focus(); }
+function cwLink() {
+  const u = prompt('Link URL (https://…)');
+  if (u && !/^\s*javascript:/i.test(u)) cwFmt('createLink', u.trim());
+}
+function cwRenderFiles() {
+  const box = $('cw_files');
+  box.innerHTML = CW.files.map((f, i) =>
+    `<span class="cw-chip">📎 ${escapeHtml(f.name)} <small>${ibSize(f.size)}</small><b onclick="cwRemoveFile(${i})">✕</b></span>`).join('');
+  box.style.display = CW.files.length ? 'flex' : 'none';
+}
+function cwRemoveFile(i) { CW.files.splice(i, 1); cwRenderFiles(); }
+function cwAddFiles(list) { for (const f of list) CW.files.push(f); cwRenderFiles(); }
+$('cw_fileinput').addEventListener('change', e => { cwAddFiles(e.target.files); e.target.value = ''; });
+$('cw').addEventListener('dragover', e => { e.preventDefault(); $('cw').classList.add('drag'); });
+$('cw').addEventListener('dragleave', () => $('cw').classList.remove('drag'));
+$('cw').addEventListener('drop', e => { e.preventDefault(); $('cw').classList.remove('drag'); if (e.dataTransfer.files.length) cwAddFiles(e.dataTransfer.files); });
+$('cw').addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') ibSend(); });
+
+async function ibSend() {
+  const to = $('cw_to').value.trim();
+  if (!to) { toast('Add at least one recipient', true); return; }
+  const total = CW.files.reduce((a, f) => a + f.size, 0);
+  if (total > IB_MAX_BYTES) { toast('Attachments are too large (max 28 MB in total)', true); return; }
+  const ed = $('cw_editor');
+  if (!ed.innerText.trim() && !CW.files.length) { toast('Write a message first', true); return; }
+  const subject = $('cw_subject').value.trim();
+  if (!subject && !confirm('Send this message without a subject?')) return;
+
+  const btn = $('cw_send');
+  btn.disabled = true; btn.textContent = 'Sending…';
+  try {
+    const fd = new FormData();
+    fd.append('to', to);
+    fd.append('cc', $('cw_cc').value.trim());
+    fd.append('bcc', $('cw_bcc').value.trim());
+    fd.append('subject', subject);
+    fd.append('html', ed.innerHTML);
+    fd.append('text', ed.innerText);
+    fd.append('in_reply_to', CW.inReplyTo || '');
+    CW.files.forEach(f => fd.append('files', f, f.name));
+    const res = await fetch('/api/admin/inbox/send', { method: 'POST', body: fd });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || 'Send failed');
+    toast('Message sent');
+    cwClose(true);
+    if (IB.folder === 'sent') setTimeout(() => ibLoad(true), 1800);
+  } catch (e) { toast(e.message, true); }
+  finally { btn.disabled = false; btn.textContent = 'Send'; }
+}
+
+// unread badge on the sidebar (checked on load, then every 90s while the tab is visible)
+ibRefreshBadge();
+setInterval(() => { if (!document.hidden) ibRefreshBadge(); }, 90000);
 
 // ---------------- init ----------------
 loadOverview();

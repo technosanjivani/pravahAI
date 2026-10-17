@@ -619,6 +619,14 @@ table.logs-table td:first-child { color: var(--text-h); font-weight: 500; }
 }
 @media (max-width: 560px) { .stats-row { grid-template-columns: 1fr; } .campaigns-grid { grid-template-columns: 1fr; } }
 
+/* ── Plan locks + team permissions ── */
+.feature-locked { opacity:.6; }
+.nav-item.feature-locked::after, .ev-nav-item.feature-locked::after, .st-nav-item.feature-locked::after { content:'🔒'; margin-left:auto; font-size:11px; }
+.perm-chip { display:inline-block; font-size:10.5px; font-weight:700; padding:2px 8px; border-radius:99px; background:rgba(37,99,235,.10); color:var(--accent-1); margin:0 4px 4px 0; }
+.perm-chip.dim { background:rgba(92,107,138,.14); color:var(--text-b); }
+.perm-grid { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:6px; }
+@media (max-width:700px){ .perm-grid{ grid-template-columns:1fr; } }
+
 /* ── Animations & polish ── */
 @keyframes fadeInUp { from{opacity:0;transform:translateY(16px);} to{opacity:1;transform:translateY(0);} }
 .page.active { animation: fadeInUp .5s cubic-bezier(.16,1,.3,1); }
@@ -1380,12 +1388,21 @@ body.nav-collapsed .collapse-btn svg { transform: rotate(180deg); }
           <div><h1>Team</h1><p>Invite teammates. When a lead replies, they're auto-assigned round-robin to your active team members.</p></div>
         </div>
       </div>
+      <div class="chart-card" style="margin-bottom:16px;">
+        <h3 style="margin-bottom:8px;">How new leads are assigned</h3>
+        <div class="segmented" id="team-assign-seg">
+          <div class="segmented-opt active" data-val="round_robin" onclick="setAssignMode('round_robin')">🔄 Round robin (default)</div>
+          <div class="segmented-opt" data-val="manual" onclick="setAssignMode('manual')">✋ Manual only</div>
+        </div>
+        <div class="ev-hint" id="team-assign-hint" style="margin-top:8px;"></div>
+        <div id="team-usage" style="margin-top:8px;font-size:12.5px;font-weight:700;color:var(--text-h);"></div>
+      </div>
       <div class="toolbar">
         <button class="btn btn-primary" onclick="openInviteModal()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg> Invite Team Member</button>
       </div>
       <div class="logs-table-wrap">
         <table class="logs-table">
-          <thead><tr><th>Name</th><th>Email</th><th>Status</th><th>Assigned Leads</th><th>Joined</th><th></th></tr></thead>
+          <thead><tr><th>Member</th><th>Role &amp; access</th><th>Gets new leads</th><th>Status</th><th>Leads</th><th></th></tr></thead>
           <tbody id="team-tbody"><tr><td colspan="6" style="text-align:center;color:var(--text-dim);padding:20px;">Loading…</td></tr></tbody>
         </table>
       </div>
@@ -2961,13 +2978,24 @@ body.nav-collapsed .collapse-btn svg { transform: rotate(180deg); }
   </div>
 </div>
 
-<!-- Invite Team Member -->
+<!-- Invite / edit Team Member -->
 <div class="modal-overlay" id="invite-modal">
-  <div class="modal-box">
-    <div class="modal-title">Invite a Team Member</div>
-    <div class="modal-sub">They'll get their login email + a temporary password sent by email. They won't see Integrations, and will only see leads assigned to them.</div>
-    <div class="form-row"><label>Name</label><input class="form-input" id="inv-name" placeholder="Jordan Lee" /></div>
-    <div class="form-row"><label>Email</label><input class="form-input" id="inv-email" placeholder="jordan@yourcompany.com" /></div>
+  <div class="modal-box wide">
+    <div class="modal-title" id="invite-title">Invite a Team Member</div>
+    <div class="modal-sub" id="invite-sub">They get a login email + temporary password by email, and only see what you tick below.</div>
+    <div class="filter-row">
+      <div class="form-row"><label>Name</label><input class="form-input" id="inv-name" placeholder="Jordan Lee" /></div>
+      <div class="form-row"><label>Email</label><input class="form-input" id="inv-email" placeholder="jordan@yourcompany.com" /></div>
+    </div>
+    <div class="filter-row">
+      <div class="form-row"><label>Start from a role template</label><select class="form-input" id="inv-preset" onchange="onPresetChange()"></select></div>
+      <div class="form-row"><label>Role name <span style="color:var(--text-dim);font-size:11px;">(shown on their profile)</span></label><input class="form-input" id="inv-role-name" placeholder="Sales Executive" /></div>
+    </div>
+    <label class="ev-check-card" style="margin-bottom:12px;">
+      <input type="checkbox" id="inv-receive" checked>
+      <span><b>Gets new leads</b><span class="ev-hint">When ON, this person is included in round-robin assignment. Turn OFF if they should never be given leads automatically.</span></span>
+    </label>
+    <div class="form-row"><label>What can they open?</label><div class="perm-grid" id="inv-perms"></div></div>
     <div class="modal-actions">
       <button class="btn btn-ghost" onclick="closeModal('invite-modal')">Cancel</button>
       <button class="btn btn-primary" id="invite-send-btn" onclick="sendInvite()">Send Invite</button>
@@ -4170,10 +4198,11 @@ document.addEventListener("DOMContentLoaded", async () => {
   registerServiceWorkerAndPush();
   evLoadMinutes(); setInterval(evLoadMinutes, 20000);
   await loadMe();
-  await loadSegments();
-  loadLeads();
+  if (can("leads")) { await loadSegments(); loadLeads(); }
   loadDashboardStats();
-  if (myRole === "owner") { loadCampaigns(); loadTeam(); loadIntegrations(); }
+  if (can("campaigns")) loadCampaigns();
+  if (myRole === "owner") loadTeam();
+  if (can("settings")) loadIntegrations();
   loadProfile();
   await loadPlanStatus();
   loadPublicPlans();
@@ -4256,19 +4285,19 @@ async function loadMe() {
     const data = await res.json();
     myRole = data.role || "owner";
     myCategory = data.category || "";
+    MY_PERMS = data.permissions || {};
     if (myRole !== "owner") {
-      document.getElementById("nav-team").style.display = "none";
-      document.getElementById("nav-settings").style.display = "none";
-
-      document.getElementById("nav-meetings").style.display = "none";
-      document.getElementById("sidebar-role-label").textContent = "Team Member";
+      document.getElementById("sidebar-role-label").textContent = data.role_name || "Team Member";
+      applyMemberNav();
     }
-    if (myRole === "owner" && myCategory === "real_estate") {
-      document.getElementById("nav-label-realestate").style.display = "block";
-      document.getElementById("nav-inventory").style.display = "flex";
-      document.getElementById("nav-sitevisits").style.display = "flex";
-      loadSiteVisitsBadge();
-      setInterval(loadSiteVisitsBadge, 30000);
+    if (myCategory === "real_estate") {
+      if (can("inventory") || can("site_visits")) document.getElementById("nav-label-realestate").style.display = "block";
+      if (can("inventory")) document.getElementById("nav-inventory").style.display = "flex";
+      if (can("site_visits")) {
+        document.getElementById("nav-sitevisits").style.display = "flex";
+        loadSiteVisitsBadge();
+        setInterval(loadSiteVisitsBadge, 30000);
+      }
     }
   } catch { /* default owner view */ }
 }
@@ -4279,6 +4308,7 @@ function onCategoryChange() { /* visibility refreshed after Save via loadMe() */
    PAGE ROUTING
 ════════════════════════════════════════════════ */
 function showPage(name, navEl) {
+  if (!pageAllowed(name)) { showToast("You don't have access to this section. Ask the account owner to enable it.", "error"); return; }
   document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
   document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
   document.getElementById('page-' + name).classList.add('active');
@@ -4297,6 +4327,69 @@ function showPage(name, navEl) {
   initRevealAnimations();
 }
 
+/* ════════════════════════════════════════════════
+   TEAM PERMISSIONS + PLAN FEATURE LOCKS
+════════════════════════════════════════════════ */
+let MY_PERMS = {};
+function can(key) { return myRole === "owner" || !!MY_PERMS[key]; }
+
+const PAGE_PERMS = { leads:'leads', 'lead-detail':'leads', campaigns:'campaigns', 'flow-builder':'campaigns', meetings:'meetings',
+  inventory:'inventory', sitevisits:'site_visits', eva:'eva', dialer:'dialer', settings:'settings', team:'__owner', plan:'__owner' };
+function pageAllowed(name) {
+  if (myRole === "owner") return true;
+  const need = PAGE_PERMS[name];
+  if (!need) return true;
+  if (need === '__owner') return false;
+  return !!MY_PERMS[need];
+}
+
+function applyMemberNav() {
+  const hide = sel => document.querySelectorAll(sel).forEach(el => el.style.display = 'none');
+  if (!MY_PERMS.leads) { hide('.nav-item[onclick*="showPage(\'leads\'"]'); hide('#nav-lead-detail'); }
+  if (!MY_PERMS.leads_data) { hide('.nav-item[href="/leads/scrape"]'); hide('button[onclick*="import-file"]'); hide('button[onclick="exportFilteredLeads()"]'); }
+  if (!MY_PERMS.campaigns) hide('#nav-campaigns');
+  if (!MY_PERMS.meetings) hide('#nav-meetings');
+  if (!MY_PERMS.eva) hide('#nav-eva');
+  if (!MY_PERMS.dialer) hide('#nav-dialer');
+  if (!MY_PERMS.settings) hide('#nav-settings');
+  hide('#nav-team'); hide('.nav-item[onclick*="showPage(\'plan\'"]'); hide('button[onclick="openBulkDeleteModal()"]');
+  hide('.st-nav-item[data-tab="security"]'); hide('.st-nav-item[data-tab="developer"]'); hide('.st-nav-item[data-tab="webhook"]');
+}
+
+// Plan feature -> UI element. You can ALSO lock any element by adding data-feature="your_feature_key" in the HTML.
+const FEATURE_GATES = [
+  ['#nav-dialer', 'dialer'],
+  ['#nav-meetings', 'meetings'],
+  ['#nav-team', 'team_members'],
+  ['#nav-inventory', 'inventory'],
+  ['#nav-sitevisits', 'inventory'],
+  ['#nav-campaigns', 'campaigns_automation'],
+  ['#nav-eva', 'eva_voice'],
+  ['.nav-item[href="/leads/scrape"]', 'lead_scrape'],
+  ['.ev-nav-item[data-tab="voiceclone"]', 'voice_clone'],
+  ['.st-nav-item[data-tab="developer"]', 'api_access'],
+];
+function applyFeatureGates(status) {
+  const flags = (status && status.feature_flags) || null;
+  if (!flags) return;
+  const gate = (el, key) => {
+    const locked = flags[key] === false;
+    el.classList.toggle('feature-locked', locked);
+    if (locked) el.dataset.lockedFeature = key; else delete el.dataset.lockedFeature;
+  };
+  FEATURE_GATES.forEach(([sel, key]) => document.querySelectorAll(sel).forEach(el => gate(el, key)));
+  document.querySelectorAll('[data-feature]').forEach(el => gate(el, el.dataset.feature));
+}
+document.addEventListener('click', (e) => {            // capture phase: a locked item never runs its own click handler
+  const el = e.target.closest('.feature-locked');
+  if (!el) return;
+  e.preventDefault(); e.stopPropagation();
+  const key = el.dataset.lockedFeature;
+  const label = ((lastPlanStatus && lastPlanStatus.feature_labels) || {})[key] || key;
+  const plan = lastPlanStatus && lastPlanStatus.plan ? ` (${lastPlanStatus.plan.name})` : '';
+  showPlanBlockedModal({ error: `Your current plan${plan} doesn't include ${label}. Upgrade your plan to unlock it.` });
+}, true);
+
 /* ── Plan status + recharge popup ── */
 let lastPlanStatus = null;
 
@@ -4306,6 +4399,7 @@ async function loadPlanStatus() {
     const data = await res.json();
     lastPlanStatus = data;
     renderPlanCard(data);
+    applyFeatureGates(data);
   } catch { /* silent */ }
 }
 
@@ -4340,7 +4434,9 @@ function planLimitLines(p) {
   } else if (p.ivr_monthly_limit > 0) L.push(`${p.ivr_monthly_limit} IVR calls`);
   else L.push("Unlimited IVR calls");
   L.push(`${limTxt(p.agent_limit)} AI agents`);
-  if (p.team_limit) L.push(`${p.team_limit} team members`);
+  const fe = p.features_enabled || {};
+  if (fe.team_members !== false) L.push(p.team_limit ? `${p.team_limit} team member${p.team_limit === 1 ? "" : "s"}` : "Unlimited team members");
+  if (fe.voice_clone) L.push(p.voice_clone_limit ? `${p.voice_clone_limit} cloned voices` : "Unlimited cloned voices");
   if (p.ai_chat_limit) L.push(`${p.ai_chat_limit} AI WhatsApp chats`);
   return L;
 }
@@ -4371,7 +4467,8 @@ function renderPlanCard(d) {
     usageHtml += usageBar("Leads", use.leads_used || 0, lim.lead_limit);
     usageHtml += usageBar("Automation flows", use.flows_used || 0, lim.flow_limit);
     usageHtml += usageBar("AI agents", use.agents_used || 0, lim.agent_limit);
-    if (lim.team_limit) usageHtml += usageBar("Team members", use.team_used || 0, lim.team_limit);
+    if (d.feature_flags && d.feature_flags.team_members) usageHtml += usageBar("Team members", use.team_used || 0, lim.team_limit);
+    if (d.feature_flags && d.feature_flags.voice_clone) usageHtml += usageBar("Cloned voices", use.voice_clones_used || 0, lim.voice_clone_limit);
     if (lim.ai_chat_limit) usageHtml += usageBar("AI WhatsApp chats", use.ai_chats_used || 0, lim.ai_chat_limit);
     if (ivr.daily_capped) {
       usageHtml += usageBar("IVR calls today", ivr.used_today || 0, ivr.allowed_today,
@@ -5176,7 +5273,7 @@ function rowHtml(lead, idx) {
         <option value="hot"  ${lead.status==='hot'?'selected':''}>🔥 Hot</option>
       </select>
     </td>
-    <td style="padding:10px;"><span class="assigned-tag">${assignedLabel(lead)}</span></td>
+    <td style="padding:10px;">${assignCellHtml(lead)}</td>
     <td class="col-actions"><div class="row-actions">
       <div class="row-act-btn" title="Call" onclick="quickCallLead('${lead._id}')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.13.96.36 1.9.68 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.91.32 1.85.55 2.81.68A2 2 0 0 1 22 16.92z"/></svg></div>
       <div class="row-act-btn" title="WhatsApp / Conversation" onclick="openLeadChat('${lead._id}','${esc(lead.name)}')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg></div>
@@ -5516,7 +5613,7 @@ async function confirmImport() {
    CAMPAIGNS  (owner only)
 ════════════════════════════════════════════════ */
 async function loadCampaigns() {
-  if (myRole !== "owner") return;
+  if (!can("campaigns")) return;
   try {
     const res = await fetch("/api/campaigns");
     if (!res.ok) throw new Error();
@@ -5724,59 +5821,166 @@ function channelBadge(ch) {
 /* ════════════════════════════════════════════════
    TEAM  (owner only)
 ════════════════════════════════════════════════ */
+let TEAM_META = null, TEAM_LIMIT = 0, teamEditingId = null;
+
 async function loadTeam() {
   if (myRole !== "owner") return;
   try {
-    const res = await fetch("/api/team");
+    const [res, meta] = await Promise.all([fetch("/api/team"), fetch("/api/team/meta")]);
     const data = await res.json();
-    teamMembers = data.members;
+    TEAM_META = await meta.json();
+    teamMembers = data.members || [];
+    TEAM_LIMIT = data.limit || 0;
     renderTeam();
+    renderSheet();     // lead rows get the assign dropdown once members are known
   } catch { showToast("Could not load team", "error"); }
 }
+
 function renderTeam() {
   const tbody = document.getElementById("team-tbody");
+  const keys = (TEAM_META && TEAM_META.permission_keys) || {};
+  const mode = (TEAM_META && TEAM_META.assignment_mode) || "round_robin";
+  document.querySelectorAll('#team-assign-seg .segmented-opt').forEach(el => el.classList.toggle('active', el.dataset.val === mode));
+  document.getElementById("team-assign-hint").textContent = mode === "manual"
+    ? "New leads stay unassigned. Give each lead to someone yourself from My Leads → Assigned."
+    : "When a lead replies for the first time they go to the next person in rotation. Members with 'Gets new leads' OFF are skipped.";
+  document.getElementById("team-usage").textContent = `Team seats used: ${teamMembers.length} of ${TEAM_LIMIT ? TEAM_LIMIT : "unlimited"} on your plan`;
   if (!teamMembers.length) {
     tbody.innerHTML = `<tr><td colspan="6" style="text-align:center;color:var(--text-dim);padding:20px;">No team members yet. Invite your first one!</td></tr>`;
     return;
   }
-  tbody.innerHTML = teamMembers.map(m => `
-    <tr>
-      <td>${esc(m.name)}</td>
-      <td>${esc(m.email)}</td>
+  tbody.innerHTML = teamMembers.map(m => {
+    const on = Object.keys(keys).filter(k => m.permissions && m.permissions[k]);
+    const chips = on.length ? on.map(k => `<span class="perm-chip">${esc(keys[k].label)}</span>`).join("") : `<span class="perm-chip dim">No access</span>`;
+    return `<tr>
+      <td><b>${esc(m.name)}</b><div style="font-size:11.5px;color:var(--text-b);">${esc(m.email)}</div></td>
+      <td><div style="font-size:12px;font-weight:700;margin-bottom:4px;">${esc(m.role_name)}</div>${chips}</td>
+      <td><label class="switch" title="Include in automatic lead assignment"><input type="checkbox" ${m.receive_leads ? "checked" : ""} onchange="toggleMemberLeads('${m._id}', this.checked)"><span class="switch-track"><span class="switch-thumb"></span></span></label></td>
       <td><span class="log-status ${m.status==='active'?'log-sent':'log-failed'}">${m.status}</span></td>
       <td>${m.leads_assigned}</td>
-      <td>${m.created_at ? new Date(m.created_at).toLocaleDateString() : "—"}</td>
       <td style="white-space:nowrap;">
+        <button class="btn btn-ghost btn-sm" onclick="openInviteModal('${m._id}')">✏️ Edit</button>
         <button class="btn btn-ghost btn-sm" onclick="toggleMemberStatus('${m._id}','${m.status==='active'?'disabled':'active'}')">${m.status==='active'?'Disable':'Enable'}</button>
         <button class="btn btn-danger btn-sm" onclick="removeMember('${m._id}')">Remove</button>
-      </td>
-    </tr>`).join("");
+      </td></tr>`;
+  }).join("");
 }
-function openInviteModal() {
-  document.getElementById("inv-name").value = "";
-  document.getElementById("inv-email").value = "";
+
+async function setAssignMode(mode) {
+  try {
+    const res = await fetch("/api/team/settings", {method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify({assignment_mode: mode})});
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || "Could not save");
+    if (TEAM_META) TEAM_META.assignment_mode = mode;
+    renderTeam();
+    showToast(mode === "manual" ? "Manual assignment ✓ — new leads stay unassigned" : "Round robin ✓", "success");
+  } catch (err) { showToast(err.message, "error"); }
+}
+
+async function toggleMemberLeads(id, on) {
+  try {
+    const res = await fetch(`/api/team/${id}`, {method:"PATCH", headers:{"Content-Type":"application/json"}, body: JSON.stringify({receive_leads: on})});
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || "Could not update");
+    const m = teamMembers.find(x => x._id === id); if (m) m.receive_leads = on;
+    showToast(on ? "Will receive new leads ✓" : "Will NOT be given new leads", "success");
+  } catch (err) { showToast(err.message, "error"); loadTeam(); }
+}
+
+function permBoxesHtml(sel) {
+  const keys = (TEAM_META && TEAM_META.permission_keys) || {};
+  return Object.entries(keys).map(([k, v]) => `
+    <label class="ev-check-card"><input type="checkbox" class="inv-perm" value="${k}" ${sel[k] ? "checked" : ""} onchange="permChanged(this)">
+    <span><b>${esc(v.label)}</b><span class="ev-hint">${esc(v.hint)}</span></span></label>`).join("");
+}
+function permChanged(el) {
+  const get = k => document.querySelector(`.inv-perm[value="${k}"]`);
+  if (el.checked && (el.value === "leads_all" || el.value === "leads_data")) get("leads").checked = true;
+  if (!el.checked && el.value === "leads") { get("leads_all").checked = false; get("leads_data").checked = false; }
+}
+function readPerms() {
+  const out = {};
+  document.querySelectorAll(".inv-perm").forEach(c => out[c.value] = c.checked);
+  return out;
+}
+function onPresetChange() {
+  const key = document.getElementById("inv-preset").value;
+  const p = TEAM_META.presets[key];
+  if (!p || key === "custom") return;
+  document.getElementById("inv-perms").innerHTML = permBoxesHtml(p.permissions);
+  document.getElementById("inv-role-name").value = p.label;
+}
+
+async function openInviteModal(editId) {
+  if (!TEAM_META) {
+    try { TEAM_META = await (await fetch("/api/team/meta")).json(); } catch { showToast("Could not load roles", "error"); return; }
+  }
+  teamEditingId = editId || null;
+  const m = editId ? teamMembers.find(x => x._id === editId) : null;
+  const presets = TEAM_META.presets;
+  document.getElementById("invite-title").textContent = m ? "Edit team member" : "Invite a Team Member";
+  document.getElementById("invite-sub").textContent = m
+    ? "Change what this person can open. Changes apply immediately — no re-login needed."
+    : "They get a login email + temporary password by email, and only see what you tick below.";
+  document.getElementById("inv-name").value = m ? m.name : "";
+  const em = document.getElementById("inv-email"); em.value = m ? m.email : ""; em.readOnly = !!m;
+  document.getElementById("inv-preset").innerHTML = Object.entries(presets).map(([k, p]) => `<option value="${k}">${esc(p.label)}</option>`).join("");
+  document.getElementById("inv-preset").value = m ? "custom" : "sales";
+  document.getElementById("inv-role-name").value = m ? m.role_name : presets.sales.label;
+  document.getElementById("inv-receive").checked = m ? m.receive_leads : true;
+  document.getElementById("inv-perms").innerHTML = permBoxesHtml(m ? m.permissions : presets.sales.permissions);
+  document.getElementById("invite-send-btn").textContent = m ? "Save changes" : "Send Invite";
   document.getElementById("invite-modal").classList.add("open");
 }
+
 async function sendInvite() {
   const name = document.getElementById("inv-name").value.trim();
   const email = document.getElementById("inv-email").value.trim();
-  if (!email) { showToast("Email is required", "error"); return; }
+  const body = {
+    name, role_name: document.getElementById("inv-role-name").value.trim(),
+    permissions: readPerms(), receive_leads: document.getElementById("inv-receive").checked,
+  };
+  if (!teamEditingId && !email) { showToast("Email is required", "error"); return; }
   const btn = document.getElementById("invite-send-btn");
-  btn.disabled = true; btn.textContent = "Sending…";
+  const old = btn.textContent;
+  btn.disabled = true; btn.textContent = teamEditingId ? "Saving…" : "Sending…";
   try {
-    const res = await fetch("/api/team", {method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify({name, email})});
+    const res = teamEditingId
+      ? await fetch(`/api/team/${teamEditingId}`, {method:"PATCH", headers:{"Content-Type":"application/json"}, body: JSON.stringify(body)})
+      : await fetch("/api/team", {method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify({...body, email})});
     const data = await res.json();
-    if (!res.ok) throw new Error(data.error || "Invite failed");
+    if (res.status === 402 && data.plan_blocked) { closeModal("invite-modal"); showPlanBlockedModal(data); return; }
+    if (!res.ok) throw new Error(data.error || "Could not save");
     closeModal("invite-modal");
-    if (data.email_sent) {
-      showToast(`Invite emailed to ${email} ✓`, "success");
-    } else {
-      showToast(`Member added, but the invite email failed to send (${data.email_error||"unknown error"}). Temp password: ${data.temp_password}`, "error");
-    }
-    loadTeam();
-  } catch(err) { showToast(err.message, "error"); }
-  finally { btn.disabled = false; btn.textContent = "Send Invite"; }
+    if (teamEditingId) showToast("Team member updated ✓", "success");
+    else if (data.email_sent) showToast(`Invite emailed to ${email} ✓`, "success");
+    else showToast(`Member added, but the invite email failed (${data.email_error||"unknown error"}). Temp password: ${data.temp_password}`, "error");
+    loadTeam(); loadPlanStatus();
+  } catch (err) { showToast(err.message, "error"); }
+  finally { btn.disabled = false; btn.textContent = old; }
 }
+
+/* manual lead assignment (My Leads → Assigned column) */
+function assignCellHtml(lead) {
+  if (myRole === "owner" && teamMembers.length) {
+    return `<select class="segment-select" onchange="updateLeadAssign('${lead._id}', this.value)">
+      <option value="">Unassigned</option>
+      ${teamMembers.filter(m => m.status === "active" || m._id === lead.assigned_to).map(m => `<option value="${m._id}" ${lead.assigned_to === m._id ? "selected" : ""}>${esc(m.name)}</option>`).join("")}
+    </select>`;
+  }
+  return `<span class="assigned-tag">${assignedLabel(lead)}</span>`;
+}
+async function updateLeadAssign(leadId, memberId) {
+  try {
+    const res = await fetch(`/api/leads/${leadId}/assign`, {method:"PATCH", headers:{"Content-Type":"application/json"}, body: JSON.stringify({assigned_to: memberId})});
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || "Could not assign");
+    const l = leads.find(x => x._id === leadId); if (l) l.assigned_to = memberId || null;
+    showToast(memberId ? "Lead assigned ✓" : "Lead unassigned", "success");
+  } catch (err) { showToast(err.message, "error"); loadLeads(); }
+}
+
+
 async function toggleMemberStatus(id, status) {
   try {
     const res = await fetch(`/api/team/${id}/status`, {method:"PATCH", headers:{"Content-Type":"application/json"}, body: JSON.stringify({status})});
@@ -5844,7 +6048,7 @@ async function saveProfile() {
    INTEGRATIONS / SETTINGS  (owner only)
 ════════════════════════════════════════════════ */
 async function loadIntegrations() {
-  if (myRole !== "owner") return;
+  if (!can("settings")) return;
   const setVal = (id, v) => { const el = document.getElementById(id); if (el) el.value = v; };
   const safeStatus = (id, st, label) => { if (document.getElementById(id)) setStatus(id, st, label); };
   try {
@@ -8090,7 +8294,7 @@ async function vcLoad() {
     const d = await evApi('/api/voice-clones');
     VC_LIST = d.voices || [];
     const c = evEl('vc-count');
-    if (c) c.textContent = `(${VC_LIST.length}/${d.max || 5})`;
+    if (c) c.textContent = `(${VC_LIST.length}/${d.max || "∞"})`;
   } catch (e) { /* silent */ }
   vcRenderList();
   // refresh the agent's Voice dropdown, keeping whatever is currently picked

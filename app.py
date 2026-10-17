@@ -95,34 +95,15 @@ RAZORPAY_KEY_ID     = os.getenv("RAZORPAY_KEY_ID", "")
 RAZORPAY_KEY_SECRET = os.getenv("RAZORPAY_KEY_SECRET", "")
 razorpay_client = razorpay.Client(auth=(RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET)) if (RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET) else None
 
-# Every gatable feature in the product. A plan stores features_enabled: {key: bool}.
-# Missing keys on an OLD plan doc default to True (so existing customers aren't broken).
-PLAN_FEATURE_KEYS = {
-    "whatsapp_bot":         "WhatsApp AI Auto-Reply",
-    "email_campaigns":      "Email Campaigns",
-    "eva_voice":            "Eva Voice AI Calling",
-    "meetings":             "Meeting Scheduling",
-    "team_members":         "Team Members",
-    "inventory":            "Real Estate Inventory / Site Visits",
-    "campaigns_automation": "Automation Campaigns (Flow Builder)",
-    "api_access":           "API Access",
-}
-DEFAULT_FEATURE_FLAGS = {k: True for k in PLAN_FEATURE_KEYS}
-
-# Numeric plan limits. 0 = unlimited (for ivr_daily_included, 0 = "no daily cap").
-PLAN_LIMIT_KEYS = {
-    "lead_limit":         "Leads",
-    "flow_limit":         "Automation flows",
-    "agent_limit":        "AI agents",
-    "team_limit":         "Team members",
-    "ivr_daily_included": "IVR calls per day (included)",
-    "ivr_daily_max":      "IVR calls per day (max incl. top-ups)",
-    "ivr_monthly_limit":  "IVR calls per plan period",
-    "ai_chat_limit":      "AI WhatsApp chats",
-}
+# Plan catalog (features + numeric limits) lives in MongoDB and is managed from Admin → Plan Features.
+# These three dicts are re-bound by reload_plan_catalog() — add new features from the admin panel, not here.
+PLAN_FEATURE_KEYS = {}        # feature key -> label
+DEFAULT_FEATURE_FLAGS = {}    # feature key -> bool used when a plan doc doesn't list that feature
+PLAN_LIMIT_KEYS = {}          # limit key -> label   (0 = unlimited)
 
 
 def plan_limits(plan):
+    reload_plan_catalog()
     plan = plan or {}
     out = {}
     for k in PLAN_LIMIT_KEYS:
@@ -734,6 +715,78 @@ except Exception:
 
 payment_orders_col = db["pravah-payment-orders"]
 
+# ----------------------------------
+# PLAN CATALOG — features & numeric limits, editable from Admin → Plan Features (no code change)
+# ----------------------------------
+plan_catalog_col = db["pravah-plan-catalog"]
+try:
+    plan_catalog_col.create_index([("kind", 1), ("key", 1)], unique=True)
+except Exception:
+    pass
+
+BUILTIN_PLAN_FEATURES = [   # (key, label, description, included when a plan doesn't list it)
+    ("whatsapp_bot",         "WhatsApp AI Auto-Reply", "AI replies to inbound WhatsApp chats", True),
+    ("email_campaigns",      "Email Campaigns", "", True),
+    ("eva_voice",            "Eva Voice AI Calling", "", True),
+    ("meetings",             "Meeting Scheduling", "", True),
+    ("team_members",         "Team Members", "Invite teammates (seats = 'Team members' limit)", True),
+    ("inventory",            "Real Estate Inventory / Site Visits", "", True),
+    ("campaigns_automation", "Automation Campaigns (Flow Builder)", "", True),
+    ("api_access",           "API Access", "", True),
+    ("voice_clone",          "Voice Cloning", "Clone own voice for agents & IVR (count = 'Cloned voices' limit)", False),
+    ("dialer",               "Browser Dialer", "Call leads from the dashboard", True),
+    ("lead_scrape",          "Website Email Scraper", "", True),
+]
+BUILTIN_PLAN_LIMITS = [     # (key, label, description)
+    ("lead_limit",         "Leads", "0 = unlimited"),
+    ("flow_limit",         "Automation flows", "0 = unlimited"),
+    ("agent_limit",        "AI agents", "0 = unlimited"),
+    ("team_limit",         "Team members", "0 = unlimited"),
+    ("ivr_daily_included", "IVR calls per day (included)", "0 = no daily cap"),
+    ("ivr_daily_max",      "IVR calls per day (max incl. top-ups)", ""),
+    ("ivr_monthly_limit",  "IVR calls per plan period", "0 = unlimited"),
+    ("ai_chat_limit",      "AI WhatsApp chats", "0 = unlimited"),
+    ("voice_clone_limit",  "Cloned voices", "0 = unlimited (needs the Voice Cloning feature ON)"),
+]
+_catalog_loaded_at = 0.0
+
+
+def seed_plan_catalog():
+    """Inserts the built-in features/limits once. Admin renames/edits are never overwritten."""
+    now = datetime.utcnow()
+    try:
+        for i, (key, label, desc, default) in enumerate(BUILTIN_PLAN_FEATURES):
+            plan_catalog_col.update_one({"kind": "feature", "key": key}, {"$setOnInsert": {
+                "label": label, "description": desc, "default": default, "builtin": True, "order": i, "created_at": now}}, upsert=True)
+        for i, (key, label, desc) in enumerate(BUILTIN_PLAN_LIMITS):
+            plan_catalog_col.update_one({"kind": "limit", "key": key}, {"$setOnInsert": {
+                "label": label, "description": desc, "default": True, "builtin": True, "order": i, "created_at": now}}, upsert=True)
+    except Exception as e:
+        print(f"[STARTUP] plan catalog seed failed: {e}", flush=True)
+
+
+def reload_plan_catalog(force=False):
+    """Refreshes the feature/limit dicts from MongoDB (every 20s, or immediately when force=True)."""
+    global PLAN_FEATURE_KEYS, DEFAULT_FEATURE_FLAGS, PLAN_LIMIT_KEYS, _catalog_loaded_at
+    if not force and (time.time() - _catalog_loaded_at) < 20:
+        return
+    try:
+        docs = list(plan_catalog_col.find({}).sort([("order", 1), ("created_at", 1)]))
+    except Exception:
+        return
+    feats = [d for d in docs if d.get("kind") == "feature"]
+    lims = [d for d in docs if d.get("kind") == "limit"]
+    if feats:
+        PLAN_FEATURE_KEYS = {d["key"]: (d.get("label") or d["key"]) for d in feats}
+        DEFAULT_FEATURE_FLAGS = {d["key"]: bool(d.get("default", True)) for d in feats}
+    if lims:
+        PLAN_LIMIT_KEYS = {d["key"]: (d.get("label") or d["key"]) for d in lims}
+    _catalog_loaded_at = time.time()
+
+
+seed_plan_catalog()
+reload_plan_catalog(force=True)
+
 
 def _all_flags(**over):
     f = dict(DEFAULT_FEATURE_FLAGS)
@@ -820,9 +873,43 @@ def seed_admin_defaults():
 
 seed_admin_defaults()
 
+
+def apply_plan_catalog_defaults():
+    """ONE-TIME: Starter = 1 team member, no voice cloning · Growth = 5 members, 3 voices ·
+    Scale = unlimited members, 10 voices. After this runs, plans are edited only from Admin → Plan Features."""
+    try:
+        if (pricing_col.find_one({"key": "global"}) or {}).get("plan_catalog_v1"):
+            return
+        targets = {
+            "Trial":   {"voice_clone": False, "voice_clone_limit": 0,  "team_limit": 0},
+            "Starter": {"voice_clone": False, "voice_clone_limit": 0,  "team_limit": 1},
+            "Growth":  {"voice_clone": True,  "voice_clone_limit": 3,  "team_limit": 5},
+            "Scale":   {"voice_clone": True,  "voice_clone_limit": 10, "team_limit": 0},
+        }
+        for name, t in targets.items():
+            plans_col.update_many(
+                {"name": name, "region": "india", "is_custom": {"$ne": True}},
+                {"$set": {"features_enabled.voice_clone": t["voice_clone"],
+                          "voice_clone_limit": t["voice_clone_limit"], "team_limit": t["team_limit"]}},
+            )
+        pricing_col.update_one({"key": "global"}, {"$set": {"plan_catalog_v1": True}})
+    except Exception as e:
+        print(f"[STARTUP] plan defaults migration skipped: {e}", flush=True)
+
+
+apply_plan_catalog_defaults()
+
 # ----------------------------------
 # Lead Import Settings
 # ----------------------------------
+
+# One-time: campaigns that had the old 22:00 end time saved now follow the new default (19:00)
+try:
+    if not (pricing_col.find_one({"key": "global"}) or {}).get("send_window_19_done"):
+        campaigns_col.update_many({"send_window_end": {"$in": ["22:00", "22:00:00"]}}, {"$set": {"send_window_end": ""}})
+        pricing_col.update_one({"key": "global"}, {"$set": {"send_window_19_done": True}})
+except Exception as _e:
+    print(f"[STARTUP] send-window migration skipped: {_e}", flush=True)
 
 ALLOWED_IMPORT_EXTENSIONS = {"csv", "xlsx", "xls"}
 
@@ -1297,7 +1384,7 @@ def login_required(view):
 
 
 def owner_required(view):
-    """Restricts a route to the account owner (not team members)."""
+    """Owner only — unless the URL is mapped (ROUTE_PERMISSIONS) to a permission this team member was granted."""
     @wraps(view)
     def wrapped(*args, **kwargs):
         if "user_id" not in session:
@@ -1305,7 +1392,9 @@ def owner_required(view):
                 return jsonify({"error": "Not authenticated"}), 401
             return redirect("/login")
         if session.get("role") != "owner":
-            return jsonify({"error": "This section is only available to the account owner"}), 403
+            matched, needed = _perm_for_path(request.path)
+            if not (matched and needed is not None and _member_allowed(needed)):
+                return jsonify({"error": "This section is only available to the account owner"}), 403
         return view(*args, **kwargs)
     return wrapped
 
@@ -1340,6 +1429,139 @@ def current_actor_id():
 
 def is_owner():
     return session.get("role") == "owner"
+
+
+# ----------------------------------
+# TEAM PERMISSIONS — the owner decides what each team member can open
+# ----------------------------------
+from flask import g as _flask_g
+
+TEAM_PERMISSION_KEYS = {
+    "leads":       {"label": "Leads",          "hint": "See and work the leads assigned to them (call, WhatsApp, update status)"},
+    "leads_all":   {"label": "All leads",      "hint": "See EVERY lead in the account, not only the ones assigned to them"},
+    "leads_data":  {"label": "Import / export","hint": "Import, export, scrape emails and clean up duplicate leads"},
+    "dialer":      {"label": "Dialer",         "hint": "Call leads from the browser dialer"},
+    "eva":         {"label": "Eva",            "hint": "Agents, IVR, voice clones, test calls and web widgets"},
+    "campaigns":   {"label": "Campaigns",      "hint": "Build and launch automation campaigns"},
+    "meetings":    {"label": "Meetings",       "hint": "Schedule meetings and edit meeting templates"},
+    "site_visits": {"label": "Site visits",    "hint": "Real-estate site visits"},
+    "inventory":   {"label": "Inventory",      "hint": "Real-estate property listings"},
+    "settings":    {"label": "Settings",       "hint": "WhatsApp, calling and email connections"},
+}
+TEAM_ROLE_PRESETS = {
+    "sales":   {"label": "Sales Executive", "permissions": {"leads": True, "dialer": True, "meetings": True}},
+    "caller":  {"label": "Telecaller",      "permissions": {"leads": True, "dialer": True}},
+    "manager": {"label": "Manager",         "permissions": {"leads": True, "leads_all": True, "leads_data": True, "dialer": True, "eva": True,
+                                                            "campaigns": True, "meetings": True, "site_visits": True, "inventory": True}},
+    "viewer":  {"label": "Viewer",          "permissions": {"leads": True}},
+    "custom":  {"label": "Custom — choose below", "permissions": {}},
+}
+LEGACY_MEMBER_PERMS = {"leads": True, "dialer": True, "eva": True}   # what members could already do before permissions existed
+
+# URL prefix -> permission a team member needs (owners always pass).
+#   "key" or ("a","b") = needs that permission (any of) · None = owner only.
+# Routes NOT listed keep their old behaviour (login_required = open to members, owner_required = owner only).
+ROUTE_PERMISSIONS = {
+    "/api/leads/bulk-delete": None,
+    "/api/leads/import": "leads_data", "/api/leads/export": "leads_data", "/api/leads/template": "leads_data",
+    "/api/leads/scrape": "leads_data", "/api/leads/duplicates": "leads_data", "/leads/scrape": "leads_data",
+    "/api/leads": "leads", "/api/segments": "leads", "/api/whatsapp-bot/inbox": "leads",
+    "/api/dialer/config": ("dialer", "eva"), "/api/dialer": "dialer",
+    "/api/agents": ("eva", "settings"), "/api/voice-clones": "eva", "/api/test-call": "eva",
+    "/api/call-campaigns": "eva", "/api/widgets": "eva", "/eva": "eva",
+    "/api/calls/orphans": None, "/api/calls/link-orphans": None, "/api/calls": "eva",
+    "/api/campaigns": "campaigns", "/api/ai/generate": "campaigns",
+    "/api/meeting-template": "meetings", "/api/meetings": "meetings",
+    "/api/site-visits": "site_visits", "/api/inventory": "inventory",
+    "/api/integrations": "settings", "/api/whatsapp-bot": "settings", "/api/wirebase-api": "settings",
+    "/api/caller-ids": "settings", "/api/voicelink": "settings", "/api/voip": "settings",
+    "/api/team": None, "/api/developer": None, "/api/outbound-webhook": None,
+    "/api/payments": None, "/api/plans": None, "/api/account": None,
+}
+_ROUTE_PREFIXES = sorted(ROUTE_PERMISSIONS, key=len, reverse=True)   # longest prefix wins
+
+
+def clean_member_permissions(raw):
+    out = {k: False for k in TEAM_PERMISSION_KEYS}
+    if isinstance(raw, dict):
+        for k, v in raw.items():
+            if k in TEAM_PERMISSION_KEYS:
+                out[k] = bool(v)
+    if out["leads_all"] or out["leads_data"]:
+        out["leads"] = True          # these only make sense together with Leads
+    return out
+
+
+def member_effective_perms(member):
+    raw = (member or {}).get("permissions")
+    return clean_member_permissions(raw if isinstance(raw, dict) else LEGACY_MEMBER_PERMS)
+
+
+def _current_member():
+    cached = getattr(_flask_g, "_member", False)
+    if cached is not False:
+        return cached
+    m = None
+    try:
+        m = teams_col.find_one({"_id": ObjectId(session.get("actor_id", ""))})
+        if m and m.get("owner_id") != session.get("user_id"):
+            m = None
+    except Exception:
+        m = None
+    _flask_g._member = m
+    return m
+
+
+def current_permissions():
+    if session.get("role") == "owner":
+        return {k: True for k in TEAM_PERMISSION_KEYS}
+    m = _current_member()
+    return member_effective_perms(m) if m else {k: False for k in TEAM_PERMISSION_KEYS}
+
+
+def sees_all_leads():
+    return bool(current_permissions().get("leads_all"))
+
+
+def _perm_for_path(path):
+    for prefix in _ROUTE_PREFIXES:
+        if path == prefix or path.startswith(prefix + "/"):
+            return True, ROUTE_PERMISSIONS[prefix]
+    return False, None
+
+
+def _member_allowed(needed):
+    if needed is None:
+        return False
+    keys = (needed,) if isinstance(needed, str) else needed
+    perms = current_permissions()
+    return any(perms.get(k) for k in keys)
+
+
+@app.before_request
+def _pre_request_gate():
+    path = request.path
+    if path.startswith("/api/admin/"):
+        reload_plan_catalog(force=True)          # admin edits always see the latest catalog
+        return None
+    if session.get("role") != "member" or "user_id" not in session:
+        return None
+    if path.startswith("/static/") or path in ("/login", "/logout"):
+        return None
+    member = _current_member()
+    if not member or member.get("status") != "active":     # removed / disabled while logged in
+        session.clear()
+        if path.startswith("/api/"):
+            return jsonify({"error": "Not authenticated"}), 401
+        return redirect("/login")
+    matched, needed = _perm_for_path(path)
+    if matched and not _member_allowed(needed):
+        if path.startswith("/api/"):
+            msg = ("This section is only available to the account owner" if needed is None else
+                   "You don't have permission to use this section. Ask the account owner to enable it for you.")
+            return jsonify({"error": msg, "permission_denied": True}), 403
+        return redirect("/dashboard")
+    return None
 
 
 # ----------------------------------
@@ -1460,6 +1682,9 @@ def serialize_team_member(m):
         "email": m.get("email", ""),
         "status": m.get("status", "active"),
         "leads_assigned": leads_col.count_documents({"assigned_to": str(m["_id"])}),
+        "role_name": m.get("role_name") or "Team Member",
+        "permissions": member_effective_perms(m),
+        "receive_leads": bool(m.get("receive_leads", True)),
         "created_at": m.get("created_at").isoformat() if m.get("created_at") else None,
     }
 
@@ -1515,6 +1740,7 @@ def get_plan_status(user):
     """Returns this account's plan state. `active` is False when no plan is
     assigned or the assigned plan has expired — feature-gated actions must
     refuse to run in that case."""
+    reload_plan_catalog()
     plan_id = user.get("plan_id")
     expires_at = user.get("plan_expires_at")
     plan = None
@@ -1548,6 +1774,7 @@ def get_plan_status(user):
             "is_custom": bool(plan.get("is_custom", False)),
         } if plan else None),
         "feature_flags": feature_flags,
+        "feature_labels": dict(PLAN_FEATURE_KEYS),
         "limits": plan_limits(plan),
         "assigned_at": user.get("plan_assigned_at").isoformat() if user.get("plan_assigned_at") else None,
         "expires_at": expires_at.isoformat() if expires_at else None,
@@ -1641,6 +1868,7 @@ def get_plan_usage(user):
         "agents_used": db["pravah-agents"].count_documents({"owner_id": owner_id}),
         "team_used": teams_col.count_documents({"owner_id": owner_id}),
         "ai_chats_used": int(user.get("ai_chats_used", 0) or 0),
+        "voice_clones_used": len(user.get("cloned_voices") or []),
         "ivr": get_ivr_quota(user),
     }
 
@@ -2611,7 +2839,7 @@ def auto_call_new_lead(owner_id: str, lead: dict):
 # Default 09:00–22:00 IST. A campaign can override it with its own start/end.
 # ----------------------------------
 SEND_WINDOW_START = os.getenv("SEND_WINDOW_START", "09:00")   # IST
-SEND_WINDOW_END   = os.getenv("SEND_WINDOW_END", "22:00")     # IST (exclusive)
+SEND_WINDOW_END   = os.getenv("SEND_WINDOW_END", "19:00")     # IST (exclusive) — business hours end 7 PM
 _ALL_WEEKDAYS = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"]
 
 
@@ -2634,9 +2862,9 @@ def get_send_window(src=None) -> dict:
     """src = a campaign doc (or None). Falls back to the default window."""
     src = src or {}
     start = _parse_hhmm(src.get("send_window_start") or SEND_WINDOW_START, 540)
-    end = _parse_hhmm(src.get("send_window_end") or SEND_WINDOW_END, 1320)
+    end = _parse_hhmm(src.get("send_window_end") or SEND_WINDOW_END, 1140)
     if end <= start:
-        start, end = 540, 1320
+        start, end = 540, 1140
     days = [d for d in (src.get("send_window_days") or []) if d in _ALL_WEEKDAYS] or list(_ALL_WEEKDAYS)
     return {"start": start, "end": end, "days": days}
 
@@ -2667,6 +2895,15 @@ def next_send_window_open_utc(window: dict, now_ist=None) -> datetime:
             return open_ist - IST_OFFSET
     return now_ist - IST_OFFSET + timedelta(days=1)
 
+def shift_into_send_window(dt_utc, window=None):
+    """Takes a naive-UTC datetime. If it falls outside the send window (default 09:00–19:00 IST),
+    returns the next moment the window opens; otherwise returns it unchanged.
+    Used so every follow-up is scheduled inside business hours."""
+    window = window or get_send_window(None)
+    dt_ist = dt_utc + IST_OFFSET
+    if is_within_send_window(window, dt_ist):
+        return dt_utc
+    return next_send_window_open_utc(window, dt_ist)
 
 def wait_for_send_window(window: dict, collection=None, doc_id=None):
     """Blocks the calling campaign thread until the window opens (e.g. next morning 9 AM IST).
@@ -2710,12 +2947,15 @@ def clean_send_window_payload(data):
 
 
 def assign_round_robin(owner_id: str):
-    """Picks the next active team member in rotation and returns their id
-    as a string, or None if the account has no team members."""
-    members = list(teams_col.find({"owner_id": owner_id, "status": "active"}).sort("created_at", 1))
+    """Next eligible team member in rotation (or None). Skips disabled members, members whose
+    'Gets new leads' switch is off, members without Leads access — and everyone when the owner chose manual assignment."""
+    owner = users_col.find_one({"_id": ObjectId(owner_id)})
+    if owner and owner.get("assignment_mode") == "manual":
+        return None
+    members = [m for m in teams_col.find({"owner_id": owner_id, "status": "active"}).sort("created_at", 1)
+               if m.get("receive_leads", True) and member_effective_perms(m).get("leads")]
     if not members:
         return None
-    owner = users_col.find_one({"_id": ObjectId(owner_id)})
     idx = (owner.get("team_rr_index", 0) if owner else 0) % len(members)
     chosen = members[idx]
     users_col.update_one({"_id": ObjectId(owner_id)}, {"$inc": {"team_rr_index": 1}})
@@ -5121,7 +5361,7 @@ def api_dialer_config():
 
 @app.route("/api/dialer/start", methods=["POST"])
 @login_required
-@require_active_plan
+@require_feature("dialer")
 @limiter.limit(os.getenv("RATELIMIT_DIALER", "120 per hour"))
 def api_dialer_start():
     """Places a manual call. Returns the Eva websocket URL + one-time token the browser
@@ -5240,6 +5480,8 @@ def api_me():
         "business_name": user.get("business_name", ""),
         "username": user.get("username", ""),
         "category": user.get("category", ""),
+        "permissions": current_permissions(),
+        "role_name": "Owner" if session.get("role") == "owner" else ((_current_member() or {}).get("role_name") or "Team Member"),
     })
 
 
@@ -5861,6 +6103,7 @@ def api_leads_export():
 @app.route("/api/leads/scrape/start", methods=["POST"])
 @login_required
 @owner_required
+@require_feature("lead_scrape")
 def api_start_lead_scrape():
     """Starts a background job that visits each selected lead's website
     (sitemap first, falling back to a live crawl), pulls their About page,
@@ -7924,7 +8167,85 @@ def api_forgot_password_reset():
 @owner_required
 def api_list_team():
     members = list(teams_col.find({"owner_id": current_user_id()}).sort("created_at", -1))
-    return jsonify({"members": [serialize_team_member(m) for m in members]})
+    return jsonify({
+        "members": [serialize_team_member(m) for m in members],
+        "limit": plan_limit_value(current_user_id(), "team_limit"),     # 0 = unlimited
+    })
+
+
+@app.route("/api/team/meta", methods=["GET"])
+@login_required
+@owner_required
+def api_team_meta():
+    owner = users_col.find_one({"_id": ObjectId(current_user_id())}) or {}
+    return jsonify({
+        "permission_keys": TEAM_PERMISSION_KEYS,
+        "presets": TEAM_ROLE_PRESETS,
+        "assignment_mode": owner.get("assignment_mode", "round_robin"),
+    })
+
+
+@app.route("/api/team/settings", methods=["POST"])
+@login_required
+@owner_required
+def api_team_settings():
+    data = request.get_json(silent=True) or {}
+    mode = data.get("assignment_mode")
+    if mode not in ("round_robin", "manual"):
+        return jsonify({"error": "assignment_mode must be round_robin or manual"}), 400
+    users_col.update_one({"_id": ObjectId(current_user_id())}, {"$set": {"assignment_mode": mode}})
+    return jsonify({"saved": True, "assignment_mode": mode})
+
+
+@app.route("/api/team/<member_id>", methods=["PATCH", "PUT"])
+@login_required
+@owner_required
+def api_update_team_member(member_id):
+    """Edit a member: name, role label, permissions, 'gets new leads', status."""
+    try: oid = ObjectId(member_id)
+    except InvalidId: return jsonify({"error": "Invalid member id"}), 400
+    if not teams_col.find_one({"_id": oid, "owner_id": current_user_id()}):
+        return jsonify({"error": "Team member not found"}), 404
+    data = request.get_json(silent=True) or {}
+    update = {}
+    if (data.get("name") or "").strip():
+        update["name"] = data["name"].strip()[:80]
+    if "role_name" in data:
+        update["role_name"] = (data.get("role_name") or "").strip()[:40] or "Team Member"
+    if isinstance(data.get("permissions"), dict):
+        update["permissions"] = clean_member_permissions(data["permissions"])
+    if "receive_leads" in data:
+        update["receive_leads"] = bool(data["receive_leads"])
+    if data.get("status") in ("active", "disabled"):
+        update["status"] = data["status"]
+    if not update:
+        return jsonify({"error": "Nothing to update"}), 400
+    teams_col.update_one({"_id": oid}, {"$set": update})
+    return jsonify({"member": serialize_team_member(teams_col.find_one({"_id": oid}))})
+
+
+@app.route("/api/leads/<lead_id>/assign", methods=["PATCH"])
+@login_required
+def api_assign_lead(lead_id):
+    """Owner assigns (or un-assigns) a lead to a team member by hand."""
+    if session.get("role") != "owner":
+        return jsonify({"error": "Only the account owner can assign leads"}), 403
+    try: oid = ObjectId(lead_id)
+    except InvalidId: return jsonify({"error": "Invalid lead id"}), 400
+    data = request.get_json(silent=True) or {}
+    member_id = (data.get("assigned_to") or "").strip()
+    if member_id:
+        try:
+            ok = teams_col.find_one({"_id": ObjectId(member_id), "owner_id": current_user_id()})
+        except InvalidId:
+            ok = None
+        if not ok:
+            return jsonify({"error": "Team member not found"}), 400
+    res = leads_col.update_one({"_id": oid, "owner_id": current_user_id()},
+                               {"$set": {"assigned_to": member_id or None, "updated_at": datetime.utcnow()}})
+    if res.matched_count == 0:
+        return jsonify({"error": "Lead not found"}), 404
+    return jsonify({"updated": True, "assigned_to": member_id or None})
 
 
 @app.route("/api/team", methods=["POST"])
@@ -7953,6 +8274,10 @@ def api_invite_team_member():
         "email": email,
         "password": generate_password_hash(temp_password),
         "role": "member",
+        "role_name": (data.get("role_name") or "").strip()[:40] or "Team Member",
+        "permissions": clean_member_permissions(
+            data["permissions"] if isinstance(data.get("permissions"), dict) else TEAM_ROLE_PRESETS["sales"]["permissions"]),
+        "receive_leads": bool(data.get("receive_leads", True)),
         "status": "active",
         "created_at": datetime.utcnow(),
         "last_login": None,
@@ -8340,6 +8665,98 @@ def api_admin_user_team(user_id):
     return jsonify({"members": [serialize_team_member(m) for m in members]})
 
 
+# ---------------- plan catalog (features & limits) ----------------
+
+def _slug_key(s):
+    return re.sub(r"[^a-z0-9]+", "_", (s or "").strip().lower()).strip("_")[:40]
+
+
+def _ser_catalog(d):
+    return {"kind": d["kind"], "key": d["key"], "label": d.get("label", d["key"]),
+            "description": d.get("description", ""), "default": bool(d.get("default", True)),
+            "builtin": bool(d.get("builtin"))}
+
+
+@app.route("/api/admin/plan-catalog", methods=["GET"])
+@login_required
+@admin_required
+def api_admin_plan_catalog():
+    docs = list(plan_catalog_col.find({}).sort([("order", 1), ("created_at", 1)]))
+    return jsonify({"features": [_ser_catalog(d) for d in docs if d["kind"] == "feature"],
+                    "limits": [_ser_catalog(d) for d in docs if d["kind"] == "limit"]})
+
+
+@app.route("/api/admin/plan-catalog", methods=["POST"])
+@login_required
+@admin_required
+def api_admin_plan_catalog_add():
+    data = request.get_json(silent=True) or {}
+    kind = data.get("kind")
+    if kind not in ("feature", "limit"):
+        return jsonify({"error": "kind must be feature or limit"}), 400
+    label = (data.get("label") or "").strip()[:60]
+    if not label:
+        return jsonify({"error": "Display name is required"}), 400
+    key = _slug_key(data.get("key") or label)
+    if not key or not key[0].isalpha():
+        return jsonify({"error": "Key must start with a letter"}), 400
+    if kind == "limit" and not key.endswith("_limit"):
+        key += "_limit"          # keeps limits from ever colliding with plan fields like price/name
+    if plan_catalog_col.find_one({"kind": kind, "key": key}):
+        return jsonify({"error": f"'{key}' already exists"}), 400
+    last = plan_catalog_col.find_one({"kind": kind}, sort=[("order", -1)])
+    plan_catalog_col.insert_one({
+        "kind": kind, "key": key, "label": label,
+        "description": (data.get("description") or "").strip()[:200],
+        "default": bool(data.get("default", False)), "builtin": False,
+        "order": (last.get("order", 0) + 1) if last else 0, "created_at": datetime.utcnow(),
+    })
+    reload_plan_catalog(force=True)
+    return jsonify({"added": True, "key": key}), 201
+
+
+@app.route("/api/admin/plan-catalog/<kind>/<key>", methods=["PATCH"])
+@login_required
+@admin_required
+def api_admin_plan_catalog_update(kind, key):
+    d = plan_catalog_col.find_one({"kind": kind, "key": key})
+    if not d:
+        return jsonify({"error": "Not found"}), 404
+    data = request.get_json(silent=True) or {}
+    upd = {}
+    if "label" in data:
+        lab = (data.get("label") or "").strip()[:60]
+        if not lab:
+            return jsonify({"error": "Display name cannot be empty"}), 400
+        upd["label"] = lab
+    if "description" in data:
+        upd["description"] = (data.get("description") or "").strip()[:200]
+    if kind == "feature" and "default" in data:
+        upd["default"] = bool(data["default"])
+    if not upd:
+        return jsonify({"error": "Nothing to update"}), 400
+    plan_catalog_col.update_one({"_id": d["_id"]}, {"$set": upd})
+    reload_plan_catalog(force=True)
+    return jsonify({"updated": True})
+
+
+@app.route("/api/admin/plan-catalog/<kind>/<key>", methods=["DELETE"])
+@login_required
+@admin_required
+def api_admin_plan_catalog_delete(kind, key):
+    d = plan_catalog_col.find_one({"kind": kind, "key": key})
+    if not d:
+        return jsonify({"error": "Not found"}), 404
+    if d.get("builtin"):
+        return jsonify({"error": "Built-in items can't be deleted — just untick them on the plans."}), 400
+    plan_catalog_col.delete_one({"_id": d["_id"]})
+    if kind == "feature":
+        plans_col.update_many({}, {"$unset": {f"features_enabled.{key}": ""}})
+    else:
+        plans_col.update_many({}, {"$unset": {key: ""}})
+    reload_plan_catalog(force=True)
+    return jsonify({"deleted": True})
+
 # ---------------- plans ----------------
 
 @app.route("/api/admin/plans", methods=["GET"])
@@ -8513,6 +8930,316 @@ def api_admin_change_password():
         "password": generate_password_hash(new_password), "password_changed_at": datetime.utcnow()}})
     return jsonify({"success": True})
 
+
+#email inbox of admins 
+# ==================================================================
+# ADMIN EMAIL INBOX — Resend (receive + send), Gmail-style
+# ==================================================================
+RESEND_API_KEY      = os.getenv("RESEND_API_KEY", "").strip()
+RESEND_INBOX_EMAIL  = os.getenv("RESEND_INBOX_EMAIL", "").strip().lower()
+RESEND_INBOX_NAME   = re.sub(r'[<>",]', "", os.getenv("RESEND_INBOX_NAME", "PravaahAI")).strip()
+RESEND_API_BASE     = "https://api.resend.com"
+INBOX_MAX_ATTACH_BYTES = 28 * 1024 * 1024      # Resend allows 40 MB after base64 encoding
+_IB_ID_RE    = re.compile(r"^[A-Za-z0-9_\-]{6,80}$")
+_IB_EMAIL_RE = re.compile(r"^[^@\s<>,;]+@[^@\s<>,;]+\.[^@\s<>,;]+$")
+
+admin_inbox_state_col = db["pravah-admin-inbox-state"]     # read / unread flags
+try:
+    admin_inbox_state_col.create_index("email_id", unique=True)
+except Exception:
+    pass
+
+
+def _ib_call(method, path, **kw):
+    """Calls Resend. Returns (json_body, error_message, http_status_for_our_client)."""
+    if not RESEND_API_KEY:
+        return None, "RESEND_API_KEY is not set in .env", 500
+    try:
+        r = requests.request(
+            method, RESEND_API_BASE + path,
+            headers={"Authorization": f"Bearer {RESEND_API_KEY}", "Content-Type": "application/json"},
+            timeout=40, **kw,
+        )
+    except requests.exceptions.RequestException as e:
+        return None, f"Could not reach Resend: {e}", 502
+    try:
+        body = r.json()
+    except ValueError:
+        body = {}
+    if r.status_code >= 400:
+        msg = (body.get("message") or body.get("error") or f"Resend returned HTTP {r.status_code}") if isinstance(body, dict) else f"Resend returned HTTP {r.status_code}"
+        return None, msg, (429 if r.status_code == 429 else 502)
+    return body, "", 200
+
+
+def _ib_iso(v):
+    """Resend timestamps -> clean ISO-UTC string the browser can parse."""
+    if not v:
+        return None
+    s = str(v).strip().replace(" ", "T", 1)
+    if s.endswith("+00"):
+        s += ":00"
+    if s.endswith("Z"):
+        s = s[:-1] + "+00:00"
+    try:
+        dt = datetime.fromisoformat(s)
+    except ValueError:
+        return str(v)
+    if dt.tzinfo is not None:
+        dt = (dt - dt.utcoffset()).replace(tzinfo=None)
+    return dt.isoformat() + "Z"
+
+
+def _ib_addr_list(v):
+    if not v:
+        return []
+    if isinstance(v, str):
+        return [v]
+    return [str(x) for x in v]
+
+
+def _ib_extract_email(s):
+    s = (s or "").strip()
+    m = re.search(r"<([^>]+)>", s)
+    return (m.group(1) if m else s).strip()
+
+
+def _ib_split(raw):
+    out = []
+    for part in re.split(r"[,;\n]+", raw or ""):
+        e = _ib_extract_email(part)
+        if e:
+            out.append(e)
+    return out
+
+
+def _ib_base(folder):
+    return "/emails/receiving/" if folder == "inbox" else "/emails/"
+
+
+@app.route("/api/admin/inbox/config", methods=["GET"])
+@login_required
+@admin_required
+def api_admin_inbox_config():
+    return jsonify({
+        "configured": bool(RESEND_API_KEY),
+        "address": RESEND_INBOX_EMAIL,
+        "name": RESEND_INBOX_NAME,
+        "can_send": bool(RESEND_API_KEY and RESEND_INBOX_EMAIL),
+    })
+
+
+@app.route("/api/admin/inbox/list", methods=["GET"])
+@login_required
+@admin_required
+def api_admin_inbox_list():
+    """?folder=inbox|sent  &limit=25  &after=<cursor>"""
+    folder = request.args.get("folder", "inbox")
+    if folder not in ("inbox", "sent"):
+        return jsonify({"error": "folder must be inbox or sent"}), 400
+    try:
+        limit = max(1, min(int(request.args.get("limit", 25)), 100))
+    except ValueError:
+        limit = 25
+    cursor = (request.args.get("after") or "").strip()
+    if cursor and not _IB_ID_RE.match(cursor):
+        return jsonify({"error": "Invalid cursor"}), 400
+
+    path = "/emails/receiving" if folder == "inbox" else "/emails"
+    # Sent list shows everything sent by this Resend account (OTPs etc). Keep only mails from the inbox address.
+    only_mine = folder == "sent" and bool(RESEND_INBOX_EMAIL)
+    items, has_more = [], False
+    for _ in range(3 if only_mine else 1):
+        params = {"limit": limit}
+        if cursor:
+            params["after"] = cursor
+        body, err, code = _ib_call("GET", path, params=params)
+        if err:
+            return jsonify({"error": err}), code
+        raw = body.get("data") or []
+        has_more = bool(body.get("has_more"))
+        if raw:
+            cursor = raw[-1].get("id") or cursor
+        for e in raw:
+            if only_mine and RESEND_INBOX_EMAIL not in (e.get("from") or "").lower():
+                continue
+            items.append(e)
+        if len(items) >= limit or not has_more or not raw:
+            break
+        time.sleep(0.5)     # stay under Resend's 2 requests/second
+
+    ids = [e.get("id") for e in items if e.get("id")]
+    read_ids = {d["email_id"] for d in admin_inbox_state_col.find({"email_id": {"$in": ids}, "read": True})} if ids else set()
+    out = []
+    for e in items:
+        atts = e.get("attachments") or []
+        out.append({
+            "id": e.get("id", ""),
+            "from": e.get("from") or "",
+            "to": _ib_addr_list(e.get("to")),
+            "subject": e.get("subject") or "(no subject)",
+            "created_at": _ib_iso(e.get("created_at")),
+            "has_attachments": bool(atts),
+            "read": True if folder == "sent" else (e.get("id") in read_ids),
+            "status": e.get("last_event", "") if folder == "sent" else "",
+        })
+    return jsonify({"items": out, "has_more": has_more, "next_cursor": cursor if has_more else ""})
+
+
+@app.route("/api/admin/inbox/unread-count", methods=["GET"])
+@login_required
+@admin_required
+def api_admin_inbox_unread_count():
+    if not RESEND_API_KEY:
+        return jsonify({"count": 0})
+    body, err, code = _ib_call("GET", "/emails/receiving", params={"limit": 50})
+    if err:
+        return jsonify({"count": 0, "error": err})
+    ids = [e.get("id") for e in (body.get("data") or []) if e.get("id")]
+    read_ids = {d["email_id"] for d in admin_inbox_state_col.find({"email_id": {"$in": ids}, "read": True})} if ids else set()
+    return jsonify({"count": len([i for i in ids if i not in read_ids])})
+
+
+@app.route("/api/admin/inbox/message/<folder>/<email_id>", methods=["GET"])
+@login_required
+@admin_required
+def api_admin_inbox_message(folder, email_id):
+    if folder not in ("inbox", "sent") or not _IB_ID_RE.match(email_id):
+        return jsonify({"error": "Invalid request"}), 400
+    base = _ib_base(folder)
+    body, err, code = _ib_call("GET", base + email_id)
+    if err:
+        return jsonify({"error": err}), code
+
+    atts = body.get("attachments") or []
+    if folder == "sent":                    # sent-email retrieve doesn't embed attachments
+        ab, _aerr, _ac = _ib_call("GET", f"{base}{email_id}/attachments")
+        atts = (ab or {}).get("data") or []
+
+    if folder == "inbox":
+        admin_inbox_state_col.update_one(
+            {"email_id": email_id},
+            {"$set": {"email_id": email_id, "read": True, "updated_at": datetime.utcnow()}}, upsert=True,
+        )
+    return jsonify({
+        "id": body.get("id", email_id), "folder": folder,
+        "from": body.get("from") or "",
+        "to": _ib_addr_list(body.get("to")), "cc": _ib_addr_list(body.get("cc")),
+        "bcc": _ib_addr_list(body.get("bcc")), "reply_to": _ib_addr_list(body.get("reply_to")),
+        "subject": body.get("subject") or "(no subject)",
+        "html": body.get("html") or "", "text": body.get("text") or "",
+        "created_at": _ib_iso(body.get("created_at")),
+        "message_id": body.get("message_id") or "",
+        "attachments": [{
+            "id": a.get("id", ""), "filename": a.get("filename") or "attachment",
+            "content_type": a.get("content_type", ""), "size": a.get("size") or 0,
+            "inline": (a.get("content_disposition") or "") == "inline",
+        } for a in atts],
+    })
+
+
+@app.route("/api/admin/inbox/read", methods=["POST"])
+@login_required
+@admin_required
+def api_admin_inbox_mark_read():
+    data = request.get_json(silent=True) or {}
+    eid = str(data.get("id") or "")
+    if not _IB_ID_RE.match(eid):
+        return jsonify({"error": "Invalid id"}), 400
+    admin_inbox_state_col.update_one(
+        {"email_id": eid},
+        {"$set": {"email_id": eid, "read": bool(data.get("read", True)), "updated_at": datetime.utcnow()}}, upsert=True,
+    )
+    return jsonify({"ok": True})
+
+
+@app.route("/api/admin/inbox/attachment/<folder>/<email_id>/<att_id>", methods=["GET"])
+@login_required
+@admin_required
+def api_admin_inbox_attachment(folder, email_id, att_id):
+    if folder not in ("inbox", "sent") or not _IB_ID_RE.match(email_id) or not _IB_ID_RE.match(att_id):
+        return jsonify({"error": "Invalid request"}), 400
+    body, err, code = _ib_call("GET", f"{_ib_base(folder)}{email_id}/attachments/{att_id}")
+    if err:
+        return jsonify({"error": err}), code
+    url = body.get("download_url") or ""
+    if not url.startswith("https://"):
+        return jsonify({"error": "Attachment is not available"}), 404
+    try:
+        r = requests.get(url, timeout=90)
+        r.raise_for_status()
+    except Exception as e:
+        return jsonify({"error": f"Could not download attachment: {e}"}), 502
+    fname = re.sub(r"[^\w.\- ]", "_", body.get("filename") or "attachment")
+    return Response(
+        r.content, mimetype=body.get("content_type") or "application/octet-stream",
+        headers={"Content-Disposition": f'attachment; filename="{fname}"'},
+    )
+
+
+@app.route("/api/admin/inbox/send", methods=["POST"])
+@login_required
+@admin_required
+@limiter.limit(os.getenv("RATELIMIT_ADMIN_MAIL", "60 per hour"))
+def api_admin_inbox_send():
+    """multipart/form-data: to, cc, bcc, subject, html, text, in_reply_to, files[]"""
+    if not (RESEND_API_KEY and RESEND_INBOX_EMAIL):
+        return jsonify({"error": "Set RESEND_API_KEY and RESEND_INBOX_EMAIL in .env first"}), 500
+
+    to  = _ib_split(request.form.get("to"))
+    cc  = _ib_split(request.form.get("cc"))
+    bcc = _ib_split(request.form.get("bcc"))
+    if not to:
+        return jsonify({"error": "Add at least one recipient"}), 400
+    for a in to + cc + bcc:
+        if not _IB_EMAIL_RE.match(a):
+            return jsonify({"error": f"'{a}' is not a valid email address"}), 400
+
+    subject = (request.form.get("subject") or "").strip()[:300] or "(no subject)"
+    html = request.form.get("html") or ""
+    text = (request.form.get("text") or "").strip() or re.sub(r"<[^>]+>", " ", html).strip()
+    if not html.strip() and not text:
+        files_probe = request.files.getlist("files")
+        if not files_probe:
+            return jsonify({"error": "Write a message first"}), 400
+        html = "<p></p>"
+
+    attachments, total = [], 0
+    for f in request.files.getlist("files"):
+        data = f.read()
+        if not data:
+            continue
+        total += len(data)
+        if total > INBOX_MAX_ATTACH_BYTES:
+            return jsonify({"error": "Attachments are too large (max 28 MB in total)"}), 400
+        attachments.append({
+            "filename": os.path.basename(f.filename or "file"),
+            "content": base64.b64encode(data).decode(),
+            "content_type": f.mimetype or "application/octet-stream",
+        })
+
+    from_hdr = f"{RESEND_INBOX_NAME} <{RESEND_INBOX_EMAIL}>" if RESEND_INBOX_NAME else RESEND_INBOX_EMAIL
+    payload = {
+        "from": from_hdr, "to": to, "subject": subject,
+        "html": f'<div style="font-family:Arial,Helvetica,sans-serif;font-size:14px;color:#222;">{html}</div>',
+        "text": text,
+        "reply_to": RESEND_INBOX_EMAIL,
+    }
+    if cc:  payload["cc"] = cc
+    if bcc: payload["bcc"] = bcc
+    if attachments:
+        payload["attachments"] = attachments
+
+    in_reply_to = (request.form.get("in_reply_to") or "").strip()
+    if in_reply_to:
+        if not in_reply_to.startswith("<"):
+            in_reply_to = f"<{in_reply_to}>"
+        payload["headers"] = {"In-Reply-To": in_reply_to, "References": in_reply_to}
+
+    body, err, code = _ib_call("POST", "/emails", json=payload)
+    if err:
+        return jsonify({"error": err}), (400 if code == 502 else code)
+    return jsonify({"success": True, "id": (body or {}).get("id", "")})
 
 # ---------------- Eva agents / campaigns / stats (read-only, cross-account) ----------------
 
@@ -8769,7 +9496,9 @@ def _process_incoming_whatsapp(owner_id: str, phone_raw: str, text: str):
         if lead.get("ai_disabled"):
             return
         if not get_plan_status(owner)["active"]:
-         if not consume_ai_chat(owner, lead):
+            log("WA-INBOUND", f"owner {owner_id}: plan inactive/expired, skipping AI auto-reply")
+            return
+        if not consume_ai_chat(owner, lead):
             log("WA-INBOUND", f"owner {owner_id}: AI chat limit of the plan reached, skipping AI auto-reply")
             return
 
@@ -9470,13 +10199,31 @@ def api_dashboard_stats():
         "voice": calls_total,
     }
 
-    # Active agents = agents that own at least one channel (WhatsApp / Voice / Widget / Email)
-    agents_all = list(db["pravah-agents"].find({"owner_id": owner_id}, {"name": 1, "channels": 1}))
+    # Active agents = any agent that is actually IN USE: owns a channel, has auto-call / IVR on,
+    # or is attached to an active caller ID, active web widget or a running/scheduled call campaign
+    agents_all = list(db["pravah-agents"].find(
+        {"owner_id": owner_id},
+        {"name": 1, "channels": 1, "auto_call_new_leads": 1, "ivr_enabled": 1},
+    ))
+    in_use_ids = set()
+    for r in caller_ids_col.find({"owner_id": owner_id, "status": "active"}, {"agent_id": 1}):
+        if r.get("agent_id"):
+            in_use_ids.add(str(r["agent_id"]))
+    for w in db["pravah-web-widgets"].find({"owner_id": owner_id, "status": "active"}, {"agent_id": 1}):
+        if w.get("agent_id"):
+            in_use_ids.add(str(w["agent_id"]))
+    for c in db["pravah-call-campaigns"].find({"owner_id": owner_id, "status": {"$in": ["running", "scheduled"]}}, {"agent_id": 1}):
+        if c.get("agent_id"):
+            in_use_ids.add(str(c["agent_id"]))
+
     active_names = []
     for a in agents_all:
         ch = dict(DEFAULT_AGENT_CHANNELS)
         ch.update(a.get("channels") or {})
-        if any(ch.get(k) for k in AGENT_CHANNEL_KEYS):
+        if (any(ch.get(k) for k in AGENT_CHANNEL_KEYS)
+                or a.get("auto_call_new_leads")
+                or a.get("ivr_enabled")
+                or str(a["_id"]) in in_use_ids):
             active_names.append(a.get("name", "") or "Agent")
 
     return jsonify({
@@ -9491,6 +10238,7 @@ def api_dashboard_stats():
         "channel_breakdown": channel_breakdown,
         "status_counts": status_counts,
         "active_agents_count": len(active_names),
+        "active_agents": len(active_names),
         "active_agent_names": active_names,
         "agents_total": len(agents_all),
     })
@@ -9741,7 +10489,7 @@ def run_deferred_call_summary(call_id: str):
         "requirements": summary.get("requirements", ""),
     }
     if summary["followup_required"]:
-        update["followup_at"] = datetime.utcnow() + timedelta(hours=summary["followup_hours"])
+        update["followup_at"] = shift_into_send_window(datetime.utcnow() + timedelta(hours=summary["followup_hours"]))
     calls_.update_one({"_id": oid}, {"$set": update})
 
     if lead and lead.get("_id"):
@@ -10156,15 +10904,16 @@ def api_link_orphan_calls():
     return jsonify({"linked_calls": linked, "leads": leads_touched})
 
 
-def place_outbound_call(owner_id, lead, agent, voip, campaigns_col, calls_col, campaign_id=None, call_mode=None, send_window=None, extra_fields=None, did_id=None):
+def place_outbound_call(owner_id, lead, agent, voip, campaigns_col, calls_col, campaign_id=None, call_mode=None, send_window=None, extra_fields=None, did_id=None, ignore_window=False):
     raw_phone = lead.get("phone", "")
     to_number_e164 = _e164(raw_phone)
     if not to_number_e164:
         return {"success": False, "error": "Missing phone number"}
 
-    # HARD RULE: no call is ever placed outside the send window (default 09:00–22:00 IST)
+    # HARD RULE: no outreach call is ever placed outside the send window (default 09:00–19:00 IST).
+    # Test calls pass ignore_window=True and may be placed at any time.
     _window = send_window or get_send_window(None)
-    if not is_within_send_window(_window):
+    if not ignore_window and not is_within_send_window(_window):
         return {
             "success": False, "outside_window": True,
             "error": f"Calls are only placed between {describe_send_window(_window)}. No call was placed now.",
@@ -10792,7 +11541,7 @@ def init_eva(app, db, users_col, leads_col):
 
     # ---------------- Voice Clone (Sarvam) ----------------
     SARVAM_VOICE_CREATE_URL = "https://api.sarvam.ai/voices/create"
-    VOICE_CLONE_MAX = int(os.getenv("VOICE_CLONE_MAX_PER_ACCOUNT", "5"))
+    VOICE_CLONE_MAX = int(os.getenv("VOICE_CLONE_MAX_PER_ACCOUNT", "50"))   # hard safety cap; the real limit comes from the plan
     VC_LANGS = {"en-IN", "hi-IN", "bn-IN", "gu-IN", "kn-IN", "ml-IN", "mr-IN", "od-IN", "pa-IN", "ta-IN", "te-IN"}
 
     def resolve_voice_clone(owner_id, clone_id):
@@ -10817,7 +11566,7 @@ def init_eva(app, db, users_col, leads_col):
         for a in agents_col.find({"owner_id": owner_id, "voice_clone_id": {"$nin": ["", None]}}, {"voice_clone_id": 1}):
             used[a["voice_clone_id"]] = used.get(a["voice_clone_id"], 0) + 1
         return jsonify({
-            "max": VOICE_CLONE_MAX,
+            "max": plan_limit_value(owner_id, "voice_clone_limit"),
             "voices": [{
                 "id": v.get("id"), "name": v.get("name", ""), "gender": v.get("gender", "female"),
                 "language": v.get("language", "en-IN"), "agents_using": used.get(v.get("id"), 0),
@@ -10828,7 +11577,7 @@ def init_eva(app, db, users_col, leads_col):
     @app.route("/api/voice-clones", methods=["POST"])
     @login_required
     @owner_required
-    @require_feature("eva_voice")
+    @require_feature("voice_clone")
     @limiter.limit("10 per hour")
     def api_create_voice_clone():
         """multipart: file (WAV ~15s), name, gender (male|female), language (e.g. en-IN)."""
@@ -10862,6 +11611,9 @@ def init_eva(app, db, users_col, leads_col):
 
         u = users_col.find_one({"_id": ObjectId(owner_id)}, {"cloned_voices": 1}) or {}
         existing = u.get("cloned_voices") or []
+        _vcl = plan_limit_value(owner_id, "voice_clone_limit")      # 0 = unlimited on this plan
+        if _vcl and len(existing) >= _vcl:
+            return limit_error("cloned voices", _vcl)
         if len(existing) >= VOICE_CLONE_MAX:
             return jsonify({"error": f"You can keep up to {VOICE_CLONE_MAX} cloned voices. Delete one first."}), 400
         if any((v.get("name") or "").lower() == name.lower() for v in existing):
@@ -11301,6 +12053,7 @@ def init_eva(app, db, users_col, leads_col):
         result = place_outbound_call(
             current_user_id(), test_lead, agent, voip, campaigns_col, calls_col,
             campaign_id=None, call_mode=call_mode, did_id=(did_id or None),
+            ignore_window=True,      # test calls can be made any time
         )
         if not result.get("success"):
             return jsonify({"error": result.get("error", "Could not place call")}), 400
@@ -11387,7 +12140,7 @@ def init_eva(app, db, users_col, leads_col):
         if is_ivr:
             update["call_mode"] = "ivr"
         if summary["followup_required"]:
-            update["followup_at"] = datetime.utcnow() + timedelta(hours=summary["followup_hours"])
+            update["followup_at"] = shift_into_send_window(datetime.utcnow() + timedelta(hours=summary["followup_hours"]))
         if defer_ai_summary:
             update["summary_pending"] = True
 
