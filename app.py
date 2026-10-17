@@ -457,27 +457,93 @@ def delete_ivr_audio_from_cloudinary(public_id: str):
         print(f"[IVR] could not delete old audio {public_id}: {e}", flush=True)
 
 
-def build_ivr_summary(data: dict, current_status: str = "pending", current_score: int = 0) -> dict:
-    """Result of an IVR call, computed by Eva (no LLM needed, so no Groq usage).
-    Latest explicit reply wins: yes -> warm (hot stays hot), no -> cold.
-    Silence is NOT a refusal: it never downgrades a lead that said yes earlier."""
-    answered = bool(data.get("ivr_answered"))
-    reply = (data.get("ivr_reply") or "").strip()
-    said_no = data.get("ivr_lead_status") == "cold"
+# ---- IVR reply understanding (VERY STRICT) ----
+# Warm/Hot ONLY on a clear yes/ok. Abusive words -> "abusive". Everything else -> cold.
+_IVR_YES_WORDS = {
+    "yes", "yeah", "yep", "yup", "ok", "okay", "okk", "okey", "okie", "sure",
+    "haan", "han", "haa", "hanji", "haanji", "bilkul", "zaroor", "jaroor", "theek", "thik",
+    "हाँ", "हां", "हाँजी", "हांजी", "ओके", "ठीक", "बिल्कुल", "जरूर", "ज़रूर",
+}
+_IVR_NO_WORDS = {
+    "no", "not", "nope", "never", "dont", "stop", "mat", "band",
+    "nahi", "nahin", "nhi", "nai", "na",
+    "नहीं", "नही", "नाही", "नहिं", "ना", "मत", "बंद",
+}
+_IVR_ABUSE_ROMAN = re.compile(
+    r"\b(?:fuck\w*|shit|bastard|asshole|bitch|madarchod|maderchod|behenchod|bhenchod|"
+    r"chutiya|chutiye|chutia|gandu|gaandu|harami|haramkhor|haramzada|haramzade|"
+    r"bhosdi\w*|bhosda|bsdk|bc|mc|randi|lund|kutta|kutte|kamina|kamine)\b",
+    re.I,
+)
+_IVR_ABUSE_DEVANAGARI = (
+    "मादरचोद", "मादर", "बहनचोद", "भेनचोद", "चूतिया", "चुतिया", "गांडू", "गान्डू",
+    "हरामी", "हरामखोर", "हरामज़ादा", "हरामजादा", "भोसड़ी", "भोसडी", "रंडी", "लंड",
+    "कुत्ता", "कुत्ते", "कमीना", "कमीने",
+)
 
-    if not answered:
+
+def _ivr_heard_text(data: dict) -> str:
+    """Everything the LEAD said on the IVR call (Eva's ivr_reply + lead lines of the transcript)."""
+    parts = [(data.get("ivr_reply") or "")]
+    for t in (data.get("transcript") or []):
+        if isinstance(t, dict) and t.get("role") in ("lead", "user"):
+            parts.append(t.get("text") or "")
+    return " ".join(p.strip() for p in parts if p and p.strip())
+
+
+def _ivr_tokens(text: str):
+    t = (text or "").lower().replace("'", "").replace("\u2019", "")
+    return re.findall(r"[a-z0-9]+|[\u0900-\u0963\u0966-\u097F]+", t)
+
+
+def ivr_is_abusive(text: str) -> bool:
+    if not text:
+        return False
+    if _IVR_ABUSE_ROMAN.search(text.lower()):
+        return True
+    return any(w in text for w in _IVR_ABUSE_DEVANAGARI)
+
+
+def ivr_is_clear_yes(text: str) -> bool:
+    """True ONLY if the lead clearly said yes/ok AND said nothing negative."""
+    tokens = _ivr_tokens(text)
+    if not tokens:
+        return False
+    if any(t in _IVR_NO_WORDS for t in tokens):
+        return False
+    return any(t in _IVR_YES_WORDS for t in tokens)
+
+
+def build_ivr_summary(data: dict, current_status: str = "pending", current_score: int = 0) -> dict:
+    """Result of an IVR call, computed by us (no LLM needed, so no Groq usage). STRICT rules:
+      * abusive word caught in the STT text      -> status "abusive"
+      * clear yes / ok / haan (no negation)      -> warm (hot stays hot)
+      * ANY other reply (unclear, garbled, no)   -> cold   (a lead already "abusive" stays abusive)
+      * no reply at all (silence)                -> unchanged for warm/hot/abusive, else cold
+    """
+    heard = _ivr_heard_text(data)
+    answered = bool(data.get("ivr_answered")) or bool(heard)
+    reply = (data.get("ivr_reply") or "").strip() or heard
+
+    if heard and ivr_is_abusive(heard):
+        outcome, score, lead_status = "abusive", 0, "abusive"
+        summary = f'IVR message was played. Lead replied with abusive language: "{reply}".'
+    elif not answered:
         outcome = "no_response"
-        keep = current_status in ("warm", "hot")
+        keep = current_status in ("warm", "hot", "abusive")
         lead_status = current_status if keep else "cold"
         score = current_score if keep else 5
         summary = "IVR message was played. The lead did not reply."
-    elif said_no:
-        outcome, score, lead_status = "not_interested", 10, "cold"
-        summary = f'IVR message was played. Lead replied: "{reply}" (not interested).'
-    else:
+    elif ivr_is_clear_yes(heard):
         outcome, score = "interested", 60
         lead_status = "hot" if current_status == "hot" else "warm"
         summary = f'IVR message was played. Lead replied: "{reply}".'
+    else:
+        outcome, score = "not_interested", 10
+        lead_status = "abusive" if current_status == "abusive" else "cold"
+        summary = (f'IVR message was played. Lead replied: "{reply}" '
+                   f'(not a clear yes, so marked {lead_status}).') if reply else \
+                  "IVR message was played. The lead's reply was not a clear yes, so marked " + lead_status + "."
     return {
         "summary": summary, "outcome": outcome, "lead_status": lead_status, "ai_score": score,
         "followup_required": False, "followup_hours": 24,
@@ -929,7 +995,7 @@ IMPORT_HEADER_ALIASES = {
     "note": "description", "details": "description",
 }
 
-LEAD_STATUSES = {"pending", "cold", "warm", "hot"}
+LEAD_STATUSES = {"pending", "cold", "warm", "hot", "abusive"}
 
 # ----------------------------------
 # Campaign throttling settings
@@ -6062,7 +6128,7 @@ def api_leads_export():
 
     cols = ["Name", "Business Name", "Email", "Phone", "Website", "Description",
             "Segment", "Status", "Requirements", "Status Changed (IST)", "Added On (IST)"]
-    by_status = {"hot": [], "warm": [], "cold": [], "pending": []}
+    by_status = {"hot": [], "warm": [], "cold": [], "pending": [], "abusive": []}
     all_rows = []
     for l in leads:
         st = l.get("status", "pending")
@@ -6079,7 +6145,7 @@ def api_leads_export():
         by_status.setdefault(st, []).append(row)
 
     sheets = [(f"All Leads ({len(all_rows)})", all_rows)] + [
-        (f"{s.capitalize()} ({len(by_status[s])})", by_status[s]) for s in ("hot", "warm", "cold", "pending")
+        (f"{s.capitalize()} ({len(by_status[s])})", by_status[s]) for s in ("hot", "warm", "cold", "pending", "abusive")
     ]
     buffer = io.BytesIO()
     with pd.ExcelWriter(buffer, engine="openpyxl") as writer:
