@@ -2763,6 +2763,79 @@ def _campaign_call_state(owner_id: str) -> dict:
     return campaign_call_state_col.find_one({"owner_id": owner_id, "day": day}) or \
         {"owner_id": owner_id, "day": day, "cap": CAMPAIGN_CALL_DAILY_MIN, "placed": 0}
 
+
+def _call_try_reserve(owner_id: str):
+    """Reserves ONE call slot for a flow-builder 'Call' step. Shares the same daily cap
+    (CAMPAIGN_CALL_DAILY_MIN..MAX) with Eva call campaigns. Returns (ok, wait_secs, reason)."""
+    now = datetime.utcnow()
+    st = _campaign_call_state(owner_id)
+    cap = int(st.get("cap", CAMPAIGN_CALL_DAILY_MIN))
+    placed = int(st.get("placed", 0))
+
+    if placed >= cap:                                    # daily cap reached -> wait for tomorrow
+        now_ist = _now_ist()
+        midnight = datetime.combine(now_ist.date() + timedelta(days=1), datetime.min.time())
+        return False, (midnight - now_ist).total_seconds() + 30, "daily"
+
+    nxt = st.get("next_call_at")
+    if nxt and nxt > now:                                # gap / batch rest still running
+        return False, (nxt - now).total_seconds(), ("batch" if st.get("resting") else "gap")
+
+    in_batch = int(st.get("in_batch", 0) or 0) + 1
+    if in_batch >= CAMPAIGN_CALL_BATCH_SIZE:             # full batch -> long rest
+        in_batch, resting = 0, True
+        delay = random.uniform(CAMPAIGN_CALL_BATCH_GAP_MIN, CAMPAIGN_CALL_BATCH_GAP_MAX) * 60
+    else:
+        resting = False
+        delay = random.uniform(CAMPAIGN_CALL_GAP_SECS_MIN, CAMPAIGN_CALL_GAP_SECS_MAX)
+
+    # optimistic lock on `placed`: if another thread reserved first, this update matches nothing
+    res = campaign_call_state_col.update_one(
+        {"owner_id": owner_id, "day": st["day"], "placed": placed},
+        {"$set": {"placed": placed + 1, "in_batch": in_batch, "resting": resting,
+                  "next_call_at": now + timedelta(seconds=delay)}},
+    )
+    if res.modified_count == 0:
+        return False, 1, "gap"
+    return True, 0, ""
+
+
+def _refund_call_slot(owner_id: str):
+    """The call never went out (failed before dialing) -> give the slot back."""
+    try:
+        campaign_call_state_col.update_one(
+            {"owner_id": owner_id, "day": _now_ist().strftime("%Y-%m-%d"), "placed": {"$gt": 0}},
+            {"$inc": {"placed": -1}},
+        )
+    except Exception:
+        pass
+
+
+def wait_for_call_slot(owner_id: str, window: dict, campaign_oid=None):
+    """Blocks the flow thread until it is SAFE to place the next call
+    (inside send window + campaign not paused + under daily cap + gap/rest passed)."""
+    announced = False
+    while True:
+        wait_for_send_window(window, campaigns_col, campaign_oid)
+        if campaign_oid is not None and not campaign_pause_gate(campaign_oid):
+            raise CampaignStopped()
+        ok, wait, why = _call_try_reserve(owner_id)
+        if ok:
+            if announced and campaign_oid is not None:
+                try:
+                    campaigns_col.update_one({"_id": campaign_oid}, {"$unset": {"waiting_until": ""}})
+                except Exception:
+                    pass
+            return
+        if why in ("daily", "batch") and campaign_oid is not None:
+            try:
+                campaigns_col.update_one({"_id": campaign_oid}, {"$set": {
+                    "waiting_until": datetime.utcnow() + timedelta(seconds=wait)}})
+                announced = True
+            except Exception:
+                pass
+        time.sleep(min(max(wait, 3), 300) + random.uniform(0, 3))   # jitter so waiting threads don't all wake together
+
 try:
     auto_call_state_col.create_index([("owner_id", 1), ("day", 1)], unique=True)
     scheduled_calls_col.create_index([("owner_id", 1), ("status", 1), ("scheduled_at", 1)])
@@ -3497,6 +3570,8 @@ def execute_campaign_for_lead(campaign, lead, user, owner_id):
 
                 # 🛡️ SAFE SENDING: send window + not paused + 100/day + 25 per turn + random gaps
                 wait_for_wa_slot(owner_id, window, campaign["_id"])
+                if not _flow_still_allowed(campaign):      # trigger was turned off while this lead was queued
+                    raise CampaignStopped()
 
                 send_result = send_whatsapp_campaign(user, phone, message)
                 if send_result.get("success"):
@@ -3575,6 +3650,12 @@ def execute_campaign_for_lead(campaign, lead, user, owner_id):
                 _bump_campaign_stat(campaign["_id"], "failed")
             else:
                 voip = db["pravah-voip"].find_one({"owner_id": owner_id})
+
+                # 🛡️ SAFE CALLING: send window + daily cap + batches + random gaps (shared with Eva call campaigns)
+                wait_for_call_slot(owner_id, window, campaign["_id"])
+                if not _flow_still_allowed(campaign):      # trigger was turned off while this lead was queued
+                    raise CampaignStopped()
+
                 call_result = place_outbound_call(
                     owner_id, lead, agent, voip,
                     db["pravah-call-campaigns"], db["pravah-calls"],
@@ -3582,6 +3663,8 @@ def execute_campaign_for_lead(campaign, lead, user, owner_id):
                     send_window=window,
                     did_id=(data.get("did_id") or None),
                 )
+                if not call_result.get("success"):
+                    _refund_call_slot(owner_id)            # failed calls don't use up the daily cap
                 if call_result.get("success"):
                     _log_execution(owner_id, campaign_id, lead_id, lead.get("name", ""), current_id, "sent", "call")
                     _bump_campaign_stat(campaign["_id"], "sent")
@@ -3593,6 +3676,27 @@ def execute_campaign_for_lead(campaign, lead, user, owner_id):
 
         else:
             current_id = _find_next_node(edges_by_source, current_id)
+
+def _flow_still_allowed(campaign) -> bool:
+    """Trigger campaigns can wait in the queue for hours. Before sending, make sure the owner
+    hasn't switched the trigger off (or deleted the campaign) in the meantime."""
+    if not campaign.get("trigger_enabled"):
+        return True            # normal broadcast flows have their own pause/delete gate
+    try:
+        c = campaigns_col.find_one({"_id": campaign["_id"]}, {"trigger_enabled": 1})
+    except Exception:
+        return True
+    return bool(c and c.get("trigger_enabled"))
+
+
+def _run_trigger_flow(campaign, lead, user, owner_id):
+    """Thread target for trigger campaigns: a stopped/deleted flow ends quietly instead of crashing the thread."""
+    try:
+        execute_campaign_for_lead(campaign, lead, user, owner_id)
+    except CampaignStopped:
+        log("TRIGGER", f"{campaign.get('_id')}: stopped (trigger turned off or campaign deleted)")
+    except Exception as e:
+        log("TRIGGER", f"{campaign.get('_id')}: lead {lead.get('_id')} crashed — {e}")
 
 def _bump_campaign_stat(campaign_oid, status):
     field = "stats.sent" if status == "sent" else "stats.failed"
@@ -3737,7 +3841,7 @@ def fire_trigger_campaigns(owner_id: str, lead: dict, event: str):
         if not any(n.get("type") == "start" for n in campaign.get("nodes", [])):
             continue
         threading.Thread(
-            target=execute_campaign_for_lead,
+            target=_run_trigger_flow,
             args=(campaign, lead, user, owner_id),
             daemon=True,
             name=f"Trigger-{event}-{campaign['_id']}",
