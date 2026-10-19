@@ -2154,6 +2154,66 @@ body.nav-collapsed .collapse-btn svg { transform: rotate(180deg); }
               </div>
 
               <div class="st-section">
+                <div class="st-subtitle">🔀 Active WhatsApp sender</div>
+                <div class="st-sub">Chooses which connection sends <b>all</b> WhatsApp messages (campaigns, AI replies, manual chat, reminders) and handles inbound messages.</div>
+                <div class="segmented" id="wa-sender-seg">
+                  <div class="segmented-opt active" data-val="wbapi" onclick="waSetSender('wbapi')">📱 1-Click (QR)</div>
+                  <div class="segmented-opt" data-val="meta" onclick="waSetSender('meta')">✅ Meta Official API</div>
+                </div>
+                <div class="ev-hint" id="wa-sender-hint" style="margin-top:8px;"></div>
+              </div>
+
+              <div class="st-section" id="meta-api-card">
+                <div class="st-subtitle">✅ Meta WhatsApp Cloud API</div>
+                <div class="st-sub">Get these from <b>developers.facebook.com → your app → WhatsApp → API Setup</b>. Use a <b>System User permanent token</b> (temporary tokens expire in 24h). Set up the webhook in <a href="#" onclick="stSwitchTab('metawebhook');return false;" style="color:var(--accent-1);font-weight:600;">Meta Webhook</a>.</div>
+                <div class="st-two">
+                  <div class="form-row"><label>Phone Number ID</label><input class="form-input" id="meta-pid" placeholder="1417579451433397"></div>
+                  <div class="form-row"><label>WhatsApp Business Account ID <span style="color:var(--text-dim);font-size:11px;">(for template list)</span></label><input class="form-input" id="meta-waba" placeholder="2041682939828897"></div>
+                </div>
+                <div class="st-form">
+                  <div class="form-row"><label>Access Token</label><input class="form-input" type="password" id="meta-token" placeholder="EAAG…"></div>
+                  <div class="form-row"><label>App Secret <span style="color:var(--text-dim);font-size:11px;">(optional — verifies webhook signatures)</span></label><input class="form-input" type="password" id="meta-secret" placeholder="Leave blank to skip verification"></div>
+                  <div class="form-row"><label>Graph API version</label><input class="form-input" id="meta-ver" placeholder="v25.0"></div>
+                </div>
+                <div class="integration-status" id="meta-status"><span class="status-dot off"></span> <span>Not configured</span></div>
+                <div class="settings-actions" style="flex-wrap:wrap;">
+                  <button class="btn btn-primary btn-sm" onclick="metaSave()">💾 Save</button>
+                  <button class="btn btn-ghost btn-sm" onclick="metaTest()">🔌 Save &amp; test connection</button>
+                </div>
+
+                <div class="st-section">
+                  <div class="st-head-row">
+                    <div><div class="st-subtitle">📋 Message templates</div>
+                      <div class="st-sub" id="meta-tpl-sub">Sync your approved templates so you can pick them in campaign WhatsApp steps.</div></div>
+                    <button class="btn btn-ghost btn-sm" onclick="metaSync()">🔄 Sync from Meta</button>
+                  </div>
+                  <div class="logs-table-wrap">
+                    <table class="logs-table">
+                      <thead><tr><th>Name</th><th>Language</th><th>Category</th><th>Status</th><th>Header</th><th>Variables</th></tr></thead>
+                      <tbody id="meta-tpl-body"><tr><td colspan="6" style="text-align:center;color:var(--text-dim);padding:16px;">No templates synced yet.</td></tr></tbody>
+                    </table>
+                  </div>
+                </div>
+
+                <div class="st-section">
+                  <div class="st-subtitle">🧪 Send a test</div>
+                  <div class="st-sub">Free text only works if the person messaged you in the last 24h — otherwise send a template (e.g. <code>hello_world</code>).</div>
+                  <div class="st-two">
+                    <div class="form-row"><label>To (phone)</label><input class="form-input" id="meta-test-to" placeholder="9876543210"></div>
+                    <div class="form-row"><label>Template name</label><input class="form-input" id="meta-test-tpl" value="hello_world"></div>
+                  </div>
+                  <div class="st-two">
+                    <div class="form-row"><label>Language code</label><input class="form-input" id="meta-test-lang" value="en_US"></div>
+                    <div class="form-row"><label>Body variables <span style="color:var(--text-dim);font-size:11px;">(comma separated, if any)</span></label><input class="form-input" id="meta-test-vars" placeholder="Rahul, 25 Oct"></div>
+                  </div>
+                  <div class="settings-actions">
+                    <button class="btn btn-primary btn-sm" onclick="metaSendTest(true)">📨 Send template</button>
+                    <button class="btn btn-ghost btn-sm" onclick="metaSendTest(false)">💬 Send text</button>
+                  </div>
+                </div>
+              </div>
+
+              <div class="st-section">
                 <div class="st-subtitle">🤖 AI Prompt &amp; Behavior</div>
                 <div class="st-sub">Your WhatsApp, Voice, Web Widget and Email AI all share one system prompt, set on your agent. Use each lead's "AI Task" for per-lead goals.</div>
                 <a class="btn btn-primary btn-sm" href="#" onclick="showPage('eva', document.getElementById('nav-eva')); return false;">⚙️ Edit Agent Prompt</a>
@@ -3407,6 +3467,7 @@ async function openFlowBuilder(campaignId) {
   currentCampaignId = campaignId;
   selectedNodeId = null;
   await loadCallReadiness();
+  await loadMetaForFlow();
   updatePaletteCallAvailability();
   try {
     const res  = await fetch(`/api/campaigns/${campaignId}`);
@@ -3549,7 +3610,10 @@ const NODE_TYPE_INFO = {
 function nodeSummary(node) {
   const d = node.data || {};
   if (node.type === "start") return "Flow begins here";
-  if (node.type === "whatsapp") return d.use_ai ? "🤖 AI-generated message" : (d.message ? d.message.slice(0,60) : "No message set");
+  if (node.type === "whatsapp") {
+    if (META_FLOW.provider === "meta" && d.meta_template && d.meta_template.name) return "📋 Template: " + d.meta_template.name;
+    return d.use_ai ? "🤖 AI-generated message" : (d.message ? d.message.slice(0,60) : "No message set");
+  }
   if (node.type === "email") return (d.use_ai ? "🤖 AI-generated · " : "") + (d.subject || "No subject set");
   if (node.type === "call") {
     const agent = (callReadiness.agents||[]).find(a => a._id === d.agent_id);
@@ -3785,10 +3849,11 @@ function inspectorFieldsHtml(node) {
   if (node.type === "whatsapp") {
     return `
       <div class="step-field">
-        <label>Message</label>
+        <label>Message ${META_FLOW.provider === "meta" ? "<span style='color:var(--text-dim);font-weight:400;'>(used when no template is selected — only delivers inside the 24h window)</span>" : ""}</label>
         <textarea class="step-textarea" oninput="updateNodeData('${node.id}','message',this.value)" placeholder="Hi {{name}}, we'd love to connect…">${esc(d.message||"")}</textarea>
         <div class="vars-hint">Variables: {{name}} {{business_name}} {{email}} {{phone}} {{website}} {{description}}</div>
       </div>
+      ${metaTplBlockHtml(node)}
       <div class="step-field">
         <button type="button" class="btn btn-ghost btn-sm" onclick="openTestWhatsAppModal('${node.id}')">🧪 Send Test Message</button>
       </div>
@@ -6149,10 +6214,11 @@ async function loadIntegrations() {
     safeStatus("resend-status", data.has_resend ? "ok" : "off", data.has_resend ? "Configured" : "Not configured");
     renderEmailProvider(data.active_email_provider || "gmail");
     // WhatsApp is now 1-Click only — make sure it's the active sender once an instance exists
-    if (data.wbapi_instance_id && data.active_provider !== "wbapi") {
+    if (data.wbapi_instance_id && data.active_provider !== "wbapi" && data.active_provider !== "meta") {
       fetch("/api/integrations", {method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify({active_provider:"wbapi"})});
     }
     renderWbapiCard(data);
+    metaLoad();
   } catch (e) { console.error("loadIntegrations failed", e); }
 }
 
@@ -6662,6 +6728,7 @@ async function testResend() {
 function stSwitchTab(tab) {
   document.querySelectorAll('.st-nav-item').forEach(n => n.classList.toggle('active', n.dataset.tab === tab));
   document.querySelectorAll('.st-pane').forEach(p => p.classList.toggle('active', p.id === 'st-pane-' + tab));
+  if (tab === 'whatsapp') metaLoad();
   if (tab === 'calls') loadCallSettings();
   if (tab === 'security') secSetMode(secMode);
   if (tab === 'developer') loadDeveloperApi();
@@ -7134,6 +7201,214 @@ async function mwClearLogs() {
     mwRender();
     showToast("Logs cleared");
   } catch (e) { showToast(e.message, "error"); }
+}
+
+/* ════════════════════════════════════════════════
+   META WHATSAPP CLOUD API — settings + templates
+════════════════════════════════════════════════ */
+const META = { cfg: null };
+const META_MASKED = "●●●●●●●●";
+const metaEl = id => document.getElementById(id);
+
+async function metaLoad() {
+  try { META.cfg = await evApi("/api/meta-api"); metaRender(); } catch (e) { /* team members / silent */ }
+}
+
+function metaRender() {
+  const c = META.cfg; if (!c || !metaEl("meta-pid")) return;
+  metaEl("meta-pid").value = c.phone_number_id || "";
+  metaEl("meta-waba").value = c.waba_id || "";
+  metaEl("meta-ver").value = c.api_version || "v25.0";
+  metaEl("meta-token").value = c.has_token ? META_MASKED : "";
+  metaEl("meta-secret").value = c.has_app_secret ? META_MASKED : "";
+  const isMeta = c.active_provider === "meta";
+  document.querySelectorAll("#wa-sender-seg .segmented-opt").forEach(el => el.classList.toggle("active", el.dataset.val === (isMeta ? "meta" : "wbapi")));
+  metaEl("wa-sender-hint").textContent = isMeta
+    ? "Meta Official API is ACTIVE. Campaigns, AI replies and manual chat are sent via Meta; inbound messages arrive through your Meta Webhook."
+    : "1-Click (QR) is ACTIVE. Switch to Meta Official API once your credentials below are saved.";
+  const ready = c.phone_number_id && c.has_token;
+  setStatus("meta-status", ready ? "ok" : "off", ready ? `Configured${c.has_webhook ? " · webhook generated" : " · webhook NOT generated yet"}` : "Not configured");
+  metaRenderTemplates();
+}
+
+function metaRenderTemplates() {
+  const list = (META.cfg && META.cfg.templates) || [];
+  const body = metaEl("meta-tpl-body");
+  metaEl("meta-tpl-sub").textContent = list.length
+    ? `${list.length} template(s) synced · ${list.filter(t => t.status === "APPROVED").length} approved${META.cfg.templates_synced_at ? " · last sync " + ldFmt(META.cfg.templates_synced_at) : ""}`
+    : "Sync your approved templates so you can pick them in campaign WhatsApp steps.";
+  body.innerHTML = list.length ? list.map(t => `<tr>
+      <td><b>${esc(t.name)}</b></td><td>${esc(t.language)}</td><td>${esc(t.category)}</td>
+      <td><span class="log-status ${t.status === "APPROVED" ? "log-sent" : (t.status === "REJECTED" ? "log-failed" : "log-pending")}">${esc(t.status)}</span></td>
+      <td>${t.header_format ? esc(t.header_format) : "—"}</td>
+      <td>${t.body_var_count || 0}${t.button_var ? " + button" : ""}</td></tr>`).join("")
+    : `<tr><td colspan="6" style="text-align:center;color:var(--text-dim);padding:16px;">No templates synced yet.</td></tr>`;
+}
+
+function metaPayload() {
+  return {
+    phone_number_id: metaEl("meta-pid").value.trim(), waba_id: metaEl("meta-waba").value.trim(),
+    api_version: metaEl("meta-ver").value.trim(),
+    access_token: metaEl("meta-token").value.trim(), app_secret: metaEl("meta-secret").value.trim(),
+  };
+}
+
+async function metaSave(silent) {
+  try {
+    await evApi("/api/meta-api", { method: "POST", body: JSON.stringify(metaPayload()) });
+    if (!silent) showToast("Meta API settings saved ✓", "success");
+    await metaLoad();
+    return true;
+  } catch (e) { showToast(e.message, "error"); return false; }
+}
+
+async function metaTest() {
+  if (!(await metaSave(true))) return;
+  setStatus("meta-status", "off", "Testing…");
+  try {
+    const d = await evApi("/api/meta-api/test", { method: "POST", body: "{}" });
+    if (d.success) setStatus("meta-status", "ok", `Connected · ${d.number || ""} ${d.name ? "· " + d.name : ""} ${d.quality ? "· quality " + d.quality : ""}`);
+    else setStatus("meta-status", "error", d.error || "Connection failed");
+  } catch (e) { setStatus("meta-status", "error", e.message); }
+}
+
+async function metaSync() {
+  if (!(await metaSave(true))) return;
+  try {
+    const d = await evApi("/api/meta-api/sync-templates", { method: "POST", body: "{}" });
+    showToast(`Synced ${d.count} template(s) · ${d.approved} approved ✓`, "success");
+    await metaLoad();
+  } catch (e) { showToast(e.message, "error"); }
+}
+
+async function waSetSender(val) {
+  if (val === "meta" && !(META.cfg && META.cfg.phone_number_id && META.cfg.has_token)) {
+    showToast("Save your Meta Phone Number ID and Access Token first.", "error"); return;
+  }
+  try {
+    await evApi("/api/integrations", { method: "POST", body: JSON.stringify({ active_provider: val }) });
+    showToast(val === "meta" ? "Meta Official API is now the active WhatsApp sender ✓" : "1-Click (QR) is now the active WhatsApp sender ✓", "success");
+    await metaLoad();
+  } catch (e) { showToast(e.message, "error"); }
+}
+
+async function metaSendTest(asTemplate) {
+  const to = metaEl("meta-test-to").value.trim();
+  if (!to) { showToast("Enter a phone number", "error"); return; }
+  const body = { to };
+  if (asTemplate) {
+    body.template_name = metaEl("meta-test-tpl").value.trim();
+    body.language = metaEl("meta-test-lang").value.trim() || "en_US";
+    body.body_vars = metaEl("meta-test-vars").value.split(",").map(s => s.trim()).filter(Boolean);
+  }
+  try {
+    await evApi("/api/meta-api/send-test", { method: "POST", body: JSON.stringify(body) });
+    showToast("Test message accepted by Meta ✓", "success");
+  } catch (e) { showToast(e.message, "error"); }
+}
+
+/* ════════════════════════════════════════════════
+   META TEMPLATES inside the campaign flow builder
+════════════════════════════════════════════════ */
+let META_FLOW = { provider: "", templates: [] };
+
+async function loadMetaForFlow() {
+  try {
+    const d = await evApi("/api/meta-api/templates");
+    META_FLOW.provider = d.active_provider || "";
+    META_FLOW.templates = d.templates || [];
+  } catch { META_FLOW = { provider: "", templates: [] }; }
+}
+
+function metaTplBlockHtml(node) {
+  if (META_FLOW.provider !== "meta") return "";
+  const t = (node.data.meta_template || {});
+  const approved = META_FLOW.templates.filter(x => (x.status || "").toUpperCase() === "APPROVED");
+  const cur = approved.find(x => x.name === t.name && x.language === t.language);
+  const key = cur ? `${cur.name}|${cur.language}` : "";
+  const nVars = cur ? cur.body_var_count : (t.body_vars || []).length;
+  const hType = cur ? cur.header_format : (t.header_type || "");
+  const needsBtn = cur ? cur.button_var : !!t.button_var;
+  const id = node.id;
+  const varInputs = Array.from({ length: nVars }, (_, i) => `
+      <div class="step-field"><label>Body variable {{${i + 1}}}</label>
+        <input class="step-input" value="${esc((t.body_vars || [])[i] || "")}" placeholder="e.g. {{name}}" oninput="metaTplVar('${id}',${i},this.value)"></div>`).join("");
+  return `
+    <div class="step-field ai-block" style="border-top:1px dashed var(--border);padding-top:10px;">
+      <label style="color:var(--accent-1);font-weight:700;">📋 WhatsApp template (Meta Official API)</label>
+      <select class="step-select" onchange="metaPickTpl('${id}',this.value)">
+        <option value="">— No template (plain text, 24h window only) —</option>
+        ${approved.map(x => `<option value="${esc(x.name)}|${esc(x.language)}" ${key === `${x.name}|${x.language}` ? "selected" : ""}>${esc(x.name)} · ${esc(x.language)}</option>`).join("")}
+      </select>
+      ${approved.length ? "" : `<div class="vars-hint" style="color:var(--red);">No approved templates synced. Go to Settings → WhatsApp Integration → Sync from Meta — or type the template manually below.</div>`}
+      ${cur && cur.body_text ? `<div class="vars-hint" style="white-space:pre-wrap;background:var(--bg-hover);padding:8px;border-radius:8px;margin-top:6px;">${esc(cur.body_text)}</div>` : ""}
+      ${!cur ? `
+      <div class="step-field" style="margin-top:8px;"><label>Template name (manual)</label>
+        <input class="step-input" value="${esc(t.name || "")}" placeholder="order_update" oninput="metaTplSet('${id}','name',this.value)"></div>
+      <div class="step-field"><label>Language code</label>
+        <input class="step-input" value="${esc(t.language || "en_US")}" oninput="metaTplSet('${id}','language',this.value)"></div>
+      <div class="step-field"><label>Number of body variables</label>
+        <input class="step-input" type="number" min="0" max="20" value="${nVars}" oninput="metaTplCount('${id}',this.value)"></div>
+      <div class="step-field"><label>Header type</label>
+        <select class="step-select" onchange="metaTplSet('${id}','header_type',this.value);renderInspector()">
+          ${["", "text", "image", "video", "document"].map(h => `<option value="${h}" ${hType === h ? "selected" : ""}>${h || "none"}</option>`).join("")}
+        </select></div>` : ""}
+      ${(t.name || cur) && ["image", "video", "document"].includes(hType) ? `
+      <div class="step-field"><label>Header ${hType} URL (public https link)</label>
+        <input class="step-input" value="${esc(t.header_url || "")}" placeholder="https://…/offer.jpg" oninput="metaTplSet('${id}','header_url',this.value)">
+        <div class="vars-hint">Merge tags work here too, e.g. a per-lead image stored in the lead's website field.</div></div>` : ""}
+      ${(t.name || cur) && hType === "text" ? `
+      <div class="step-field"><label>Header text variable</label>
+        <input class="step-input" value="${esc(t.header_var || "")}" placeholder="{{name}}" oninput="metaTplSet('${id}','header_var',this.value)"></div>` : ""}
+      ${varInputs}
+      ${(t.name || cur) && (needsBtn || t.button_var) ? `
+      <div class="step-field"><label>URL button variable</label>
+        <input class="step-input" value="${esc(t.button_var || "")}" placeholder="{{phone}}" oninput="metaTplSet('${id}','button_var',this.value)"></div>` : ""}
+      <div class="vars-hint">When a template is selected it is sent <b>instead of</b> the message text, and AI generation is skipped. Variables accept {{name}} {{business_name}} {{email}} {{phone}} {{website}} {{description}} or fixed text.</div>
+    </div>`;
+}
+
+function metaTplSet(nodeId, key, value) {
+  const node = fbNodes.find(n => n.id === nodeId); if (!node) return;
+  node.data.meta_template = node.data.meta_template || {};
+  node.data.meta_template[key] = value;
+  const el = document.getElementById(`node-summary-${nodeId}`);
+  if (el) el.textContent = nodeSummary(node);
+}
+
+function metaTplVar(nodeId, i, value) {
+  const node = fbNodes.find(n => n.id === nodeId); if (!node) return;
+  node.data.meta_template = node.data.meta_template || {};
+  const arr = node.data.meta_template.body_vars = node.data.meta_template.body_vars || [];
+  arr[i] = value;
+}
+
+function metaTplCount(nodeId, n) {
+  const node = fbNodes.find(n2 => n2.id === nodeId); if (!node) return;
+  node.data.meta_template = node.data.meta_template || {};
+  const old = node.data.meta_template.body_vars || [];
+  const cnt = Math.max(0, Math.min(20, parseInt(n || "0", 10) || 0));
+  node.data.meta_template.body_vars = Array.from({ length: cnt }, (_, i) => old[i] || "");
+  renderInspector();
+}
+
+function metaPickTpl(nodeId, val) {
+  const node = fbNodes.find(n => n.id === nodeId); if (!node) return;
+  if (!val) { node.data.meta_template = {}; }
+  else {
+    const cut = val.lastIndexOf("|");
+    const name = val.slice(0, cut), lang = val.slice(cut + 1);
+    const x = META_FLOW.templates.find(t => t.name === name && t.language === lang);
+    const old = (node.data.meta_template || {}).body_vars || [];
+    node.data.meta_template = {
+      name, language: lang, header_type: x ? x.header_format : "", header_url: "", header_var: "",
+      body_vars: Array.from({ length: x ? x.body_var_count : 0 }, (_, i) => old[i] || ""),
+      button_var: "",
+    };
+  }
+  const el = document.getElementById(`node-summary-${nodeId}`);
+  if (el) el.textContent = nodeSummary(node);
+  renderInspector();
 }
 
 /* Deep link: /dashboard?tab=settings-calls  or  /dashboard?tab=eva */

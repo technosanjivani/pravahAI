@@ -1289,8 +1289,11 @@ def wbapi_phone_format(phone: str) -> str:
 
 
 def send_whatsapp_campaign(user: dict, phone: str, message: str) -> dict:
-    """Campaign sends (real + test) ALWAYS go through the Wirebase Developer API (wbapi)."""
+    """Campaign sends (real + test) go through Meta Cloud API when it is the active sender,
+    otherwise through the Wirebase Developer API (wbapi)."""
     creds = (user or {}).get("integrations", {}) or {}
+    if creds.get("active_provider") == "meta":
+        return meta_send_text(creds, phone, message)
     instance_id = creds.get("wbapi_instance_id", "")
     if not instance_id:
         return {"success": False, "error": "WhatsApp is not connected — open Integrations → Connect WhatsApp and scan the QR code"}
@@ -1539,7 +1542,7 @@ ROUTE_PERMISSIONS = {
     "/api/campaigns": "campaigns", "/api/ai/generate": "campaigns",
     "/api/meeting-template": "meetings", "/api/meetings": "meetings",
     "/api/site-visits": "site_visits", "/api/inventory": "inventory",
-    "/api/integrations": "settings", "/api/whatsapp-bot": "settings", "/api/wirebase-api": "settings",
+    "/api/integrations": "settings", "/api/meta-api/templates": ("campaigns", "settings"), "/api/whatsapp-bot": "settings", "/api/wirebase-api": "settings",
     "/api/caller-ids": "settings", "/api/voicelink": "settings", "/api/voip": "settings",
     "/api/team": None, "/api/developer": None, "/api/outbound-webhook": None,
     "/api/payments": None, "/api/plans": None, "/api/account": None,
@@ -3562,6 +3565,8 @@ def execute_campaign_for_lead(campaign, lead, user, owner_id):
             else:
                 if data.get("use_ai"):
                     throttle_ai_call(owner_id)
+                if data.get("use_ai") and not _meta_tpl_selected(user, data):   # a template can't be AI-written
+                    throttle_ai_call(owner_id)
                     ai_result = generate_ai_content(lead, "whatsapp", data.get("ai_instructions", ""), ai_wa_prompt)
                     if ai_result.get("success"):
                         message = ai_result.get("message", message)
@@ -3569,15 +3574,23 @@ def execute_campaign_for_lead(campaign, lead, user, owner_id):
                 message = render_template_vars(message, lead)
 
                 # 🛡️ SAFE SENDING: send window + not paused + 100/day + 25 per turn + random gaps
-                wait_for_wa_slot(owner_id, window, campaign["_id"])
+                if is_meta_provider(user):
+                    # Official API: no cold-DM ban limiter, but still respect send window + pause
+                    wait_for_send_window(window, campaigns_col, campaign["_id"])
+                    if not campaign_pause_gate(campaign["_id"]):
+                        raise CampaignStopped()
+                    time.sleep(random.uniform(0.3, 1.0))
+                else:
+                    wait_for_wa_slot(owner_id, window, campaign["_id"])
                 if not _flow_still_allowed(campaign):      # trigger was turned off while this lead was queued
                     raise CampaignStopped()
 
-                send_result = send_whatsapp_campaign(user, phone, message)
+                send_result = send_whatsapp_node(user, phone, lead, data, message)
                 if send_result.get("success"):
                     messages_col.insert_one({
                         "owner_id": owner_id, "lead_id": lead_id, "direction": "out",
-                        "channel": "wbapi", "text": message, "created_at": datetime.utcnow(),
+                        "channel": "meta" if is_meta_provider(user) else "wbapi",
+                        "text": send_result.get("sent_text") or message, "created_at": datetime.utcnow(),
                     })
                     _log_execution(owner_id, campaign_id, lead_id, lead.get("name", ""), current_id, "sent", "whatsapp")
                     _bump_campaign_stat(campaign["_id"], "sent")
@@ -7916,7 +7929,7 @@ def api_save_integrations():
     maybe_update("wirebase_api_key")
     maybe_update("wirebase_webhook_secret")
 
-    if data.get("active_provider") in ("evo", "wirebase", "wbapi"):
+    if data.get("active_provider") in ("evo", "wirebase", "wbapi", "meta"):
         existing["active_provider"] = data["active_provider"]
 
     # SMTP + active email provider
@@ -7955,7 +7968,13 @@ def api_whatsapp_bot_diagnose():
         {"check": "Active provider", "ok": True, "value": provider},
     ]
 
-    if provider == "wbapi":
+    if provider == "meta":
+        checks += [
+            {"check": "Meta phone number ID set", "ok": bool(creds.get("meta_phone_number_id"))},
+            {"check": "Meta access token set", "ok": bool(creds.get("meta_access_token"))},
+            {"check": "Meta webhook generated (Settings → Meta Webhook)", "ok": bool(user.get("meta_webhook_token"))},
+        ]
+    elif provider == "wbapi":
         checks += [
             {"check": "Wirebase API keys set on server", "ok": wbapi.is_configured()},
             {"check": "WhatsApp instance created", "ok": bool(creds.get("wbapi_instance_id"))},
@@ -9569,7 +9588,7 @@ def api_test_campaign_whatsapp(campaign_id):
     message = render_template_vars(message, lead_ctx)
     message = f"[TEST] {message}"
 
-    result = send_whatsapp_campaign(user, target_phone, message)
+    result = send_whatsapp_node(user, target_phone, lead_ctx, data, message)
     if not result.get("success"):
         return jsonify({"error": result.get("error", "Send failed")}), 400
 
@@ -9717,6 +9736,10 @@ def webhook_receive(token):
         return jsonify({"error": "Invalid webhook token"}), 404
 
     owner_id = str(user["_id"])
+    if wa_active_provider(user) == "meta":
+        log_webhook_event(owner_id, "evolution", "inbound", "skipped",
+                          note="Meta Official API is the active sender — ignored", payload=payload, headers=raw_headers)
+        return jsonify({"ok": True}), 200
     data = payload.get("data", payload) or {}
     key = data.get("key", {}) or {}
 
@@ -9745,7 +9768,7 @@ def webhook_receive(token):
 # Each user gets a unique URL: /webhook/wirebase/<their_wirebase_webhook_token>
 # ==================================================================
 
-def _process_incoming_wirebase(owner_id: str, phone_raw: str, text: str, push_name: str = "", wa_msg_id: str = ""):
+def _process_incoming_wirebase(owner_id: str, phone_raw: str, text: str, push_name: str = "", wa_msg_id: str = "", channel: str = "wirebase"):
     """Runs in a background thread. Saves the inbound message (auto-creating
     the lead if it's a brand new number, so it shows up in the inbox right
     away), scores + assigns it, then sends an AI reply if the bot is on."""
@@ -9754,7 +9777,14 @@ def _process_incoming_wirebase(owner_id: str, phone_raw: str, text: str, push_na
         if not owner:
             return
 
+        # Guard: only process messages that come from the owner's active sender.
+        _prov = wa_active_provider(owner)
+        if (channel == "meta") != (_prov == "meta"):
+            log("WA-INBOUND", f"owner {owner_id}: {channel} message ignored, active sender is {_prov}")
+            return
+
         norm_phone = normalize_phone(phone_raw)
+        
         lead = leads_col.find_one({
             "owner_id": owner_id,
             "phone": {"$regex": re.escape(norm_phone[-9:])} if norm_phone else "$^",
@@ -9779,7 +9809,7 @@ def _process_incoming_wirebase(owner_id: str, phone_raw: str, text: str, push_na
         # 1. Always save the inbound message — this is what makes it show up in the inbox
         messages_col.insert_one({
             "owner_id": owner_id, "lead_id": lead_id, "direction": "in",
-            "channel": "wirebase", "text": text, "created_at": datetime.utcnow(),
+            "channel": channel, "text": text, "created_at": datetime.utcnow(),
         })
 
         # Keep only the last 10 messages for this lead's thread — bounds what
@@ -9853,7 +9883,6 @@ def _process_incoming_wirebase(owner_id: str, phone_raw: str, text: str, push_na
     except Exception as e:
         log("WIREBASE-INBOUND", f"owner {owner_id}: unhandled error — {e}")
         log_webhook_event(owner_id, "wirebase", "outbound", "error", note=f"Unhandled error: {e}")
-
 
 
 @app.route("/webhook/wirebase/<token>", methods=["POST"])
@@ -10247,6 +10276,11 @@ def wbapi_webhook_receive(token):
                           payload=_trunc(payload), headers=raw_headers)
         return jsonify({"ok": True}), 200
 
+    if wa_active_provider(user) == "meta":
+        log_webhook_event(owner_id, "wirebase", "inbound", "skipped",
+                          note="Meta Official API is the active sender — ignored", payload=_trunc(payload), headers=raw_headers)
+        return jsonify({"ok": True}), 200
+ 
     msg = payload.get("message") or {}
     from_raw = (msg.get("from") or "").strip()
     text = (msg.get("text") or "").strip()
@@ -10272,6 +10306,339 @@ def wbapi_webhook_receive(token):
     return jsonify({"received": True}), 200
 
 #meta webhook for recording dms
+# ==================================================================
+# META WHATSAPP CLOUD API — sender, templates, settings routes
+# ==================================================================
+META_GRAPH_BASE = "https://graph.facebook.com"
+META_DEFAULT_VERSION = os.getenv("META_GRAPH_VERSION", "v25.0")
+META_MASK = "●●●●●●●●"
+meta_seen_col = db["pravah-meta-seen"]          # de-duplicates Meta's webhook retries
+try:
+    meta_seen_col.create_index("wamid", unique=True)
+    meta_seen_col.create_index("created_at", expireAfterSeconds=172800)
+except Exception:
+    pass
+
+def wa_active_provider(user):
+    return ((user or {}).get("integrations", {}) or {}).get("active_provider", "evo")
+
+def is_meta_provider(user):
+    return ((user or {}).get("integrations", {}) or {}).get("active_provider") == "meta"
+
+
+def _meta_tpl_selected(user, node_data):
+    return bool(is_meta_provider(user) and ((node_data or {}).get("meta_template") or {}).get("name"))
+
+
+def meta_wa_number(phone):
+    """Meta wants digits only incl. country code, no '+'."""
+    return wbapi_phone_format(phone).lstrip("+")
+
+
+def _meta_err(body, status):
+    e = (body or {}).get("error") if isinstance(body, dict) else None
+    if isinstance(e, dict) and e.get("message"):
+        msg = e["message"]
+        details = (e.get("error_data") or {}).get("details")
+        if details:
+            msg += f" — {details}"
+        if e.get("code") == 131047:
+            msg += " (24-hour window closed: use an approved template)"
+        return f"Meta: {msg}" + (f" (code {e['code']})" if e.get("code") else "")
+    return f"Meta returned HTTP {status}"
+
+
+def meta_call(creds, method, path, **kw):
+    token = (creds or {}).get("meta_access_token", "")
+    if not token:
+        return {"success": False, "error": "Meta access token is not set (Settings → WhatsApp Integration)"}
+    ver = (creds or {}).get("meta_api_version") or META_DEFAULT_VERSION
+    try:
+        r = requests.request(method, f"{META_GRAPH_BASE}/{ver}/{path.lstrip('/')}",
+                             headers={"Authorization": f"Bearer {token}"}, timeout=25, **kw)
+    except requests.exceptions.RequestException as e:
+        return {"success": False, "error": f"Could not reach Meta: {e}"}
+    try:
+        body = r.json()
+    except ValueError:
+        body = {}
+    if r.status_code >= 400:
+        return {"success": False, "error": _meta_err(body, r.status_code), "status_code": r.status_code, "raw": body}
+    return {"success": True, "data": body, "status_code": r.status_code}
+
+
+def meta_send_payload(creds, payload):
+    pid = (creds or {}).get("meta_phone_number_id", "")
+    if not pid:
+        return {"success": False, "error": "Meta phone number ID is not set (Settings → WhatsApp Integration)"}
+    res = meta_call(creds, "POST", f"{pid}/messages", json=payload)
+    if res.get("success"):
+        res["message_id"] = ((res["data"].get("messages") or [{}])[0]).get("id", "")
+    return res
+
+
+def meta_send_text(creds, phone, message):
+    to = meta_wa_number(phone)
+    if not to:
+        return {"success": False, "error": "Invalid phone number"}
+    return meta_send_payload(creds, {
+        "messaging_product": "whatsapp", "recipient_type": "individual", "to": to,
+        "type": "text", "text": {"preview_url": True, "body": (message or "")[:4096]},
+    })
+
+
+def _meta_param_text(v):
+    v = re.sub(r"[\r\n\t]+", " ", str(v or "")).strip()
+    v = re.sub(r" {5,}", "    ", v)          # Meta rejects 5+ consecutive spaces
+    return (v or "-")[:1000]                  # empty params are rejected too
+
+
+def meta_build_template(tpl, lead):
+    """tpl = {name, language, header_type, header_url, header_var, body_vars[], button_var}.
+    Every value may contain merge tags like {{name}}."""
+    lead = lead or {}
+    comps = []
+    ht = (tpl.get("header_type") or "").lower()
+    if ht in ("image", "video", "document"):
+        url = render_template_vars(tpl.get("header_url", "") or "", lead).strip()
+        if url:
+            comps.append({"type": "header", "parameters": [{"type": ht, ht: {"link": url}}]})
+    elif ht == "text" and (tpl.get("header_var") or "").strip():
+        comps.append({"type": "header", "parameters": [{"type": "text",
+                      "text": _meta_param_text(render_template_vars(tpl["header_var"], lead))}]})
+    body_vars = [_meta_param_text(render_template_vars(v or "", lead)) for v in (tpl.get("body_vars") or [])]
+    if body_vars:
+        comps.append({"type": "body", "parameters": [{"type": "text", "text": v} for v in body_vars]})
+    bv = (tpl.get("button_var") or "").strip()
+    if bv:
+        comps.append({"type": "button", "sub_type": "url", "index": "0",
+                      "parameters": [{"type": "text", "text": _meta_param_text(render_template_vars(bv, lead))}]})
+    return comps, body_vars
+
+
+def meta_send_template(creds, phone, tpl, lead=None):
+    name = (tpl.get("name") or "").strip()
+    to = meta_wa_number(phone)
+    if not name:
+        return {"success": False, "error": "No template selected"}
+    if not to:
+        return {"success": False, "error": "Invalid phone number"}
+    lang = (tpl.get("language") or "en_US").strip()
+    comps, body_vars = meta_build_template(tpl, lead)
+    payload = {"messaging_product": "whatsapp", "recipient_type": "individual", "to": to,
+               "type": "template", "template": {"name": name, "language": {"code": lang}}}
+    if comps:
+        payload["template"]["components"] = comps
+    res = meta_send_payload(creds, payload)
+    if res.get("success"):
+        body_text = next((t.get("body_text", "") for t in (creds.get("meta_templates") or [])
+                          if t.get("name") == name and t.get("language") == lang), "")
+        for i, v in enumerate(body_vars, 1):
+            body_text = body_text.replace("{{%d}}" % i, v)
+        res["preview"] = body_text or (f"[Template: {name}] " + ", ".join(body_vars))
+    return res
+
+
+def send_whatsapp_node(user, phone, lead, node_data, message):
+    """Campaign WhatsApp step: template when Meta is active and one is selected, else plain text."""
+    if _meta_tpl_selected(user, node_data):
+        res = meta_send_template((user.get("integrations") or {}), phone, node_data["meta_template"], lead)
+        if res.get("success"):
+            res["sent_text"] = res.get("preview") or message
+        return res
+    res = send_whatsapp_campaign(user, phone, message)
+    if res.get("success"):
+        res["sent_text"] = message
+    return res
+
+
+def _meta_parse_template(t):
+    out = {"name": t.get("name", ""), "language": t.get("language", ""), "status": t.get("status", ""),
+           "category": t.get("category", ""), "header_format": "", "header_has_var": False,
+           "body_text": "", "body_var_count": 0, "button_var": False}
+    for c in (t.get("components") or []):
+        typ = (c.get("type") or "").upper()
+        if typ == "HEADER":
+            out["header_format"] = (c.get("format") or "").lower()
+            out["header_has_var"] = "{{" in (c.get("text") or "")
+        elif typ == "BODY":
+            out["body_text"] = c.get("text") or ""
+            nums = [int(n) for n in re.findall(r"\{\{(\d+)\}\}", out["body_text"])]
+            out["body_var_count"] = max(nums) if nums else 0
+        elif typ == "BUTTONS":
+            for b in (c.get("buttons") or []):
+                if (b.get("type") or "").upper() == "URL" and "{{" in (b.get("url") or ""):
+                    out["button_var"] = True
+    return out
+
+
+def _meta_message_text(m):
+    t = m.get("type")
+    if t == "text":
+        return ((m.get("text") or {}).get("body") or "").strip()
+    if t == "button":
+        return ((m.get("button") or {}).get("text") or "").strip()
+    if t == "interactive":
+        i = m.get("interactive") or {}
+        return ((i.get("button_reply") or i.get("list_reply") or {}).get("title") or "").strip()
+    if t in ("image", "video", "document"):
+        return ((m.get(t) or {}).get("caption") or "").strip()
+    return ""
+
+
+def _meta_first_time(wamid):
+    try:
+        meta_seen_col.insert_one({"wamid": wamid, "created_at": datetime.utcnow()})
+        return True
+    except Exception:
+        return False
+
+
+def _handle_meta_payload(owner_id, payload):
+    """Background: inbound Meta events -> same pipeline as Wirebase (save, score, assign, AI reply)."""
+    try:
+        for entry in (payload.get("entry") or []):
+            for ch in (entry.get("changes") or []):
+                if ch.get("field") != "messages":
+                    continue
+                v = ch.get("value") or {}
+                names = {c.get("wa_id"): (c.get("profile") or {}).get("name", "") for c in (v.get("contacts") or [])}
+                for m in (v.get("messages") or []):
+                    frm = (m.get("from") or "").strip()
+                    wamid = m.get("id", "")
+                    if not frm or (wamid and not _meta_first_time(wamid)):
+                        continue
+                    text = _meta_message_text(m)
+                    if text:
+                        _process_incoming_wirebase(owner_id, frm, text, names.get(frm, ""), wamid, "meta")
+                for s in (v.get("statuses") or []):
+                    if s.get("status") == "failed":
+                        errs = s.get("errors") or [{}]
+                        log_webhook_event(owner_id, "meta", "inbound", "error",
+                                          note=f"Delivery failed to {s.get('recipient_id', '?')}: "
+                                               f"{errs[0].get('title') or errs[0].get('message') or ''}", payload=s)
+    except Exception as e:
+        log("META-INBOUND", f"owner {owner_id}: {e}")
+
+
+# ---------- settings routes ----------
+@app.route("/api/meta-api", methods=["GET"])
+@login_required
+@owner_required
+def api_meta_api_get():
+    u = users_col.find_one({"_id": ObjectId(current_user_id())}) or {}
+    c = u.get("integrations") or {}
+    return jsonify({
+        "active_provider": c.get("active_provider", "evo"),
+        "phone_number_id": c.get("meta_phone_number_id", ""),
+        "waba_id": c.get("meta_waba_id", ""),
+        "api_version": c.get("meta_api_version") or META_DEFAULT_VERSION,
+        "has_token": bool(c.get("meta_access_token")),
+        "has_app_secret": bool(c.get("meta_app_secret")),
+        "templates": c.get("meta_templates") or [],
+        "templates_synced_at": c["meta_templates_at"].isoformat() if c.get("meta_templates_at") else None,
+        "has_webhook": bool(u.get("meta_webhook_token")),
+    })
+
+
+@app.route("/api/meta-api", methods=["POST"])
+@login_required
+@owner_required
+def api_meta_api_save():
+    data = request.get_json(silent=True) or {}
+    upd = {}
+    for f, k in (("phone_number_id", "meta_phone_number_id"), ("waba_id", "meta_waba_id")):
+        if f in data:
+            upd[f"integrations.{k}"] = re.sub(r"\D", "", str(data.get(f) or ""))
+    if "api_version" in data:
+        v = (data.get("api_version") or "").strip()
+        if v and not re.match(r"^v\d+\.\d+$", v):
+            return jsonify({"error": "API version must look like v25.0"}), 400
+        upd["integrations.meta_api_version"] = v or META_DEFAULT_VERSION
+    for f, k in (("access_token", "meta_access_token"), ("app_secret", "meta_app_secret")):
+        v = (data.get(f) or "").strip()
+        if v and v != META_MASK:
+            upd[f"integrations.{k}"] = v
+    if upd:
+        users_col.update_one({"_id": ObjectId(current_user_id())}, {"$set": upd})
+    return jsonify({"saved": True})
+
+
+@app.route("/api/meta-api/test", methods=["POST"])
+@login_required
+@owner_required
+@limiter.limit("30 per hour")
+def api_meta_api_test():
+    u = users_col.find_one({"_id": ObjectId(current_user_id())}) or {}
+    c = u.get("integrations") or {}
+    pid = c.get("meta_phone_number_id", "")
+    if not pid:
+        return jsonify({"success": False, "error": "Save your Phone Number ID first"})
+    res = meta_call(c, "GET", pid, params={"fields": "display_phone_number,verified_name,quality_rating,name_status"})
+    if not res["success"]:
+        return jsonify({"success": False, "error": res["error"]})
+    d = res["data"]
+    return jsonify({"success": True, "number": d.get("display_phone_number", ""),
+                    "name": d.get("verified_name", ""), "quality": d.get("quality_rating", "")})
+
+
+@app.route("/api/meta-api/sync-templates", methods=["POST"])
+@login_required
+@owner_required
+@limiter.limit("30 per hour")
+def api_meta_api_sync_templates():
+    u = users_col.find_one({"_id": ObjectId(current_user_id())}) or {}
+    c = u.get("integrations") or {}
+    waba = c.get("meta_waba_id", "")
+    if not waba:
+        return jsonify({"error": "Save your WhatsApp Business Account ID first (needed to list templates)"}), 400
+    items, params = [], {"limit": 200, "fields": "name,language,status,category,components"}
+    for _ in range(5):
+        res = meta_call(c, "GET", f"{waba}/message_templates", params=params)
+        if not res["success"]:
+            return jsonify({"error": res["error"]}), 400
+        items += res["data"].get("data") or []
+        after = (((res["data"].get("paging") or {}).get("cursors") or {}).get("after"))
+        if not (res["data"].get("paging") or {}).get("next") or not after:
+            break
+        params["after"] = after
+    templates = sorted((_meta_parse_template(t) for t in items), key=lambda x: (x["status"] != "APPROVED", x["name"]))
+    users_col.update_one({"_id": u["_id"]}, {"$set": {
+        "integrations.meta_templates": templates, "integrations.meta_templates_at": datetime.utcnow()}})
+    return jsonify({"count": len(templates), "approved": sum(1 for t in templates if t["status"] == "APPROVED")})
+
+
+@app.route("/api/meta-api/templates", methods=["GET"])
+@login_required
+@owner_required
+def api_meta_api_templates():
+    """Read-only (flow builder). Allowed for team members with Campaigns permission."""
+    u = users_col.find_one({"_id": ObjectId(current_user_id())}) or {}
+    c = u.get("integrations") or {}
+    return jsonify({"active_provider": c.get("active_provider", "evo"), "templates": c.get("meta_templates") or []})
+
+
+@app.route("/api/meta-api/send-test", methods=["POST"])
+@login_required
+@owner_required
+@limiter.limit("20 per hour")
+def api_meta_api_send_test():
+    data = request.get_json(silent=True) or {}
+    u = users_col.find_one({"_id": ObjectId(current_user_id())}) or {}
+    c = u.get("integrations") or {}
+    to = (data.get("to") or "").strip()
+    if not to:
+        return jsonify({"error": "Enter a phone number"}), 400
+    if data.get("template_name"):
+        res = meta_send_template(c, to, {
+            "name": data["template_name"].strip(), "language": (data.get("language") or "en_US").strip(),
+            "body_vars": [str(x) for x in (data.get("body_vars") or [])]}, {"name": "Test"})
+    else:
+        res = meta_send_text(c, to, (data.get("text") or "Test message from PravaahAI ✅").strip())
+    if not res.get("success"):
+        return jsonify({"error": res.get("error", "Send failed")}), 400
+    return jsonify({"sent": True, "message_id": res.get("message_id", "")}) 
+
 # ==================================================================
 # META WHATSAPP CLOUD API WEBHOOK — unique per account + live hit logs
 # Callback URL : /webhook/meta/<meta_webhook_token>
@@ -10374,7 +10741,18 @@ def meta_webhook_receive(token):
             return Response(challenge, status=200, mimetype="text/plain")
         return Response("Forbidden", status=403, mimetype="text/plain")
 
-    raw = request.get_data(as_text=True)[:100000]
+    raw_bytes = request.get_data()
+    raw = raw_bytes.decode("utf-8", "replace")[:100000]
+
+    # Optional signature check (only if the owner saved their Meta App Secret)
+    secret = (user.get("integrations") or {}).get("meta_app_secret", "")
+    if secret:
+        sig = request.headers.get("X-Hub-Signature-256", "")
+        expected = "sha256=" + hmac.new(secret.encode(), raw_bytes, hashlib.sha256).hexdigest()
+        if not hmac.compare_digest(sig, expected):
+            _meta_log(owner_id, "event", "error", "Bad X-Hub-Signature-256 — rejected (check App Secret)", raw_body=raw)
+            return Response("Forbidden", status=403, mimetype="text/plain")
+
     try:
         parsed = _json.loads(raw) if raw else {}
     except ValueError:
@@ -10382,6 +10760,10 @@ def meta_webhook_receive(token):
     _meta_log(owner_id, "event", "received", _meta_event_summary(parsed), raw_body=raw)
     users_col.update_one({"_id": user["_id"]}, {
         "$inc": {"meta_hit_count": 1}, "$set": {"meta_last_hit_at": datetime.utcnow()}})
+
+    # Handle inbound messages only when Meta is the selected WhatsApp sender
+    if isinstance(parsed, dict) and (user.get("integrations") or {}).get("active_provider") == "meta":
+        threading.Thread(target=_handle_meta_payload, args=(owner_id, parsed), daemon=True).start()
     return Response("EVENT_RECEIVED", status=200, mimetype="text/plain")
 
 
