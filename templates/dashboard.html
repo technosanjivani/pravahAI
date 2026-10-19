@@ -900,6 +900,32 @@ body.nav-collapsed .collapse-btn svg { transform: rotate(180deg); }
 .dev-code-wrap{position:relative;margin-bottom:14px;}
 .dev-code-wrap .btn{position:absolute;top:8px;right:8px;}
 .dev-code{background:#0b1e3d;color:#dbe9fc;border-radius:var(--radius-sm);padding:14px 16px;font-size:12px;line-height:1.6;overflow-x:auto;white-space:pre;font-family:'Space Grotesk',monospace;margin:0;}
+
+/* ═════════ META WEBHOOK LIVE CONSOLE ═════════ */
+.mw-toolbar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px;}
+.mw-live{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:700;color:var(--green);}
+.mw-live i{width:8px;height:8px;border-radius:50%;background:var(--green);animation:dotPulse 1.2s infinite;}
+.mw-live.paused{color:var(--text-dim);} .mw-live.paused i{background:var(--text-dim);animation:none;}
+.mw-console{background:#0b1e3d;border-radius:var(--radius-sm);padding:10px;min-height:240px;max-height:520px;overflow-y:auto;font-family:'Space Grotesk',monospace;}
+.mw-empty{color:#93a3c2;font-size:12.5px;text-align:center;padding:60px 10px;}
+.mw-log{border:1px solid rgba(255,255,255,.09);border-radius:8px;margin-bottom:8px;background:rgba(255,255,255,.035);overflow:hidden;}
+.mw-log.mw-new{animation:mwFlash 1.4s ease;}
+@keyframes mwFlash{from{background:rgba(56,189,248,.28);}to{background:rgba(255,255,255,.035);}}
+.mw-head{display:flex;align-items:center;gap:8px;padding:9px 12px;cursor:pointer;font-size:12px;color:#dbe9fc;}
+.mw-head:hover{background:rgba(255,255,255,.05);}
+.mw-badge{font-size:10px;font-weight:700;padding:2px 8px;border-radius:99px;text-transform:uppercase;letter-spacing:.04em;}
+.mw-badge.ok{background:rgba(8,145,178,.25);color:#67e8f9;}
+.mw-badge.received{background:rgba(56,189,248,.22);color:#7dd3fc;}
+.mw-badge.error{background:rgba(220,38,38,.25);color:#fca5a5;}
+.mw-kind{font-size:10.5px;color:#93a3c2;text-transform:uppercase;font-weight:700;}
+.mw-note{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.mw-time{font-size:10.5px;color:#93a3c2;white-space:nowrap;}
+.mw-body{display:none;padding:10px 12px;border-top:1px solid rgba(255,255,255,.08);}
+.mw-body.open{display:block;}
+.mw-body pre{margin:0 0 10px;font-size:11px;line-height:1.55;color:#dbe9fc;white-space:pre-wrap;word-break:break-word;max-height:300px;overflow:auto;}
+.mw-label{display:block;font-size:10px;text-transform:uppercase;letter-spacing:.06em;color:#93a3c2;margin-bottom:3px;}
+.mw-actions{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px;}
+.mw-steps{margin:0 0 14px 18px;font-size:12.5px;color:var(--text-b);line-height:1.9;}
 </style>
 </head>
 <body>
@@ -2097,6 +2123,9 @@ body.nav-collapsed .collapse-btn svg { transform: rotate(180deg); }
           <div class="st-nav-item" data-tab="webhook" onclick="stSwitchTab('webhook')">
             <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg> Webhook
           </div>
+          <div class="st-nav-item" data-tab="metawebhook" onclick="stSwitchTab('metawebhook')">
+            <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/><path d="M9 12h6M12 9v6"/></svg> Meta Webhook
+          </div>
           <div class="st-nav-item" data-tab="faqs" onclick="stSwitchTab('faqs')">
             <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3"/><path d="M12 17h.01"/></svg> FAQs
           </div>
@@ -2569,6 +2598,54 @@ body.nav-collapsed .collapse-btn svg { transform: rotate(180deg); }
             </div>
           </div>
 
+
+          <!-- ── Meta WhatsApp Webhook (unique per account) ── -->
+          <div class="st-pane" id="st-pane-metawebhook">
+            <div class="st-panel">
+              <div class="st-head-row">
+                <div>
+                  <div class="st-title">Meta WhatsApp Webhook</div>
+                  <div class="st-sub">Generate your own private callback URL and verify token for the Meta (WhatsApp Cloud API) app. Every hit Meta sends appears live below.</div>
+                </div>
+                <div class="settings-actions" style="margin:0;">
+                  <button class="btn btn-primary btn-sm" id="mw-gen-btn" onclick="mwGenerate()">⚡ Generate webhook</button>
+                  <button class="btn btn-danger btn-sm" id="mw-revoke-btn" onclick="mwRevoke()" style="display:none;">Revoke</button>
+                </div>
+              </div>
+
+              <div class="integration-status" id="mw-status" style="margin-bottom:12px;"><span class="status-dot off"></span> <span>Not generated yet</span></div>
+
+              <div id="mw-fields" style="display:none;">
+                <div class="st-form" style="max-width:720px;">
+                  <div class="form-row"><label>Callback URL</label>
+                    <div class="copy-row"><input class="form-input" id="mw-url" readonly><button class="btn btn-primary btn-sm" onclick="mwCopyEl('mw-url')">Copy</button></div></div>
+                  <div class="form-row"><label>Verify token</label>
+                    <div class="copy-row"><input class="form-input" id="mw-verify" readonly><button class="btn btn-primary btn-sm" onclick="mwCopyEl('mw-verify')">Copy</button></div></div>
+                </div>
+                <ol class="mw-steps">
+                  <li>Open <b>developers.facebook.com</b> → your app → <b>WhatsApp → Configuration</b>.</li>
+                  <li>Under <b>Webhook</b>, click <b>Edit</b> and paste the <b>Callback URL</b> and <b>Verify token</b> above.</li>
+                  <li>Click <b>Verify and save</b> — a green "verification SUCCESS" log will appear below instantly.</li>
+                  <li>Click <b>Manage</b> and subscribe to <b>messages</b> (and any other fields you need).</li>
+                </ol>
+              </div>
+
+              <div class="st-section">
+                <div class="st-subtitle">📡 Live webhook hits</div>
+                <div class="st-sub">Updates every 2 seconds. Click a row to expand it.</div>
+                <div class="mw-toolbar">
+                  <span class="mw-live" id="mw-live"><i></i> Live</span>
+                  <span style="font-size:12px;color:var(--text-b);">Total hits: <b id="mw-hits">0</b></span>
+                  <div class="spacer"></div>
+                  <button class="btn btn-ghost btn-sm" id="mw-pause-btn" onclick="mwTogglePause()">⏸ Pause</button>
+                  <button class="btn btn-ghost btn-sm" onclick="mwCopyAll()">📋 Copy all</button>
+                  <button class="btn btn-danger btn-sm" onclick="mwClearLogs()">🗑 Clear</button>
+                </div>
+                <div class="mw-console" id="mw-console"><div class="mw-empty">Generate your webhook to start receiving events.</div></div>
+              </div>
+            </div>
+          </div>
+          
           <!-- ── FAQs ── -->
           <div class="st-pane" id="st-pane-faqs">
             <div class="st-panel">
@@ -4353,7 +4430,7 @@ function applyMemberNav() {
   if (!MY_PERMS.dialer) hide('#nav-dialer');
   if (!MY_PERMS.settings) hide('#nav-settings');
   hide('#nav-team'); hide('.nav-item[onclick*="showPage(\'plan\'"]'); hide('button[onclick="openBulkDeleteModal()"]');
-  hide('.st-nav-item[data-tab="security"]'); hide('.st-nav-item[data-tab="developer"]'); hide('.st-nav-item[data-tab="webhook"]');
+  hide('.st-nav-item[data-tab="security"]'); hide('.st-nav-item[data-tab="developer"]'); hide('.st-nav-item[data-tab="webhook"]'); hide('.st-nav-item[data-tab="metawebhook"]');
 }
 
 // Plan feature -> UI element. You can ALSO lock any element by adding data-feature="your_feature_key" in the HTML.
@@ -6589,6 +6666,7 @@ function stSwitchTab(tab) {
   if (tab === 'security') secSetMode(secMode);
   if (tab === 'developer') loadDeveloperApi();
   if (tab === 'webhook') loadOutboundWebhook();
+  if (tab === 'metawebhook') mwOnEnter(); else mwStopPolling();
 }
 
 /* ── Email provider toggle ── */
@@ -6889,6 +6967,173 @@ async function owSendNow() {
     showToast(d.sent ? d.sent + " call result(s) sent ✓" : "Nothing new to send right now", "success");
     loadOutboundWebhook();
   } catch (e) { showToast(e.message, "error"); loadOutboundWebhook(); }
+}
+
+/* ════════════════════════════════════════════════
+   META WHATSAPP WEBHOOK (Settings → Meta Webhook)
+════════════════════════════════════════════════ */
+const MW = { cfg: null, logs: [], lastId: "", timer: null, paused: false, open: new Set(), busy: false };
+const mwEl = id => document.getElementById(id);
+
+async function mwOnEnter() {
+  MW.logs = []; MW.lastId = ""; MW.open = new Set();
+  await mwLoadConfig();
+  if (MW.cfg && MW.cfg.has_webhook) await mwLoadLogs(true);
+  mwRender();
+  mwStartPolling();
+}
+
+async function mwLoadConfig() {
+  try { MW.cfg = await evApi("/api/meta-webhook"); mwRenderConfig(); }
+  catch (e) { showToast(e.message, "error"); }
+}
+
+function mwRenderConfig() {
+  const c = MW.cfg; if (!c) return;
+  mwEl("mw-url").value = c.webhook_url || "";
+  mwEl("mw-verify").value = c.verify_token || "";
+  mwEl("mw-fields").style.display = c.has_webhook ? "block" : "none";
+  mwEl("mw-gen-btn").textContent = c.has_webhook ? "🔄 Regenerate" : "⚡ Generate webhook";
+  mwEl("mw-revoke-btn").style.display = c.has_webhook ? "inline-flex" : "none";
+  mwEl("mw-hits").textContent = c.hit_count || 0;
+  setStatus("mw-status", c.has_webhook ? "ok" : "off",
+    c.has_webhook
+      ? `Active · generated ${ldFmt(c.generated_at)}` + (c.last_hit_at ? ` · last hit ${ldFmt(c.last_hit_at)}` : " · no hits yet")
+      : "Not generated yet");
+}
+
+async function mwGenerate() {
+  if (MW.cfg && MW.cfg.has_webhook &&
+      !confirm("Regenerating creates a NEW URL and verify token. The old ones stop working immediately and you must update them in Meta. Continue?")) return;
+  try {
+    await evApi("/api/meta-webhook/generate", { method: "POST", body: "{}" });
+    showToast("Webhook generated ✓ — paste the URL and token into your Meta app", "success");
+    await mwOnEnter();
+  } catch (e) { showToast(e.message, "error"); }
+}
+
+async function mwRevoke() {
+  if (!confirm("Revoke this webhook? Meta will get 404 until you generate a new one.")) return;
+  try {
+    await evApi("/api/meta-webhook", { method: "DELETE" });
+    showToast("Webhook revoked");
+    await mwOnEnter();
+  } catch (e) { showToast(e.message, "error"); }
+}
+
+/* ── live polling ── */
+function mwStartPolling() {
+  mwStopPolling();
+  MW.timer = setInterval(mwTick, 2000);
+  mwUpdateLive();
+}
+function mwStopPolling() {
+  if (MW.timer) { clearInterval(MW.timer); MW.timer = null; }
+}
+function mwUpdateLive() {
+  const el = mwEl("mw-live"); if (!el) return;
+  el.classList.toggle("paused", MW.paused);
+  el.innerHTML = MW.paused ? "<i></i> Paused" : "<i></i> Live";
+  mwEl("mw-pause-btn").textContent = MW.paused ? "▶ Resume" : "⏸ Pause";
+}
+function mwTogglePause() { MW.paused = !MW.paused; mwUpdateLive(); }
+
+async function mwTick() {
+  const pane = mwEl("st-pane-metawebhook");
+  if (!pane || pane.offsetParent === null) { mwStopPolling(); return; }   // user left this tab
+  if (MW.paused || MW.busy || !MW.cfg || !MW.cfg.has_webhook) return;
+  await mwLoadLogs(false);
+}
+
+async function mwLoadLogs(initial) {
+  MW.busy = true;
+  try {
+    const url = "/api/meta-webhook/logs" + (!initial && MW.lastId ? `?after=${MW.lastId}` : "");
+    const d = await evApi(url);
+    const fresh = d.logs || [];
+    if (initial) MW.logs = fresh;
+    else if (fresh.length) {
+      fresh.forEach(l => l._new = true);
+      MW.logs = fresh.concat(MW.logs).slice(0, 200);
+    } else return;
+    MW.lastId = MW.logs.length ? MW.logs[0]._id : MW.lastId;
+    mwRender();
+    if (!initial) mwLoadConfig();      // refresh hit counter / last hit time
+  } catch (e) { /* silent — poller */ }
+  finally { MW.busy = false; }
+}
+
+/* ── render ── */
+function mwTime(iso) { const d = ldDt(iso); return d ? d.toLocaleTimeString([], {hour:"2-digit", minute:"2-digit", second:"2-digit"}) + " · " + d.toLocaleDateString([], {day:"2-digit", month:"short"}) : ""; }
+function mwJson(o) { return typeof o === "string" ? o : JSON.stringify(o, null, 2); }
+
+function mwRender() {
+  const box = mwEl("mw-console");
+  if (!box) return;
+  if (!MW.cfg || !MW.cfg.has_webhook) { box.innerHTML = `<div class="mw-empty">Generate your webhook to start receiving events.</div>`; return; }
+  if (!MW.logs.length) { box.innerHTML = `<div class="mw-empty">Waiting for the first hit from Meta…<br><span style="font-size:11px;">Verify the webhook in your Meta app, or send a WhatsApp message to your number.</span></div>`; return; }
+  const top = box.scrollTop;
+  box.innerHTML = MW.logs.map(l => {
+    const open = MW.open.has(l._id);
+    const hasQuery = l.query && Object.keys(l.query).length;
+    const html = `
+    <div class="mw-log ${l._new ? "mw-new" : ""}">
+      <div class="mw-head" onclick="mwToggle('${l._id}')">
+        <span class="mw-badge ${esc(l.status)}">${esc(l.status)}</span>
+        <span class="mw-kind">${esc(l.kind)} · ${esc(l.method)}</span>
+        <span class="mw-note">${esc(l.note)}</span>
+        <span class="mw-time">${esc(mwTime(l.created_at))}</span>
+      </div>
+      <div class="mw-body ${open ? "open" : ""}" id="mw-body-${l._id}">
+        <div class="mw-actions">
+          <button class="btn btn-primary btn-sm" onclick="mwCopyLog('${l._id}','payload')">📋 Copy payload</button>
+          <button class="btn btn-ghost btn-sm" onclick="mwCopyLog('${l._id}','full')">📋 Copy full log</button>
+        </div>
+        ${hasQuery ? `<span class="mw-label">Query</span><pre>${esc(mwJson(l.query))}</pre>` : ""}
+        <span class="mw-label">Payload</span><pre>${esc(mwJson(l.payload))}</pre>
+        <span class="mw-label">Headers</span><pre>${esc(mwJson(l.headers))}</pre>
+        <span class="mw-label">Source IP</span><pre>${esc(l.ip || "")}</pre>
+      </div>
+    </div>`;
+    l._new = false;
+    return html;
+  }).join("");
+  box.scrollTop = top;
+}
+
+function mwToggle(id) {
+  const b = mwEl("mw-body-" + id); if (!b) return;
+  const open = !b.classList.contains("open");
+  b.classList.toggle("open", open);
+  if (open) MW.open.add(id); else MW.open.delete(id);
+}
+
+/* ── copy helpers ── */
+function mwCopyText(txt) {
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(txt).then(() => showToast("Copied ✓", "success"), () => showToast("Could not copy", "error"));
+  } else {
+    const t = document.createElement("textarea"); t.value = txt; document.body.appendChild(t);
+    t.select(); document.execCommand("copy"); t.remove(); showToast("Copied ✓", "success");
+  }
+}
+function mwCopyEl(id) { const el = mwEl(id); if (el) mwCopyText(el.value); }
+function mwCopyLog(id, mode) {
+  const l = MW.logs.find(x => x._id === id); if (!l) return;
+  mwCopyText(mode === "payload" ? mwJson(l.payload) : JSON.stringify(l, null, 2));
+}
+function mwCopyAll() {
+  if (!MW.logs.length) { showToast("No logs to copy", "error"); return; }
+  mwCopyText(JSON.stringify(MW.logs, null, 2));
+}
+async function mwClearLogs() {
+  if (!confirm("Clear all webhook logs?")) return;
+  try {
+    await evApi("/api/meta-webhook/logs", { method: "DELETE" });
+    MW.logs = []; MW.lastId = ""; MW.open = new Set();
+    mwRender();
+    showToast("Logs cleared");
+  } catch (e) { showToast(e.message, "error"); }
 }
 
 /* Deep link: /dashboard?tab=settings-calls  or  /dashboard?tab=eva */

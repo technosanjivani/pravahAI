@@ -10271,6 +10271,181 @@ def wbapi_webhook_receive(token):
     ).start()
     return jsonify({"received": True}), 200
 
+#meta webhook for recording dms
+# ==================================================================
+# META WHATSAPP CLOUD API WEBHOOK — unique per account + live hit logs
+# Callback URL : /webhook/meta/<meta_webhook_token>
+# ==================================================================
+meta_webhook_logs_col = db["pravah-meta-webhook-logs"]
+META_LOG_MAX_PER_OWNER = 200
+try:
+    meta_webhook_logs_col.create_index([("owner_id", 1), ("_id", -1)])
+    users_col.create_index("meta_webhook_token", unique=True, sparse=True)
+except Exception:
+    pass
+
+
+def _meta_event_summary(p):
+    """One-line human summary of a Meta webhook payload."""
+    try:
+        if not isinstance(p, dict):
+            return "event received"
+        parts = []
+        for e in (p.get("entry") or []):
+            for ch in (e.get("changes") or []):
+                v = ch.get("value") or {}
+                msgs, stats = v.get("messages") or [], v.get("statuses") or []
+                for m in msgs:
+                    parts.append(f"message ({m.get('type', '?')}) from {m.get('from', '?')}")
+                for s in stats:
+                    parts.append(f"status {s.get('status', '?')} → {s.get('recipient_id', '?')}")
+                if not msgs and not stats:
+                    parts.append(f"field: {ch.get('field', '?')}")
+        return ("; ".join(parts))[:200] or "event received"
+    except Exception:
+        return "event received"
+
+
+def _meta_log(owner_id, kind, status, note, raw_body="", query=None):
+    try:
+        meta_webhook_logs_col.insert_one({
+            "owner_id": owner_id,
+            "kind": kind,                      # "verify" | "event"
+            "status": status,                  # "ok" | "error" | "received"
+            "note": note or "",
+            "method": request.method,
+            "raw_body": raw_body or "",
+            "headers": safe_request_headers(),
+            "query": query or {},
+            "ip": (request.headers.get("X-Forwarded-For") or request.remote_addr or "").split(",")[0].strip(),
+            "created_at": datetime.utcnow(),
+        })
+        if meta_webhook_logs_col.count_documents({"owner_id": owner_id}) > META_LOG_MAX_PER_OWNER:
+            old = [d["_id"] for d in meta_webhook_logs_col.find({"owner_id": owner_id}, {"_id": 1})
+                   .sort("_id", 1).limit(20)]
+            if old:
+                meta_webhook_logs_col.delete_many({"_id": {"$in": old}})
+    except Exception as e:
+        print(f"[META-WEBHOOK] log failed: {e}", flush=True)
+
+
+def serialize_meta_log(d):
+    raw = d.get("raw_body", "")
+    try:
+        payload = _json.loads(raw) if raw else {}
+    except ValueError:
+        payload = raw
+    return {
+        "_id": str(d["_id"]),
+        "kind": d.get("kind", "event"),
+        "status": d.get("status", "received"),
+        "note": d.get("note", ""),
+        "method": d.get("method", ""),
+        "payload": payload,
+        "headers": d.get("headers", {}),
+        "query": d.get("query", {}),
+        "ip": d.get("ip", ""),
+        "created_at": d["created_at"].isoformat() if d.get("created_at") else None,
+    }
+
+
+@app.route("/webhook/meta/<token>", methods=["GET", "POST"])
+@limiter.exempt
+def meta_webhook_receive(token):
+    """Public endpoint Meta calls. GET = verification handshake, POST = events."""
+    user = users_col.find_one({"meta_webhook_token": token, "type": "user"})
+    if not user:
+        return jsonify({"error": "Invalid webhook token"}), 404
+    owner_id = str(user["_id"])
+
+    if request.method == "GET":
+        mode = request.args.get("hub.mode", "")
+        sent = request.args.get("hub.verify_token", "")
+        challenge = request.args.get("hub.challenge", "")
+        expected = user.get("meta_verify_token", "") or ""
+        ok = (mode == "subscribe" and bool(expected)
+              and hmac.compare_digest(sent.encode(), expected.encode()))
+        _meta_log(owner_id, "verify", "ok" if ok else "error",
+                  "Meta verification SUCCESS — challenge returned" if ok
+                  else "Meta verification FAILED — verify token mismatch / bad mode",
+                  query=dict(request.args))
+        users_col.update_one({"_id": user["_id"]}, {"$set": {"meta_last_hit_at": datetime.utcnow()}})
+        if ok:
+            return Response(challenge, status=200, mimetype="text/plain")
+        return Response("Forbidden", status=403, mimetype="text/plain")
+
+    raw = request.get_data(as_text=True)[:100000]
+    try:
+        parsed = _json.loads(raw) if raw else {}
+    except ValueError:
+        parsed = None
+    _meta_log(owner_id, "event", "received", _meta_event_summary(parsed), raw_body=raw)
+    users_col.update_one({"_id": user["_id"]}, {
+        "$inc": {"meta_hit_count": 1}, "$set": {"meta_last_hit_at": datetime.utcnow()}})
+    return Response("EVENT_RECEIVED", status=200, mimetype="text/plain")
+
+
+@app.route("/api/meta-webhook", methods=["GET"])
+@login_required
+@owner_required
+def api_meta_webhook_get():
+    user = users_col.find_one({"_id": ObjectId(current_user_id())}) or {}
+    token = user.get("meta_webhook_token", "")
+    return jsonify({
+        "has_webhook": bool(token),
+        "webhook_url": public_https_url("/webhook/meta/" + token) if token else "",
+        "verify_token": user.get("meta_verify_token", "") if token else "",
+        "generated_at": user["meta_generated_at"].isoformat() if user.get("meta_generated_at") else None,
+        "last_hit_at": user["meta_last_hit_at"].isoformat() if user.get("meta_last_hit_at") else None,
+        "hit_count": int(user.get("meta_hit_count", 0) or 0),
+    })
+
+
+@app.route("/api/meta-webhook/generate", methods=["POST"])
+@login_required
+@owner_required
+@limiter.limit("10 per hour")
+def api_meta_webhook_generate():
+    """Creates (or replaces) this account's unique callback URL + verify token."""
+    users_col.update_one({"_id": ObjectId(current_user_id())}, {"$set": {
+        "meta_webhook_token": generate_webhook_token(),
+        "meta_verify_token": "pravaah_" + secrets.token_urlsafe(16),
+        "meta_generated_at": datetime.utcnow(),
+        "meta_hit_count": 0,
+    }, "$unset": {"meta_last_hit_at": ""}})
+    return jsonify({"generated": True}), 201
+
+
+@app.route("/api/meta-webhook", methods=["DELETE"])
+@login_required
+@owner_required
+def api_meta_webhook_revoke():
+    users_col.update_one({"_id": ObjectId(current_user_id())}, {"$unset": {
+        "meta_webhook_token": "", "meta_verify_token": "", "meta_generated_at": "",
+        "meta_hit_count": "", "meta_last_hit_at": ""}})
+    return jsonify({"revoked": True})
+
+
+@app.route("/api/meta-webhook/logs", methods=["GET"])
+@login_required
+@owner_required
+def api_meta_webhook_logs():
+    """?after=<last_seen_id> returns only newer logs (used by the live poller). Newest first."""
+    q = {"owner_id": current_user_id()}
+    after = (request.args.get("after") or "").strip()
+    if after and ObjectId.is_valid(after):
+        q["_id"] = {"$gt": ObjectId(after)}
+    rows = list(meta_webhook_logs_col.find(q).sort("_id", -1).limit(100 if after else 50))
+    return jsonify({"logs": [serialize_meta_log(r) for r in rows]})
+
+
+@app.route("/api/meta-webhook/logs", methods=["DELETE"])
+@login_required
+@owner_required
+def api_meta_webhook_logs_clear():
+    meta_webhook_logs_col.delete_many({"owner_id": current_user_id()})
+    return jsonify({"cleared": True})
+
 # ==================================================================
 # MEETING BOOKING WEBHOOK  (called by Eva mid-call, X-Eva-Secret auth)
 # ==================================================================
