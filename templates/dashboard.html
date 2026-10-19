@@ -926,6 +926,11 @@ body.nav-collapsed .collapse-btn svg { transform: rotate(180deg); }
 .mw-label{display:block;font-size:10px;text-transform:uppercase;letter-spacing:.06em;color:#93a3c2;margin-bottom:3px;}
 .mw-actions{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px;}
 .mw-steps{margin:0 0 14px 18px;font-size:12.5px;color:var(--text-b);line-height:1.9;}
+.wa-win{margin-top:12px;padding:10px 14px;border-radius:var(--radius-sm);font-size:12.5px;line-height:1.6;}
+.wa-win.ok{background:rgba(8,145,178,.10);border:1px solid rgba(8,145,178,.25);color:var(--text-h);}
+.wa-win.warn{background:rgba(245,158,11,.14);border:1px solid rgba(245,158,11,.4);color:#92400e;}
+#ld-wa-tpl-box{display:none;margin-top:12px;padding:14px;border:1px solid var(--border);border-radius:var(--radius-sm);background:var(--bg-hover);}
+
 </style>
 </head>
 <body>
@@ -1306,10 +1311,12 @@ body.nav-collapsed .collapse-btn svg { transform: rotate(180deg); }
            </span>
          </h4>
          <div class="chat-thread" id="ld-wa-thread" style="max-height:380px;"></div>
+         <div id="ld-wa-window"></div>
          <div style="display:flex;gap:8px;margin-top:12px;">
            <input class="form-input" id="ld-wa-input" placeholder="Type a manual WhatsApp message…" onkeydown="if(event.key==='Enter') ldSendWhatsApp()" />
-           <button class="btn btn-wa btn-sm" onclick="ldSendWhatsApp()">Send</button>
+           <button class="btn btn-wa btn-sm" id="ld-wa-send-btn" onclick="ldSendWhatsApp()">Send</button>
          </div>
+         <div id="ld-wa-tpl-box"></div>
        </div>
      </div>
 
@@ -5565,6 +5572,12 @@ async function sendManualChatMessage() {
     });
     const data = await res.json();
     if (res.status === 402 && data.plan_blocked) { showPlanBlockedModal(data); return; }
+    if (res.status === 409 && data.window_closed) {
+      closeModal("lead-chat-modal");
+      showToast("24-hour window closed — pick a template in the Lead Workspace.", "error");
+      await openLeadDetail(chatLeadId); ldSwitchTab("whatsapp");
+      return;
+    }
     if (!res.ok) throw new Error(data.error || "Send failed");
     document.getElementById("chat-manual-msg").value = "";
     showToast("Message sent ✓", "success");
@@ -7841,6 +7854,7 @@ function ldRender() {
   ldSet("ld-wa-thread", d.messages.length ? d.messages.map(m => `
     <div class="chat-bubble ${m.direction}">${esc(m.text)}<div class="chat-time">${m.direction === "out" ? "AI / You · " : ""}${ldFmt(m.created_at)}</div></div>`).join("") : ldEmpty("No WhatsApp messages yet."));
   document.getElementById("ld-ai-toggle").checked = !L.ai_disabled;
+  ldLoadWaWindow();
 
   // email tab
   ldSet("ld-emails", d.emails.length ? d.emails.map(e => `
@@ -7933,11 +7947,115 @@ async function ldSendWhatsApp() {
     const res = await fetch(`/api/leads/${ldLeadId}/send-whatsapp`, {method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify({message: msg})});
     const data = await res.json();
     if (res.status === 402 && data.plan_blocked) { showPlanBlockedModal(data); return; }
+    if (res.status === 409 && data.window_closed) {
+      showToast("24-hour window closed — select a template below.", "error");
+      ldLoadWaWindow();
+      return;
+    }
     if (!res.ok) throw new Error(data.error || "Send failed");
     input.value = "";
     showToast("Message sent ✓", "success");
     await ldLoad(); ldSwitchTab("whatsapp");
   } catch (err) { showToast(err.message, "error"); }
+}
+
+/* ── Meta 24h window + template sending (Lead Workspace → WhatsApp) ── */
+let LDW = { info: null };
+
+async function ldLoadWaWindow() {
+  LDW.info = null;
+  try { LDW.info = await evApi(`/api/leads/${ldLeadId}/wa-window`); } catch (e) { LDW.info = null; }
+  ldRenderWaWindow();
+}
+
+function ldRenderWaWindow() {
+  const i = LDW.info;
+  const ban = document.getElementById("ld-wa-window"), box = document.getElementById("ld-wa-tpl-box");
+  const inp = document.getElementById("ld-wa-input"), btn = document.getElementById("ld-wa-send-btn");
+  if (!ban || !box) return;
+  if (!i || !i.meta) {                       // not on Meta API → normal behaviour
+    ban.innerHTML = ""; box.style.display = "none"; box.innerHTML = "";
+    inp.disabled = false; btn.disabled = false;
+    inp.placeholder = "Type a manual WhatsApp message…";
+    return;
+  }
+  if (i.window_open) {
+    ban.innerHTML = `<div class="wa-win ok">🟢 24-hour window is open — reply freely (about ${i.hours_left}h left · lead's last message ${ldFmt(i.last_inbound_at)}).</div>`;
+    box.style.display = "none"; box.innerHTML = "";
+    inp.disabled = false; btn.disabled = false;
+    inp.placeholder = "Type a manual WhatsApp message…";
+    return;
+  }
+  ban.innerHTML = `<div class="wa-win warn">⚠️ <b>Your 24-hour reply window is closed.</b> ${
+    i.last_inbound_at ? "This lead's last message was on " + ldFmt(i.last_inbound_at) + "." : "This lead hasn't messaged you on this number yet."
+  } WhatsApp now only allows an approved <b>template</b> message — select one below.</div>`;
+  inp.disabled = true; btn.disabled = true;
+  inp.placeholder = "Free-text replies are blocked until the lead messages you again…";
+  const tpls = i.templates || [];
+  box.style.display = "block";
+  box.innerHTML = tpls.length ? `
+    <div class="form-row"><label>Choose an approved template</label>
+      <select class="form-input" id="ld-tpl-select" onchange="ldTplChanged()">
+        <option value="">— Select template —</option>
+        ${tpls.map(t => `<option value="${esc(t.name)}|${esc(t.language)}">${esc(t.name)} · ${esc(t.language)}</option>`).join("")}
+      </select></div>
+    <div id="ld-tpl-fields"></div>
+    <button class="btn btn-wa btn-sm" id="ld-tpl-send-btn" onclick="ldSendTemplate()" disabled>📋 Send template</button>`
+    : `<div class="ev-hint">No approved templates synced yet. Go to Settings → WhatsApp Integration → <b>Sync from Meta</b>.</div>`;
+}
+
+function ldCurTpl() {
+  const sel = document.getElementById("ld-tpl-select");
+  const v = sel ? sel.value : "";
+  if (!v || !LDW.info) return null;
+  const cut = v.lastIndexOf("|");
+  const name = v.slice(0, cut), lang = v.slice(cut + 1);
+  return (LDW.info.templates || []).find(t => t.name === name && t.language === lang) || null;
+}
+
+function ldTplChanged() {
+  const t = ldCurTpl();
+  const f = document.getElementById("ld-tpl-fields"), b = document.getElementById("ld-tpl-send-btn");
+  if (!t) { f.innerHTML = ""; b.disabled = true; return; }
+  b.disabled = false;
+  let h = t.body_text ? `<div class="vars-hint" style="white-space:pre-wrap;background:#fff;padding:8px;border-radius:8px;margin-bottom:10px;">${esc(t.body_text)}</div>` : "";
+  if (["image", "video", "document"].includes(t.header_format)) {
+    h += `<div class="form-row"><label>Header ${esc(t.header_format)} URL (public https link)</label><input class="form-input" id="ld-tpl-hurl" placeholder="https://…"></div>`;
+  } else if (t.header_format === "text" && t.header_has_var) {
+    h += `<div class="form-row"><label>Header text variable</label><input class="form-input" id="ld-tpl-hvar"></div>`;
+  }
+  for (let k = 1; k <= (t.body_var_count || 0); k++) {
+    h += `<div class="form-row"><label>Variable &#123;&#123;${k}&#125;&#125;</label><input class="form-input ld-tpl-bv" placeholder="e.g. &#123;&#123;name&#125;&#125; or fixed text"></div>`;
+  }
+  if (t.button_var) h += `<div class="form-row"><label>URL button variable</label><input class="form-input" id="ld-tpl-btn"></div>`;
+  f.innerHTML = h;
+}
+
+async function ldSendTemplate() {
+  const t = ldCurTpl();
+  if (!t) { showToast("Select a template first", "error"); return; }
+  const val = id => { const el = document.getElementById(id); return el ? el.value.trim() : ""; };
+  const tpl = {
+    name: t.name, language: t.language, header_type: t.header_format || "",
+    header_url: val("ld-tpl-hurl"), header_var: val("ld-tpl-hvar"),
+    body_vars: Array.from(document.querySelectorAll(".ld-tpl-bv")).map(x => x.value.trim()),
+    button_var: val("ld-tpl-btn"),
+  };
+  if (tpl.body_vars.some(x => !x)) { showToast("Fill in all template variables", "error"); return; }
+  if (["image", "video", "document"].includes(t.header_format) && !tpl.header_url) { showToast("Header media URL is required for this template", "error"); return; }
+  if (t.header_format === "text" && t.header_has_var && !tpl.header_var) { showToast("Header variable is required", "error"); return; }
+  if (t.button_var && !tpl.button_var) { showToast("URL button variable is required", "error"); return; }
+  const btn = document.getElementById("ld-tpl-send-btn");
+  btn.disabled = true; const old = btn.textContent; btn.textContent = "Sending…";
+  try {
+    const res = await fetch(`/api/leads/${ldLeadId}/send-whatsapp`, {method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify({template: tpl})});
+    const data = await res.json();
+    if (res.status === 402 && data.plan_blocked) { showPlanBlockedModal(data); return; }
+    if (!res.ok) throw new Error(data.error || "Send failed");
+    showToast("Template sent ✓", "success");
+    await ldLoad(); ldSwitchTab("whatsapp");
+  } catch (err) { showToast(err.message, "error"); }
+  finally { btn.disabled = false; btn.textContent = old; }
 }
 
 async function ldToggleAI(enabled) {

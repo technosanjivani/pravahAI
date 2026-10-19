@@ -3379,6 +3379,10 @@ def send_whatsapp_dispatch(user: dict, phone: str, message: str) -> dict:
     creds = user.get("integrations", {}) or {}
     provider = creds.get("active_provider", "evo")
 
+    # Meta WhatsApp Cloud API (official) — used by the Eva agent's AI replies, manual chat, reminders, etc.
+    if provider == "meta":
+        return meta_send_text(creds, phone, message)
+
     # 1-click Wirebase Developer API (per-customer instance created inside PravaahAI)
     if provider == "wbapi":
         instance_id = creds.get("wbapi_instance_id", "")
@@ -6609,11 +6613,12 @@ def api_done_lead_followup(lead_id, fid):
 @login_required
 @require_feature("whatsapp_bot")
 def api_send_manual_whatsapp(lead_id):
-    """Lets the owner or the lead's assigned team member send a one-off
-    manual WhatsApp message from the lead detail view."""
+    """Manual one-off WhatsApp from the lead workspace.
+    Meta Official API: free text only inside the 24h window — otherwise an approved TEMPLATE is required."""
     data = request.get_json(silent=True) or {}
     message = (data.get("message") or "").strip()
-    if not message:
+    template = data.get("template") if isinstance(data.get("template"), dict) else None
+    if not message and not template:
         return jsonify({"error": "Message text is required"}), 400
     try: oid = ObjectId(lead_id)
     except InvalidId: return jsonify({"error": "Invalid lead id"}), 400
@@ -6630,7 +6635,29 @@ def api_send_manual_whatsapp(lead_id):
     if not owner:
         return jsonify({"error": "User not found"}), 404
 
-    result = send_whatsapp_dispatch(owner, lead["phone"], message)
+    on_meta = is_meta_provider(owner)
+    if template and not on_meta:
+        return jsonify({"error": "Templates can only be sent when Meta Official API is the active WhatsApp sender"}), 400
+
+    if on_meta and not template:
+        win = meta_window_info(current_user_id(), lead)
+        if not win["open"]:
+            return jsonify({
+                "error": "Your 24-hour WhatsApp reply window is closed. Select an approved template to message this lead.",
+                "window_closed": True,
+                "last_inbound_at": win["last_inbound_at"].isoformat() if win["last_inbound_at"] else None,
+            }), 409
+
+    if template:
+        tname = (template.get("name") or "").strip()
+        if not tname:
+            return jsonify({"error": "Select a template first"}), 400
+        result = meta_send_template(owner.get("integrations") or {}, lead["phone"], template, lead)
+        if result.get("success"):
+            message = result.get("preview") or f"[Template: {tname}]"
+    else:
+        result = send_whatsapp_dispatch(owner, lead["phone"], message)
+
     if not result.get("success"):
         return jsonify({"error": result.get("error", "Send failed")}), 400
 
@@ -9821,6 +9848,8 @@ def _process_incoming_wirebase(owner_id: str, phone_raw: str, text: str, push_na
         old_status = lead.get("status", "cold")
         new_status = classify_lead_temperature(lead, text, history, old_status)
         update = {"status": new_status, "updated_at": datetime.utcnow()}
+        if channel == "meta":
+            update["last_inbound_at"] = datetime.utcnow()   # opens Meta's 24h free-text window
         if not lead.get("assigned_to"):
             assigned = assign_round_robin(owner_id)
             if assigned:
@@ -10332,6 +10361,10 @@ def _meta_tpl_selected(user, node_data):
 
 def meta_wa_number(phone):
     """Meta wants digits only incl. country code, no '+'."""
+    digits = re.sub(r"\D", "", phone or "")
+    # full international number saved without '+' (e.g. 971501234567 captured from a Meta inbound message)
+    if len(digits) >= 11 and not digits.startswith(("0", "91")):
+        return digits
     return wbapi_phone_format(phone).lstrip("+")
 
 
@@ -10638,6 +10671,56 @@ def api_meta_api_send_test():
     if not res.get("success"):
         return jsonify({"error": res.get("error", "Send failed")}), 400
     return jsonify({"sent": True, "message_id": res.get("message_id", "")}) 
+
+# ==================================================================
+# META 24-HOUR WINDOW (free-text only within 24h of the lead's last message)
+# ==================================================================
+META_WINDOW_HOURS = 24
+
+
+def meta_window_info(owner_id, lead):
+    """Returns {open, last_inbound_at, expires_at, hours_left} for this lead on the Meta Official API."""
+    last_in = lead.get("last_inbound_at")
+    try:
+        m = messages_col.find_one(
+            {"owner_id": owner_id, "lead_id": str(lead["_id"]), "direction": "in", "channel": "meta"},
+            sort=[("created_at", -1)],
+        )
+    except Exception:
+        m = None
+    if m and m.get("created_at") and (not last_in or m["created_at"] > last_in):
+        last_in = m["created_at"]
+    if not last_in:
+        return {"open": False, "last_inbound_at": None, "expires_at": None, "hours_left": 0}
+    expires = last_in + timedelta(hours=META_WINDOW_HOURS)
+    left = (expires - datetime.utcnow()).total_seconds()
+    return {"open": left > 0, "last_inbound_at": last_in, "expires_at": expires,
+            "hours_left": round(max(0, left) / 3600, 1)}
+
+
+@app.route("/api/leads/<lead_id>/wa-window", methods=["GET"])
+@login_required
+def api_lead_wa_window(lead_id):
+    """Tells the Lead Workspace whether free-text WhatsApp is allowed + which approved templates can be sent."""
+    try: oid = ObjectId(lead_id)
+    except InvalidId: return jsonify({"error": "Invalid lead id"}), 400
+    lead = leads_col.find_one(_scoped_lead_query(oid))
+    if not lead:
+        return jsonify({"error": "Lead not found"}), 404
+    owner = users_col.find_one({"_id": ObjectId(current_user_id())}) or {}
+    if not is_meta_provider(owner):
+        return jsonify({"meta": False, "window_open": True, "templates": []})
+    info = meta_window_info(current_user_id(), lead)
+    creds = owner.get("integrations") or {}
+    approved = [t for t in (creds.get("meta_templates") or []) if (t.get("status") or "").upper() == "APPROVED"]
+    return jsonify({
+        "meta": True,
+        "window_open": info["open"],
+        "hours_left": info["hours_left"],
+        "last_inbound_at": info["last_inbound_at"].isoformat() if info["last_inbound_at"] else None,
+        "expires_at": info["expires_at"].isoformat() if info["expires_at"] else None,
+        "templates": approved,
+    })
 
 # ==================================================================
 # META WHATSAPP CLOUD API WEBHOOK — unique per account + live hit logs
