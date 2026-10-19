@@ -3361,6 +3361,7 @@ body.nav-collapsed .collapse-btn svg { transform: rotate(180deg); }
 <div id="toast"></div>
 
 <script>
+{% raw %}
 /* ════════════════════════════════════════════════
    STATE
 ════════════════════════════════════════════════ */
@@ -7533,7 +7534,7 @@ function mtplBodyChanged() {
   const keep = [...document.querySelectorAll(".mtpl-bex")].map(i => i.value);
   mtEl("mtpl-body-ex").innerHTML = nums.length
     ? `<div class="form-row"><label>Sample values <span style="color:var(--text-dim);font-size:11px;">(Meta reviews these — use realistic examples)</span></label>` +
-      nums.map((n, i) => `<input class="form-input mtpl-bex" style="margin-bottom:6px;" placeholder="Sample for {{${n}}}" value="${esc(keep[i] || "")}">`).join("") + `</div>`
+      nums.map((n, i) => `<input class="form-input mtpl-bex" style="margin-bottom:6px;" placeholder="Sample for &#123;&#123;${n}&#125;&#125;" value="${esc(keep[i] || "")}">`).join("") + `</div>`
     : "";
 }
 
@@ -9796,6 +9797,7 @@ function dlCleanup(msg) {
 document.querySelectorAll('.modal-overlay').forEach(overlay => {
   overlay.addEventListener('click', e => { if (e.target === overlay) overlay.classList.remove('open'); });
 });
+{% endraw %}
 </script>
 </body>
 </html>
