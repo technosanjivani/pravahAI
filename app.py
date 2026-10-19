@@ -10488,7 +10488,8 @@ def send_whatsapp_node(user, phone, lead, node_data, message):
 def _meta_parse_template(t):
     out = {"name": t.get("name", ""), "language": t.get("language", ""), "status": t.get("status", ""),
            "category": t.get("category", ""), "header_format": "", "header_has_var": False,
-           "body_text": "", "body_var_count": 0, "button_var": False}
+           "body_text": "", "body_var_count": 0, "button_var": False,
+           "rejected_reason": (t.get("rejected_reason") or "") if (t.get("rejected_reason") or "") != "NONE" else ""}
     for c in (t.get("components") or []):
         typ = (c.get("type") or "").upper()
         if typ == "HEADER":
@@ -10527,12 +10528,31 @@ def _meta_first_time(wamid):
         return False
 
 
+def _handle_meta_template_status(owner_id, v):
+    name, lang = v.get("message_template_name"), v.get("message_template_language")
+    ev = (v.get("event") or "").upper()
+    reason = v.get("reason") or ""
+    reason = "" if reason == "NONE" else reason
+    if not (name and ev):
+        return
+    users_col.update_one(
+        {"_id": ObjectId(owner_id), "integrations.meta_templates": {"$elemMatch": {"name": name, "language": lang}}},
+        {"$set": {"integrations.meta_templates.$.status": ev, "integrations.meta_templates.$.rejected_reason": reason}})
+    send_push_notification(owner_id, f"📋 Template {name}: {ev}", reason or "Meta updated your template status.",
+                           url="/dashboard", tag="pravaah-meta-tpl")
+
+
 def _handle_meta_payload(owner_id, payload):
     """Background: inbound Meta events -> same pipeline as Wirebase (save, score, assign, AI reply)."""
     try:
+        _owner = users_col.find_one({"_id": ObjectId(owner_id)}) or {}
+        _is_meta = wa_active_provider(_owner) == "meta"
         for entry in (payload.get("entry") or []):
             for ch in (entry.get("changes") or []):
-                if ch.get("field") != "messages":
+                if ch.get("field") == "message_template_status_update":
+                    _handle_meta_template_status(owner_id, ch.get("value") or {})
+                    continue
+                if ch.get("field") != "messages" or not _is_meta:
                     continue
                 v = ch.get("value") or {}
                 names = {c.get("wa_id"): (c.get("profile") or {}).get("name", "") for c in (v.get("contacts") or [])}
@@ -10565,6 +10585,7 @@ def api_meta_api_get():
         "active_provider": c.get("active_provider", "evo"),
         "phone_number_id": c.get("meta_phone_number_id", ""),
         "waba_id": c.get("meta_waba_id", ""),
+        "app_id": c.get("meta_app_id", ""),
         "api_version": c.get("meta_api_version") or META_DEFAULT_VERSION,
         "has_token": bool(c.get("meta_access_token")),
         "has_app_secret": bool(c.get("meta_app_secret")),
@@ -10580,7 +10601,7 @@ def api_meta_api_get():
 def api_meta_api_save():
     data = request.get_json(silent=True) or {}
     upd = {}
-    for f, k in (("phone_number_id", "meta_phone_number_id"), ("waba_id", "meta_waba_id")):
+    for f, k in (("phone_number_id", "meta_phone_number_id"), ("waba_id", "meta_waba_id"), ("app_id", "meta_app_id")):
         if f in data:
             upd[f"integrations.{k}"] = re.sub(r"\D", "", str(data.get(f) or ""))
     if "api_version" in data:
@@ -10625,7 +10646,7 @@ def api_meta_api_sync_templates():
     waba = c.get("meta_waba_id", "")
     if not waba:
         return jsonify({"error": "Save your WhatsApp Business Account ID first (needed to list templates)"}), 400
-    items, params = [], {"limit": 200, "fields": "name,language,status,category,components"}
+    items, params = [], {"limit": 200, "fields": "name,language,status,category,components,rejected_reason"}
     for _ in range(5):
         res = meta_call(c, "GET", f"{waba}/message_templates", params=params)
         if not res["success"]:
@@ -10649,6 +10670,183 @@ def api_meta_api_templates():
     u = users_col.find_one({"_id": ObjectId(current_user_id())}) or {}
     c = u.get("integrations") or {}
     return jsonify({"active_provider": c.get("active_provider", "evo"), "templates": c.get("meta_templates") or []})
+
+META_TPL_LANGS = {"en_US", "en_GB", "en", "hi", "mr", "gu", "ta", "te", "kn", "ml", "bn", "pa", "ur", "es", "pt_BR", "fr", "de", "ar", "id"}
+META_SAMPLE_TYPES = {"image/jpeg": "image", "image/png": "image", "video/mp4": "video", "application/pdf": "document"}
+
+
+def _tpl_vars(text):
+    return [int(n) for n in re.findall(r"\{\{(\d+)\}\}", text or "")]
+
+
+def _tpl_vars_ok(text, limit=None):
+    nums = sorted(set(_tpl_vars(text)))
+    if nums != list(range(1, len(nums) + 1)):
+        return False
+    return limit is None or len(nums) <= limit
+
+
+@app.route("/api/meta-api/upload-sample", methods=["POST"])
+@login_required
+@owner_required
+@limiter.limit("30 per hour")
+def api_meta_upload_sample():
+    """Uploads a sample header file to Meta (Resumable Upload API) and returns the handle."""
+    u = users_col.find_one({"_id": ObjectId(current_user_id())}) or {}
+    c = u.get("integrations") or {}
+    app_id, token = c.get("meta_app_id", ""), c.get("meta_access_token", "")
+    if not (app_id and token):
+        return jsonify({"error": "Save your Meta App ID and Access Token first (Settings → WhatsApp Integration)"}), 400
+    f = request.files.get("file")
+    if not f:
+        return jsonify({"error": "No file received"}), 400
+    ftype = (f.mimetype or "").lower()
+    if ftype not in META_SAMPLE_TYPES:
+        return jsonify({"error": "Sample must be JPG, PNG, MP4 or PDF"}), 400
+    data = f.read()
+    if not data or len(data) > 16 * 1024 * 1024:
+        return jsonify({"error": "Sample file is empty or larger than 16 MB"}), 400
+    ver = c.get("meta_api_version") or META_DEFAULT_VERSION
+    try:
+        r1 = requests.post(f"{META_GRAPH_BASE}/{ver}/{app_id}/uploads",
+                           params={"file_length": len(data), "file_type": ftype, "file_name": f.filename or "sample"},
+                           headers={"Authorization": f"Bearer {token}"}, timeout=30)
+        b1 = r1.json() if r1.content else {}
+        if r1.status_code >= 400 or not b1.get("id"):
+            return jsonify({"error": _meta_err(b1, r1.status_code)}), 400
+        r2 = requests.post(f"{META_GRAPH_BASE}/{ver}/{b1['id']}", data=data, timeout=120,
+                           headers={"Authorization": f"OAuth {token}", "file_offset": "0"})
+        b2 = r2.json() if r2.content else {}
+        if r2.status_code >= 400 or not b2.get("h"):
+            return jsonify({"error": _meta_err(b2, r2.status_code)}), 400
+    except requests.exceptions.RequestException as e:
+        return jsonify({"error": f"Could not reach Meta: {e}"}), 502
+    return jsonify({"handle": b2["h"], "kind": META_SAMPLE_TYPES[ftype]})
+
+
+@app.route("/api/meta-api/templates/create", methods=["POST"])
+@login_required
+@owner_required
+@limiter.limit("30 per hour")
+def api_meta_create_template():
+    d = request.get_json(silent=True) or {}
+    u = users_col.find_one({"_id": ObjectId(current_user_id())}) or {}
+    c = u.get("integrations") or {}
+    waba = c.get("meta_waba_id", "")
+    if not waba:
+        return jsonify({"error": "Save your WhatsApp Business Account ID first"}), 400
+
+    name = (d.get("name") or "").strip()
+    lang = (d.get("language") or "en_US").strip()
+    category = (d.get("category") or "MARKETING").strip().upper()
+    body = (d.get("body") or "").strip()
+    if not re.match(r"^[a-z0-9_]{1,512}$", name):
+        return jsonify({"error": "Name: only lowercase letters, numbers and underscores"}), 400
+    if lang not in META_TPL_LANGS:
+        return jsonify({"error": "Unsupported language code"}), 400
+    if category not in ("MARKETING", "UTILITY"):
+        return jsonify({"error": "Category must be MARKETING or UTILITY"}), 400
+    if not body or len(body) > 1024:
+        return jsonify({"error": "Body is required (max 1024 characters)"}), 400
+    if not _tpl_vars_ok(body):
+        return jsonify({"error": "Body variables must be {{1}}, {{2}}, {{3}} in order, with no gaps"}), 400
+    n_vars = len(set(_tpl_vars(body)))
+    ex = [str(x).strip() for x in (d.get("body_examples") or [])]
+    if n_vars and (len(ex) < n_vars or not all(ex[:n_vars])):
+        return jsonify({"error": f"Provide a sample value for each of the {n_vars} body variable(s)"}), 400
+    if n_vars and (body.strip().startswith("{{") or body.strip().endswith("}}")):
+        return jsonify({"error": "Body can't start or end with a variable — add some text around it"}), 400
+
+    comps = []
+    ht = (d.get("header_type") or "none").lower()
+    if ht == "text":
+        htxt = (d.get("header_text") or "").strip()
+        if not htxt or len(htxt) > 60:
+            return jsonify({"error": "Header text is required (max 60 characters)"}), 400
+        if not _tpl_vars_ok(htxt, 1):
+            return jsonify({"error": "Header text can have at most one variable: {{1}}"}), 400
+        h = {"type": "HEADER", "format": "TEXT", "text": htxt}
+        if _tpl_vars(htxt):
+            hx = (d.get("header_example") or "").strip()
+            if not hx:
+                return jsonify({"error": "Provide a sample for the header variable"}), 400
+            h["example"] = {"header_text": [hx]}
+        comps.append(h)
+    elif ht in ("image", "video", "document"):
+        handle = (d.get("header_handle") or "").strip()
+        if not handle:
+            return jsonify({"error": f"Upload a sample {ht} for the header first"}), 400
+        comps.append({"type": "HEADER", "format": ht.upper(), "example": {"header_handle": [handle]}})
+
+    bc = {"type": "BODY", "text": body}
+    if n_vars:
+        bc["example"] = {"body_text": [ex[:n_vars]]}
+    comps.append(bc)
+
+    footer = (d.get("footer") or "").strip()
+    if footer:
+        if len(footer) > 60 or "{{" in footer:
+            return jsonify({"error": "Footer: max 60 characters, no variables"}), 400
+        comps.append({"type": "FOOTER", "text": footer})
+
+    btns = []
+    for b in (d.get("buttons") or [])[:10]:
+        bt, txt = (b.get("type") or "").upper(), (b.get("text") or "").strip()
+        if not txt or len(txt) > 25:
+            return jsonify({"error": "Every button needs text (max 25 characters)"}), 400
+        if bt == "QUICK_REPLY":
+            btns.append({"type": "QUICK_REPLY", "text": txt})
+        elif bt == "URL":
+            url = (b.get("url") or "").strip()
+            if not url.startswith("https://"):
+                return jsonify({"error": "URL buttons must start with https://"}), 400
+            item = {"type": "URL", "text": txt, "url": url}
+            if "{{1}}" in url:
+                if not url.endswith("{{1}}"):
+                    return jsonify({"error": "The URL variable {{1}} must be at the very end of the URL"}), 400
+                item["example"] = [(b.get("example") or "").strip() or (url.replace("{{1}}", "example"))]
+            btns.append(item)
+        elif bt == "PHONE_NUMBER":
+            ph = "+" + re.sub(r"\D", "", b.get("phone") or "")
+            if len(ph) < 8:
+                return jsonify({"error": "Call button needs a phone number with country code"}), 400
+            btns.append({"type": "PHONE_NUMBER", "text": txt, "phone_number": ph})
+        else:
+            return jsonify({"error": "Unknown button type"}), 400
+    if btns:
+        btns.sort(key=lambda x: 0 if x["type"] == "QUICK_REPLY" else 1)   # Meta wants quick replies grouped first
+        comps.append({"type": "BUTTONS", "buttons": btns})
+
+    payload = {"name": name, "language": lang, "category": category,
+               "allow_category_change": True, "components": comps}
+    res = meta_call(c, "POST", f"{waba}/message_templates", json=payload)
+    if not res["success"]:
+        return jsonify({"error": res["error"]}), 400
+    r = res["data"]
+    entry = _meta_parse_template({"name": name, "language": lang, "status": r.get("status", "PENDING"),
+                                  "category": r.get("category", category), "components": comps})
+    users_col.update_one({"_id": u["_id"]}, {"$pull": {"integrations.meta_templates": {"name": name, "language": lang}}})
+    users_col.update_one({"_id": u["_id"]}, {"$push": {"integrations.meta_templates": entry}})
+    return jsonify({"created": True, "status": entry["status"], "category": entry["category"]}), 201
+
+
+@app.route("/api/meta-api/templates/delete", methods=["POST"])
+@login_required
+@owner_required
+@limiter.limit("30 per hour")
+def api_meta_delete_template():
+    d = request.get_json(silent=True) or {}
+    name, lang = (d.get("name") or "").strip(), (d.get("language") or "").strip()
+    u = users_col.find_one({"_id": ObjectId(current_user_id())}) or {}
+    c = u.get("integrations") or {}
+    waba = c.get("meta_waba_id", "")
+    if not (waba and name):
+        return jsonify({"error": "Template name and WABA ID are required"}), 400
+    res = meta_call(c, "DELETE", f"{waba}/message_templates", params={"name": name})   # removes all languages of this name
+    if not res["success"]:
+        return jsonify({"error": res["error"]}), 400
+    users_col.update_one({"_id": u["_id"]}, {"$pull": {"integrations.meta_templates": {"name": name}}})
+    return jsonify({"deleted": True})
 
 
 @app.route("/api/meta-api/send-test", methods=["POST"])
@@ -10845,7 +11043,7 @@ def meta_webhook_receive(token):
         "$inc": {"meta_hit_count": 1}, "$set": {"meta_last_hit_at": datetime.utcnow()}})
 
     # Handle inbound messages only when Meta is the selected WhatsApp sender
-    if isinstance(parsed, dict) and (user.get("integrations") or {}).get("active_provider") == "meta":
+    if isinstance(parsed, dict):
         threading.Thread(target=_handle_meta_payload, args=(owner_id, parsed), daemon=True).start()
     return Response("EVENT_RECEIVED", status=200, mimetype="text/plain")
 

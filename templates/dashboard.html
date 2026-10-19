@@ -2181,6 +2181,8 @@ body.nav-collapsed .collapse-btn svg { transform: rotate(180deg); }
                   <div class="form-row"><label>Access Token</label><input class="form-input" type="password" id="meta-token" placeholder="EAAG…"></div>
                   <div class="form-row"><label>App Secret <span style="color:var(--text-dim);font-size:11px;">(optional — verifies webhook signatures)</span></label><input class="form-input" type="password" id="meta-secret" placeholder="Leave blank to skip verification"></div>
                   <div class="form-row"><label>Graph API version</label><input class="form-input" id="meta-ver" placeholder="v25.0"></div>
+                  <div class="form-row"><label>Meta App ID <span style="color:var(--text-dim);font-size:11px;">(only needed for image / video / PDF template headers)</span></label><input class="form-input" id="meta-appid" placeholder="123456789012345"></div>                  
+                
                 </div>
                 <div class="integration-status" id="meta-status"><span class="status-dot off"></span> <span>Not configured</span></div>
                 <div class="settings-actions" style="flex-wrap:wrap;">
@@ -2192,12 +2194,15 @@ body.nav-collapsed .collapse-btn svg { transform: rotate(180deg); }
                   <div class="st-head-row">
                     <div><div class="st-subtitle">📋 Message templates</div>
                       <div class="st-sub" id="meta-tpl-sub">Sync your approved templates so you can pick them in campaign WhatsApp steps.</div></div>
-                    <button class="btn btn-ghost btn-sm" onclick="metaSync()">🔄 Sync from Meta</button>
+                    <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                      <button class="btn btn-primary btn-sm" onclick="mtplOpen()">➕ Create template</button>
+                      <button class="btn btn-ghost btn-sm" onclick="metaSync()">🔄 Sync from Meta</button>
+                    </div>
                   </div>
                   <div class="logs-table-wrap">
                     <table class="logs-table">
-                      <thead><tr><th>Name</th><th>Language</th><th>Category</th><th>Status</th><th>Header</th><th>Variables</th></tr></thead>
-                      <tbody id="meta-tpl-body"><tr><td colspan="6" style="text-align:center;color:var(--text-dim);padding:16px;">No templates synced yet.</td></tr></tbody>
+                      <thead><tr><th>Name</th><th>Language</th><th>Category</th><th>Status</th><th>Header</th><th>Variables</th><th></th></tr></thead>
+                      <tbody id="meta-tpl-body"><tr><td colspan="7" style="text-align:center;color:var(--text-dim);padding:16px;">No templates synced yet.</td></tr></tbody>
                     </table>
                   </div>
                 </div>
@@ -3294,6 +3299,62 @@ body.nav-collapsed .collapse-btn svg { transform: rotate(180deg); }
     <div class="modal-title">📞 Call Details</div>
     <div id="ld-call-body"></div>
     <div class="modal-actions"><button class="btn btn-ghost" onclick="closeModal('ld-call-modal')">Close</button></div>
+  </div>
+</div>
+
+
+<!-- Create Meta Template -->
+<div class="modal-overlay" id="mtpl-modal">
+  <div class="modal-box wide" style="max-width:720px;">
+    <div class="modal-title">📋 Create WhatsApp template</div>
+    <div class="modal-sub">Submitted to Meta for review (usually minutes, sometimes up to 24h). Status updates automatically once your Meta webhook is subscribed to <b>message_template_status_update</b>.</div>
+
+    <div class="filter-row">
+      <div class="form-row"><label>Template name</label><input class="form-input" id="mtpl-name" placeholder="diwali_offer_2026" oninput="this.value=this.value.toLowerCase().replace(/[^a-z0-9_]/g,'_')"></div>
+      <div class="form-row"><label>Language</label>
+        <select class="form-input" id="mtpl-lang">
+          <option value="en_US">English (US)</option><option value="en_GB">English (UK)</option><option value="en">English</option>
+          <option value="hi">Hindi</option><option value="mr">Marathi</option><option value="gu">Gujarati</option><option value="ta">Tamil</option>
+          <option value="te">Telugu</option><option value="kn">Kannada</option><option value="ml">Malayalam</option><option value="bn">Bengali</option>
+          <option value="pa">Punjabi</option><option value="ur">Urdu</option><option value="es">Spanish</option><option value="pt_BR">Portuguese (BR)</option>
+          <option value="fr">French</option><option value="de">German</option><option value="ar">Arabic</option><option value="id">Indonesian</option>
+        </select></div>
+      <div class="form-row"><label>Category</label>
+        <select class="form-input" id="mtpl-cat"><option value="MARKETING">Marketing (offers, promos)</option><option value="UTILITY">Utility (updates, confirmations)</option></select></div>
+    </div>
+
+    <div class="form-row"><label>Header <span style="color:var(--text-dim);font-size:11px;">(optional)</span></label>
+      <select class="form-input" id="mtpl-htype" onchange="mtplHeaderChanged()">
+        <option value="none">No header</option><option value="text">Text</option><option value="image">Image</option><option value="video">Video</option><option value="document">Document (PDF)</option>
+      </select></div>
+    <div id="mtpl-h-text" style="display:none;">
+      <div class="form-row"><label>Header text <span style="color:var(--text-dim);font-size:11px;">(max 60, one variable {{1}} allowed)</span></label><input class="form-input" id="mtpl-htext" maxlength="60" oninput="mtplHeaderChanged()"></div>
+      <div class="form-row" id="mtpl-hex-row" style="display:none;"><label>Sample for {{1}}</label><input class="form-input" id="mtpl-hex" placeholder="Rahul"></div>
+    </div>
+    <div id="mtpl-h-media" style="display:none;">
+      <div class="form-row"><label id="mtpl-hmedia-label">Sample file</label>
+        <input type="file" id="mtpl-hfile" onchange="mtplUploadSample(event)" style="font-size:12.5px;">
+        <div class="ev-hint" id="mtpl-hmedia-status">Meta needs a sample for review. The real file is chosen later in each campaign step. Requires your App ID in settings.</div></div>
+    </div>
+
+    <div class="form-row"><label>Body <span style="color:var(--text-dim);font-size:11px;">(max 1024 — use {{1}}, {{2}} for variables)</span></label>
+      <textarea class="form-input" id="mtpl-body" rows="5" maxlength="1024" style="resize:vertical;" placeholder="Hi {{1}}, our Diwali sale is live! Get {{2}} off until {{3}}." oninput="mtplBodyChanged()"></textarea></div>
+    <div id="mtpl-body-ex"></div>
+
+    <div class="form-row"><label>Footer <span style="color:var(--text-dim);font-size:11px;">(optional, max 60)</span></label><input class="form-input" id="mtpl-footer" maxlength="60" placeholder="Reply STOP to opt out"></div>
+
+    <div class="form-row"><label>Buttons <span style="color:var(--text-dim);font-size:11px;">(optional)</span></label>
+      <div id="mtpl-btns"></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px;">
+        <button type="button" class="btn btn-ghost btn-sm" onclick="mtplAddBtn('QUICK_REPLY')">+ Quick reply</button>
+        <button type="button" class="btn btn-ghost btn-sm" onclick="mtplAddBtn('URL')">+ Website link</button>
+        <button type="button" class="btn btn-ghost btn-sm" onclick="mtplAddBtn('PHONE_NUMBER')">+ Call number</button>
+      </div></div>
+
+    <div class="modal-actions">
+      <button class="btn btn-ghost" onclick="closeModal('mtpl-modal')">Cancel</button>
+      <button class="btn btn-primary" id="mtpl-submit" onclick="mtplSubmit()">📨 Submit to Meta</button>
+    </div>
   </div>
 </div>
 
@@ -7232,6 +7293,7 @@ function metaRender() {
   metaEl("meta-pid").value = c.phone_number_id || "";
   metaEl("meta-waba").value = c.waba_id || "";
   metaEl("meta-ver").value = c.api_version || "v25.0";
+  metaEl("meta-appid").value = c.app_id || "";
   metaEl("meta-token").value = c.has_token ? META_MASKED : "";
   metaEl("meta-secret").value = c.has_app_secret ? META_MASKED : "";
   const isMeta = c.active_provider === "meta";
@@ -7248,20 +7310,22 @@ function metaRenderTemplates() {
   const list = (META.cfg && META.cfg.templates) || [];
   const body = metaEl("meta-tpl-body");
   metaEl("meta-tpl-sub").textContent = list.length
-    ? `${list.length} template(s) synced · ${list.filter(t => t.status === "APPROVED").length} approved${META.cfg.templates_synced_at ? " · last sync " + ldFmt(META.cfg.templates_synced_at) : ""}`
-    : "Sync your approved templates so you can pick them in campaign WhatsApp steps.";
+    ? `${list.length} template(s) · ${list.filter(t => t.status === "APPROVED").length} approved${META.cfg.templates_synced_at ? " · last sync " + ldFmt(META.cfg.templates_synced_at) : ""}`
+    : "Create a template, or sync your existing ones from Meta.";
   body.innerHTML = list.length ? list.map(t => `<tr>
-      <td><b>${esc(t.name)}</b></td><td>${esc(t.language)}</td><td>${esc(t.category)}</td>
-      <td><span class="log-status ${t.status === "APPROVED" ? "log-sent" : (t.status === "REJECTED" ? "log-failed" : "log-pending")}">${esc(t.status)}</span></td>
+      <td><b>${esc(t.name)}</b>${t.rejected_reason ? `<div style="font-size:11px;color:var(--red);">Reason: ${esc(t.rejected_reason)}</div>` : ""}</td>
+      <td>${esc(t.language)}</td><td>${esc(t.category)}</td>
+      <td><span class="log-status ${t.status === "APPROVED" ? "log-sent" : (["REJECTED","DISABLED","PAUSED"].includes(t.status) ? "log-failed" : "log-pending")}">${esc(t.status)}</span></td>
       <td>${t.header_format ? esc(t.header_format) : "—"}</td>
-      <td>${t.body_var_count || 0}${t.button_var ? " + button" : ""}</td></tr>`).join("")
-    : `<tr><td colspan="6" style="text-align:center;color:var(--text-dim);padding:16px;">No templates synced yet.</td></tr>`;
+      <td>${t.body_var_count || 0}${t.button_var ? " + button" : ""}</td>
+      <td><button class="btn btn-danger btn-sm" onclick="mtplDelete('${esc(t.name)}','${esc(t.language)}')">🗑</button></td></tr>`).join("")
+    : `<tr><td colspan="7" style="text-align:center;color:var(--text-dim);padding:16px;">No templates yet.</td></tr>`;
 }
 
 function metaPayload() {
   return {
     phone_number_id: metaEl("meta-pid").value.trim(), waba_id: metaEl("meta-waba").value.trim(),
-    api_version: metaEl("meta-ver").value.trim(),
+    api_version: metaEl("meta-ver").value.trim(), app_id: metaEl("meta-appid").value.trim(),
     access_token: metaEl("meta-token").value.trim(), app_secret: metaEl("meta-secret").value.trim(),
   };
 }
@@ -7422,6 +7486,106 @@ function metaPickTpl(nodeId, val) {
   const el = document.getElementById(`node-summary-${nodeId}`);
   if (el) el.textContent = nodeSummary(node);
   renderInspector();
+}
+
+
+/* ════════════════════════════════════════════════
+   CREATE / DELETE META TEMPLATES
+════════════════════════════════════════════════ */
+const MT = { handle: "", btns: [] };
+const mtEl = id => document.getElementById(id);
+
+function mtplOpen() {
+  if (!(META.cfg && META.cfg.waba_id && META.cfg.has_token)) { showToast("Save your WABA ID and Access Token first, then try again.", "error"); return; }
+  ["mtpl-name","mtpl-htext","mtpl-hex","mtpl-body","mtpl-footer"].forEach(id => mtEl(id).value = "");
+  mtEl("mtpl-htype").value = "none"; mtEl("mtpl-lang").value = "en_US"; mtEl("mtpl-cat").value = "MARKETING";
+  mtEl("mtpl-hfile").value = ""; MT.handle = ""; MT.btns = [];
+  mtplHeaderChanged(); mtplBodyChanged(); mtplRenderBtns();
+  mtEl("mtpl-modal").classList.add("open");
+}
+
+function mtplHeaderChanged() {
+  const t = mtEl("mtpl-htype").value;
+  mtEl("mtpl-h-text").style.display = t === "text" ? "block" : "none";
+  mtEl("mtpl-h-media").style.display = ["image","video","document"].includes(t) ? "block" : "none";
+  mtEl("mtpl-hex-row").style.display = (t === "text" && /\{\{1\}\}/.test(mtEl("mtpl-htext").value)) ? "block" : "none";
+  const acc = { image: "image/jpeg,image/png", video: "video/mp4", document: "application/pdf" }[t];
+  if (acc) { mtEl("mtpl-hfile").accept = acc; mtEl("mtpl-hmedia-label").textContent = `Sample ${t} (${acc.replace(/image\/|video\/|application\//g, "").toUpperCase()})`; }
+  if (!["image","video","document"].includes(t)) MT.handle = "";
+}
+
+async function mtplUploadSample(e) {
+  const f = e.target.files[0]; if (!f) return;
+  const st = mtEl("mtpl-hmedia-status");
+  st.textContent = "Uploading sample to Meta…"; MT.handle = "";
+  const fd = new FormData(); fd.append("file", f);
+  try {
+    const res = await fetch("/api/meta-api/upload-sample", { method: "POST", body: fd });
+    const d = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(d.error || "Upload failed");
+    MT.handle = d.handle;
+    st.textContent = "✓ Sample uploaded — " + f.name;
+  } catch (err) { st.textContent = ""; showToast(err.message, "error"); e.target.value = ""; }
+}
+
+function mtplBodyChanged() {
+  const nums = [...new Set([...mtEl("mtpl-body").value.matchAll(/\{\{(\d+)\}\}/g)].map(m => +m[1]))].sort((a, b) => a - b);
+  const keep = [...document.querySelectorAll(".mtpl-bex")].map(i => i.value);
+  mtEl("mtpl-body-ex").innerHTML = nums.length
+    ? `<div class="form-row"><label>Sample values <span style="color:var(--text-dim);font-size:11px;">(Meta reviews these — use realistic examples)</span></label>` +
+      nums.map((n, i) => `<input class="form-input mtpl-bex" style="margin-bottom:6px;" placeholder="Sample for {{${n}}}" value="${esc(keep[i] || "")}">`).join("") + `</div>`
+    : "";
+}
+
+function mtplAddBtn(type) {
+  if (MT.btns.length >= 10) { showToast("Maximum 10 buttons", "error"); return; }
+  MT.btns.push({ type, text: "", url: "", example: "", phone: "" });
+  mtplRenderBtns();
+}
+function mtplRemoveBtn(i) { MT.btns.splice(i, 1); mtplRenderBtns(); }
+function mtplBtnSet(i, k, v) { MT.btns[i][k] = v; }
+function mtplRenderBtns() {
+  const LABEL = { QUICK_REPLY: "Quick reply", URL: "Website link", PHONE_NUMBER: "Call number" };
+  mtEl("mtpl-btns").innerHTML = MT.btns.map((b, i) => `
+    <div class="ev-box" style="margin-bottom:8px;">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;"><b style="font-size:12px;">${LABEL[b.type]}</b>
+        <button type="button" class="btn btn-danger btn-sm" onclick="mtplRemoveBtn(${i})">✕</button></div>
+      <input class="form-input" style="margin-bottom:6px;" maxlength="25" placeholder="Button text (max 25)" value="${esc(b.text)}" oninput="mtplBtnSet(${i},'text',this.value)">
+      ${b.type === "URL" ? `
+        <input class="form-input" style="margin-bottom:6px;" placeholder="https://yoursite.com/offer/{{1}}  (variable optional, must be at the end)" value="${esc(b.url)}" oninput="mtplBtnSet(${i},'url',this.value)">
+        <input class="form-input" placeholder="Sample full URL if you used {{1}}" value="${esc(b.example)}" oninput="mtplBtnSet(${i},'example',this.value)">` : ""}
+      ${b.type === "PHONE_NUMBER" ? `<input class="form-input" placeholder="+919876543210" value="${esc(b.phone)}" oninput="mtplBtnSet(${i},'phone',this.value)">` : ""}
+    </div>`).join("");
+}
+
+async function mtplSubmit() {
+  const ht = mtEl("mtpl-htype").value;
+  const payload = {
+    name: mtEl("mtpl-name").value.trim(), language: mtEl("mtpl-lang").value, category: mtEl("mtpl-cat").value,
+    header_type: ht, header_text: mtEl("mtpl-htext").value.trim(), header_example: mtEl("mtpl-hex").value.trim(),
+    header_handle: MT.handle, body: mtEl("mtpl-body").value.trim(),
+    body_examples: [...document.querySelectorAll(".mtpl-bex")].map(i => i.value.trim()),
+    footer: mtEl("mtpl-footer").value.trim(), buttons: MT.btns,
+  };
+  if (!payload.name) { showToast("Enter a template name", "error"); return; }
+  if (!payload.body) { showToast("Enter the body text", "error"); return; }
+  const btn = mtEl("mtpl-submit"); btn.disabled = true; btn.textContent = "Submitting…";
+  try {
+    const d = await evApi("/api/meta-api/templates/create", { method: "POST", body: JSON.stringify(payload) });
+    closeModal("mtpl-modal");
+    showToast(`Submitted ✓ — status ${d.status}${d.category !== payload.category ? " (Meta set category to " + d.category + ")" : ""}`, "success");
+    await metaLoad();
+  } catch (e) { showToast(e.message, "error"); }
+  finally { btn.disabled = false; btn.textContent = "📨 Submit to Meta"; }
+}
+
+async function mtplDelete(name, lang) {
+  if (!confirm(`Delete template "${name}" from Meta? This removes ALL languages of this template and can't be undone.`)) return;
+  try {
+    await evApi("/api/meta-api/templates/delete", { method: "POST", body: JSON.stringify({ name, language: lang }) });
+    showToast("Template deleted ✓", "success");
+    await metaLoad();
+  } catch (e) { showToast(e.message, "error"); }
 }
 
 /* Deep link: /dashboard?tab=settings-calls  or  /dashboard?tab=eva */
