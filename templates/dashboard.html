@@ -7331,7 +7331,7 @@ function metaTplBlockHtml(node) {
   const needsBtn = cur ? cur.button_var : !!t.button_var;
   const id = node.id;
   const varInputs = Array.from({ length: nVars }, (_, i) => `
-      <div class="step-field"><label>Body variable {{${i + 1}}}</label>
+      <div class="step-field"><label>Body variable &#123;&#123;${i + 1}&#125;&#125;</label>
         <input class="step-input" value="${esc((t.body_vars || [])[i] || "")}" placeholder="e.g. {{name}}" oninput="metaTplVar('${id}',${i},this.value)"></div>`).join("");
   return `
     <div class="step-field ai-block" style="border-top:1px dashed var(--border);padding-top:10px;">
