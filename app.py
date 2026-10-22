@@ -1534,7 +1534,7 @@ ROUTE_PERMISSIONS = {
     "/api/leads/bulk-delete": None,
     "/api/leads/import": "leads_data", "/api/leads/export": "leads_data", "/api/leads/template": "leads_data",
     "/api/leads/scrape": "leads_data", "/api/leads/duplicates": "leads_data", "/leads/scrape": "leads_data",
-    "/api/leads": "leads", "/api/segments": "leads", "/api/whatsapp-bot/inbox": "leads",
+    "/api/leads": "leads", "/api/segments": "leads", "/api/whatsapp-bot/inbox": "leads", "/api/wa-inbox": "leads",
     "/api/dialer/config": ("dialer", "eva"), "/api/dialer": "dialer",
     "/api/agents": ("eva", "settings"), "/api/voice-clones": "eva", "/api/test-call": "eva",
     "/api/call-campaigns": "eva", "/api/widgets": "eva", "/eva": "eva",
@@ -9838,6 +9838,7 @@ def _process_incoming_wirebase(owner_id: str, phone_raw: str, text: str, push_na
             "owner_id": owner_id, "lead_id": lead_id, "direction": "in",
             "channel": channel, "text": text, "created_at": datetime.utcnow(),
         })
+        leads_col.update_one({"_id": lead["_id"]}, {"$inc": {"wa_unread": 1}})   # 📩 unread counter for WhatsApp Inbox
 
         # Keep only the last 10 messages for this lead's thread — bounds what
         # gets sent to the AI and keeps the inbox lightweight.
@@ -10370,14 +10371,16 @@ def meta_wa_number(phone):
 
 def _meta_err(body, status):
     e = (body or {}).get("error") if isinstance(body, dict) else None
-    if isinstance(e, dict) and e.get("message"):
-        msg = e["message"]
+    if isinstance(e, dict) and (e.get("message") or e.get("error_user_msg")):
+        parts = [e.get("error_user_title"), e.get("error_user_msg") or e.get("message")]
+        msg = " — ".join(p for p in parts if p)
         details = (e.get("error_data") or {}).get("details")
-        if details:
+        if details and details not in msg:
             msg += f" — {details}"
         if e.get("code") == 131047:
             msg += " (24-hour window closed: use an approved template)"
-        return f"Meta: {msg}" + (f" (code {e['code']})" if e.get("code") else "")
+        sub = f"/{e['error_subcode']}" if e.get("error_subcode") else ""
+        return f"Meta: {msg}" + (f" (code {e['code']}{sub})" if e.get("code") else "")
     return f"Meta returned HTTP {status}"
 
 
@@ -10919,6 +10922,140 @@ def api_lead_wa_window(lead_id):
         "expires_at": info["expires_at"].isoformat() if info["expires_at"] else None,
         "templates": approved,
     })
+    
+    
+# ==================================================================
+# WHATSAPP INBOX (WhatsApp-Web style): conversations, thread, unread
+# Only leads that actually have a message (sent by us OR received) appear.
+# ==================================================================
+WA_INBOX_PER_PAGE = 40
+
+
+@app.route("/api/wa-inbox", methods=["GET"])
+@login_required
+def api_wa_inbox_list():
+    owner_id = current_user_id()
+    q = request.args.get("q", "").strip()
+    only_unread = request.args.get("filter") == "unread"
+    try:
+        page = max(1, int(request.args.get("page", 1)))
+    except ValueError:
+        page = 1
+
+    match = {"owner_id": owner_id, "lead_id": {"$nin": ["", None]}, "channel": {"$ne": "widget"}}
+    if not is_owner() or q or only_unread:
+        lq = _leads_scope_query()
+        if q:
+            safe = re.escape(q[:100])
+            lq["$or"] = [
+                {"name": {"$regex": safe, "$options": "i"}},
+                {"business_name": {"$regex": safe, "$options": "i"}},
+                {"phone": {"$regex": safe, "$options": "i"}},
+            ]
+        if only_unread:
+            lq["wa_unread"] = {"$gt": 0}
+        match["lead_id"] = {"$in": [str(l["_id"]) for l in leads_col.find(lq, {"_id": 1})]}
+
+    total_row = list(messages_col.aggregate([{"$match": match}, {"$group": {"_id": "$lead_id"}}, {"$count": "n"}]))
+    total = total_row[0]["n"] if total_row else 0
+    pages = max(1, -(-total // WA_INBOX_PER_PAGE))
+    page = min(page, pages)
+
+    convos = list(messages_col.aggregate([
+        {"$match": match},
+        {"$sort": {"created_at": -1}},
+        {"$group": {
+            "_id": "$lead_id",
+            "last_text": {"$first": "$text"},
+            "last_at": {"$first": "$created_at"},
+            "last_direction": {"$first": "$direction"},
+            "last_in_at": {"$max": {"$cond": [{"$eq": ["$direction", "in"]}, "$created_at", None]}},
+        }},
+        {"$sort": {"last_at": -1}},
+        {"$skip": (page - 1) * WA_INBOX_PER_PAGE},
+        {"$limit": WA_INBOX_PER_PAGE},
+    ]))
+
+    oids = [ObjectId(c["_id"]) for c in convos if ObjectId.is_valid(c["_id"])]
+    leads_map = {str(l["_id"]): l for l in leads_col.find({"_id": {"$in": oids}})}
+    owner = users_col.find_one({"_id": ObjectId(owner_id)}) or {}
+    on_meta = is_meta_provider(owner)
+    now = datetime.utcnow()
+
+    out = []
+    for c in convos:
+        lead = leads_map.get(c["_id"])
+        if not lead:
+            continue
+        last_in = max([d for d in (c.get("last_in_at"), lead.get("last_inbound_at")) if d], default=None)
+        out.append({
+            "lead_id": c["_id"],
+            "name": lead.get("name", "") or lead.get("phone", ""),
+            "phone": lead.get("phone", ""),
+            "status": lead.get("status", "pending"),
+            "last_text": c.get("last_text", ""),
+            "last_at": c["last_at"].isoformat() if c.get("last_at") else None,
+            "last_direction": c.get("last_direction", "in"),
+            "unread": int(lead.get("wa_unread", 0) or 0),
+            "meta": on_meta,
+            "window_open": (not on_meta) or bool(last_in and (now - last_in) < timedelta(hours=META_WINDOW_HOURS)),
+        })
+
+    uq = _leads_scope_query()
+    uq["wa_unread"] = {"$gt": 0}
+    return jsonify({
+        "conversations": out, "total": total, "page": page, "pages": pages,
+        "unread_total": leads_col.count_documents(uq),
+    })
+
+
+@app.route("/api/wa-inbox/unread-count", methods=["GET"])
+@login_required
+def api_wa_inbox_unread_count():
+    uq = _leads_scope_query()
+    uq["wa_unread"] = {"$gt": 0}
+    return jsonify({"count": leads_col.count_documents(uq)})
+
+
+@app.route("/api/wa-inbox/<lead_id>", methods=["GET"])
+@login_required
+def api_wa_inbox_thread(lead_id):
+    """Opens one conversation: messages + 24h window state + approved templates. Marks it as read."""
+    try:
+        oid = ObjectId(lead_id)
+    except InvalidId:
+        return jsonify({"error": "Invalid lead id"}), 400
+    lead = leads_col.find_one(_scoped_lead_query(oid))
+    if not lead:
+        return jsonify({"error": "Lead not found"}), 404
+
+    owner_id = current_user_id()
+    msgs = list(messages_col.find(
+        {"owner_id": owner_id, "lead_id": lead_id, "channel": {"$ne": "widget"}}
+    ).sort("created_at", 1))
+    if lead.get("wa_unread"):
+        leads_col.update_one({"_id": oid}, {"$set": {"wa_unread": 0}})
+
+    owner = users_col.find_one({"_id": ObjectId(owner_id)}) or {}
+    on_meta = is_meta_provider(owner)
+    resp = {
+        "lead": {
+            "_id": lead_id, "name": lead.get("name", ""), "phone": lead.get("phone", ""),
+            "business_name": lead.get("business_name", ""), "status": lead.get("status", "pending"),
+            "ai_disabled": bool(lead.get("ai_disabled", False)),
+        },
+        "messages": [{**serialize_message(m), "ai": bool(m.get("ai_generated"))} for m in msgs],
+        "meta": on_meta, "window_open": True, "hours_left": 0, "last_inbound_at": None, "templates": [],
+    }
+    if on_meta:
+        win = meta_window_info(owner_id, lead)
+        creds = owner.get("integrations") or {}
+        resp.update({
+            "window_open": win["open"], "hours_left": win["hours_left"],
+            "last_inbound_at": win["last_inbound_at"].isoformat() if win["last_inbound_at"] else None,
+            "templates": [t for t in (creds.get("meta_templates") or []) if (t.get("status") or "").upper() == "APPROVED"],
+        })
+    return jsonify(resp)    
 
 # ==================================================================
 # META WHATSAPP CLOUD API WEBHOOK — unique per account + live hit logs

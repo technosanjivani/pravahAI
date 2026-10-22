@@ -931,6 +931,57 @@ body.nav-collapsed .collapse-btn svg { transform: rotate(180deg); }
 .wa-win.warn{background:rgba(245,158,11,.14);border:1px solid rgba(245,158,11,.4);color:#92400e;}
 #ld-wa-tpl-box{display:none;margin-top:12px;padding:14px;border:1px solid var(--border);border-radius:var(--radius-sm);background:var(--bg-hover);}
 
+/* ═════════ WHATSAPP INBOX ═════════ */
+.wai-wrap{display:grid;grid-template-columns:340px minmax(0,1fr);height:calc(100vh - 270px);min-height:480px;border:1px solid var(--border);border-radius:var(--radius);overflow:hidden;background:var(--bg-card);box-shadow:var(--shadow-sm);}
+.wai-side{display:flex;flex-direction:column;border-right:1px solid var(--border);min-height:0;background:#fff;}
+.wai-side-head{padding:12px;border-bottom:1px solid var(--border);display:flex;flex-direction:column;gap:10px;}
+.wai-filters{display:flex;gap:6px;}
+.wai-chip{padding:6px 14px;border-radius:99px;font-size:12px;font-weight:700;color:var(--text-b);background:var(--bg-hover);border:1px solid var(--border);cursor:pointer;display:inline-flex;align-items:center;gap:6px;transition:all .2s;}
+.wai-chip:hover{color:var(--accent-1);}
+.wai-chip.active{background:var(--accent-grad);color:#fff;border-color:transparent;box-shadow:0 2px 8px rgba(37,99,235,.3);}
+.wai-chip .n{background:var(--red);color:#fff;border-radius:99px;font-size:10px;padding:1px 6px;}
+.wai-list{flex:1;overflow-y:auto;min-height:0;}
+.wai-item{display:flex;gap:11px;padding:11px 14px;border-bottom:1px solid var(--border);cursor:pointer;align-items:center;transition:background .15s;}
+.wai-item:hover{background:var(--bg-hover);}
+.wai-item.active{background:rgba(37,99,235,.10);box-shadow:inset 3px 0 0 var(--accent-1);}
+.wai-item.unread{background:rgba(37,99,235,.07);}
+.wai-item.unread .wai-name,.wai-item.unread .wai-prev{font-weight:800;color:var(--text-h);}
+.wai-item.unread .wai-time{color:var(--accent-1);font-weight:700;}
+.wai-row{display:flex;align-items:center;gap:8px;justify-content:space-between;}
+.wai-name{font-size:13.5px;font-weight:600;color:var(--text-h);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.wai-time{font-size:10.5px;color:var(--text-dim);white-space:nowrap;flex-shrink:0;}
+.wai-prev{font-size:12px;color:var(--text-b);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px;}
+.wai-badge{min-width:20px;height:20px;padding:0 6px;border-radius:99px;background:var(--accent-grad);color:#fff;font-size:11px;font-weight:700;display:flex;align-items:center;justify-content:center;flex-shrink:0;box-shadow:0 2px 6px rgba(37,99,235,.35);}
+.wai-main{display:flex;flex-direction:column;min-width:0;min-height:0;}
+.wai-empty{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;color:var(--text-b);font-size:13.5px;text-align:center;padding:20px;background:var(--bg-hover);}
+.wai-empty .big{font-size:46px;}
+.wai-thread{flex:1;display:flex;flex-direction:column;min-height:0;}
+.wai-head{display:flex;align-items:center;gap:12px;padding:11px 16px;border-bottom:1px solid var(--border);background:#fff;flex-wrap:wrap;}
+.wai-h-name{font-size:14.5px;font-weight:700;color:var(--text-h);}
+.wai-h-sub{font-size:11.5px;color:var(--text-b);}
+.wai-back{display:none;background:var(--bg-hover);border:1px solid var(--border);border-radius:8px;width:32px;height:32px;font-size:18px;cursor:pointer;color:var(--text-h);}
+.wai-body{flex:1;overflow-y:auto;padding:16px 20px;display:flex;flex-direction:column;gap:6px;min-height:0;background-color:#eef3fb;background-image:radial-gradient(circle, rgba(37,99,235,.09) 1px, transparent 1px);background-size:22px 22px;}
+.wai-day{align-self:center;margin:8px 0;}
+.wai-day span{background:#fff;border:1px solid var(--border);color:var(--text-b);font-size:11px;font-weight:700;padding:3px 12px;border-radius:99px;box-shadow:var(--shadow-sm);}
+.wai-msg{max-width:68%;padding:8px 12px 5px;border-radius:12px;font-size:13px;line-height:1.5;color:var(--text-h);white-space:pre-wrap;word-break:break-word;box-shadow:0 1px 1px rgba(11,30,61,.06);}
+.wai-msg.in{align-self:flex-start;background:#fff;border:1px solid var(--border);border-top-left-radius:3px;}
+.wai-msg.out{align-self:flex-end;background:#dbeafe;border:1px solid rgba(37,99,235,.25);border-top-right-radius:3px;}
+.wai-meta{font-size:10px;color:var(--text-dim);text-align:right;margin-top:2px;}
+.wai-closed{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:12px 16px;background:rgba(245,158,11,.14);border-top:1px solid rgba(245,158,11,.4);color:#92400e;font-size:12.5px;line-height:1.5;}
+.wai-closed .grow{flex:1;min-width:200px;}
+.wai-open-note{padding:5px 16px;font-size:11px;color:var(--green);background:rgba(8,145,178,.07);border-top:1px solid var(--border);}
+.wai-composer{display:flex;align-items:flex-end;gap:8px;padding:10px 14px;border-top:1px solid var(--border);background:#fff;}
+.wai-composer textarea{flex:1;resize:none;max-height:120px;border:1px solid var(--border);border-radius:20px;padding:10px 15px;font-family:inherit;font-size:13px;background:var(--bg-hover);outline:none;color:var(--text-h);}
+.wai-composer textarea:focus{border-color:var(--accent-1);background:#fff;box-shadow:0 0 0 3px rgba(37,99,235,.1);}
+@media (max-width:900px){
+  .wai-wrap{grid-template-columns:1fr;height:calc(100vh - 230px);}
+  .wai-main{display:none;}
+  .wai-wrap.wai-open .wai-side{display:none;}
+  .wai-wrap.wai-open .wai-main{display:flex;}
+  .wai-back{display:inline-block;}
+  .wai-msg{max-width:84%;}
+}
+
 </style>
 </head>
 <body>
@@ -953,6 +1004,10 @@ body.nav-collapsed .collapse-btn svg { transform: rotate(180deg); }
     <div class="nav-label">Leads</div>
     <a class="nav-item" href="#" onclick="showPage('leads', this)">
       <span class="nav-icon"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg></span> My Leads
+    </a>
+        <a class="nav-item" href="#" onclick="showPage('inbox', this)" id="nav-inbox">
+      <span class="nav-icon"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg></span> WhatsApp Inbox
+      <span class="role-badge" id="inbox-badge" style="display:none;background:var(--red);color:#fff;">0</span>
     </a>
     <div class="nav-label">Campaigns</div>
     <a class="nav-item" href="#" onclick="showPage('campaigns', this)" id="nav-campaigns">
@@ -1412,6 +1467,70 @@ body.nav-collapsed .collapse-btn svg { transform: rotate(180deg); }
 
 
 </div>
+
+    <!-- ═══ PAGE: WHATSAPP INBOX ═══ -->
+    <div class="page" id="page-inbox">
+      <div class="page-header reveal" style="margin-bottom:16px;">
+        <div class="page-header-top">
+          <span class="page-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg></span>
+          <div><h1>WhatsApp Inbox</h1><p>Every lead you've messaged or who has messaged you. Unread chats are highlighted. When the 24-hour window closes you can still reach out with an approved template.</p></div>
+        </div>
+      </div>
+
+      <div class="wai-wrap" id="wai-wrap">
+        <aside class="wai-side">
+          <div class="wai-side-head">
+            <div class="search-wrap" style="max-width:none;">
+              <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.35-4.35"/></svg>
+              <input id="wai-search" placeholder="Search name or number…" oninput="waiOnSearch()" />
+            </div>
+            <div class="wai-filters">
+              <span class="wai-chip active" id="wai-chip-all" onclick="waiSetFilter('all')">All</span>
+              <span class="wai-chip" id="wai-chip-unread" onclick="waiSetFilter('unread')">Unread <span class="n" id="wai-chip-n" style="display:none;">0</span></span>
+            </div>
+          </div>
+          <div class="wai-list" id="wai-list"></div>
+          <div class="pager" id="wai-pager" style="padding:8px;justify-content:center;"></div>
+        </aside>
+
+        <section class="wai-main">
+          <div class="wai-empty" id="wai-empty">
+            <div class="big">💬</div>
+            <div><b style="color:var(--text-h);">Select a conversation</b><br>Pick a chat on the left to read and reply.</div>
+          </div>
+
+          <div class="wai-thread" id="wai-thread" style="display:none;">
+            <div class="wai-head">
+              <button class="wai-back" onclick="waiBack()">‹</button>
+              <div class="lead-avatar" id="wai-h-avatar">?</div>
+              <div style="min-width:0;flex:1;">
+                <div class="wai-h-name" id="wai-h-name">—</div>
+                <div class="wai-h-sub" id="wai-h-sub"></div>
+              </div>
+              <span id="wai-h-status"></span>
+              <span style="display:flex;align-items:center;gap:6px;font-size:11px;color:var(--text-b);font-weight:600;" title="AI auto-reply for this number">AI
+                <label class="switch" style="width:34px;height:20px;"><input type="checkbox" id="wai-ai-toggle" onchange="waiToggleAI(this.checked)" /><span class="switch-track"><span class="switch-thumb" style="width:14px;height:14px;"></span></span></label>
+              </span>
+              <button class="btn btn-ghost btn-sm" onclick="waiCall()" title="Call this lead">📞</button>
+              <button class="btn btn-ghost btn-sm" onclick="waiOpenLead()">👤 Lead</button>
+            </div>
+
+            <div class="wai-body" id="wai-body"></div>
+
+            <div class="wai-open-note" id="wai-open-note" style="display:none;"></div>
+            <div class="wai-closed" id="wai-closed" style="display:none;">
+              <div class="grow">⚠️ <b>24-hour reply window is closed.</b> <span id="wai-closed-sub"></span> WhatsApp only allows an approved <b>template</b> message now.</div>
+              <button class="btn btn-wa btn-sm" onclick="waiOpenTpl()">📋 Send template</button>
+            </div>
+            <div class="wai-composer" id="wai-composer">
+              <button class="btn btn-ghost btn-sm" id="wai-tpl-btn" style="display:none;" onclick="waiOpenTpl()" title="Send an approved template">📋</button>
+              <textarea id="wai-input" rows="1" placeholder="Type a message" onkeydown="waiKey(event)" oninput="waiGrow(this)"></textarea>
+              <button class="btn btn-wa btn-sm" id="wai-send-btn" onclick="waiSend()">Send ➤</button>
+            </div>
+          </div>
+        </section>
+      </div>
+    </div>
 
     <!-- ═══ PAGE: TEAM ═══ -->
     <div class="page" id="page-team">
@@ -3358,6 +3477,19 @@ body.nav-collapsed .collapse-btn svg { transform: rotate(180deg); }
   </div>
 </div>
 
+<!-- WhatsApp Inbox: send template -->
+<div class="modal-overlay" id="wai-tpl-modal">
+  <div class="modal-box">
+    <div class="modal-title">📋 Send template message</div>
+    <div class="modal-sub" id="wai-tpl-sub">Pick one of your approved Meta templates.</div>
+    <div id="wai-tpl-body"></div>
+    <div class="modal-actions">
+      <button class="btn btn-ghost" onclick="closeModal('wai-tpl-modal')">Cancel</button>
+      <button class="btn btn-wa" id="wai-tpl-send" onclick="waiSendTemplate()" disabled>📋 Send template</button>
+    </div>
+  </div>
+</div>
+
 <div id="toast"></div>
 
 <script>
@@ -4535,6 +4667,8 @@ function showPage(name, navEl) {
   if (name === 'lead-detail') ldOnEnter();
   if (name === 'eva') evOnEnter();
   if (name === 'dialer') dlOnEnter();
+  if (name === 'inbox') waiOnEnter();
+  if (name !== 'inbox') waiStop();
   initRevealAnimations();
 }
 
@@ -4544,7 +4678,7 @@ function showPage(name, navEl) {
 let MY_PERMS = {};
 function can(key) { return myRole === "owner" || !!MY_PERMS[key]; }
 
-const PAGE_PERMS = { leads:'leads', 'lead-detail':'leads', campaigns:'campaigns', 'flow-builder':'campaigns', meetings:'meetings',
+const PAGE_PERMS = { leads:'leads', inbox:'leads', 'lead-detail':'leads', campaigns:'campaigns', 'flow-builder':'campaigns', meetings:'meetings',
   inventory:'inventory', sitevisits:'site_visits', eva:'eva', dialer:'dialer', settings:'settings', team:'__owner', plan:'__owner' };
 function pageAllowed(name) {
   if (myRole === "owner") return true;
@@ -4556,7 +4690,7 @@ function pageAllowed(name) {
 
 function applyMemberNav() {
   const hide = sel => document.querySelectorAll(sel).forEach(el => el.style.display = 'none');
-  if (!MY_PERMS.leads) { hide('.nav-item[onclick*="showPage(\'leads\'"]'); hide('#nav-lead-detail'); }
+  if (!MY_PERMS.leads) { hide('.nav-item[onclick*="showPage(\'leads\'"]'); hide('#nav-lead-detail'); hide('#nav-inbox'); }
   if (!MY_PERMS.leads_data) { hide('.nav-item[href="/leads/scrape"]'); hide('button[onclick*="import-file"]'); hide('button[onclick="exportFilteredLeads()"]'); }
   if (!MY_PERMS.campaigns) hide('#nav-campaigns');
   if (!MY_PERMS.meetings) hide('#nav-meetings');
@@ -4570,6 +4704,7 @@ function applyMemberNav() {
 // Plan feature -> UI element. You can ALSO lock any element by adding data-feature="your_feature_key" in the HTML.
 const FEATURE_GATES = [
   ['#nav-dialer', 'dialer'],
+  ['#nav-inbox', 'whatsapp_bot'],
   ['#nav-meetings', 'meetings'],
   ['#nav-team', 'team_members'],
   ['#nav-inventory', 'inventory'],
@@ -9793,6 +9928,286 @@ function dlCleanup(msg) {
   dlShowInCall(false);
   dlSetState(msg || "Call ended");
 }
+
+/* ════════════════════════════════════════════════
+   WHATSAPP INBOX
+════════════════════════════════════════════════ */
+const WAI = { convos: [], page: 1, pages: 1, total: 0, filter: "all", q: "", active: null, thread: null,
+  sig: "", listTimer: null, threadTimer: null, searchTimer: null, listSeq: 0 };
+const waiEl = id => document.getElementById(id);
+
+function waiTimeLabel(iso) {
+  const d = ldDt(iso); if (!d) return "";
+  const now = new Date();
+  if (d.toDateString() === now.toDateString()) return d.toLocaleTimeString([], {hour: "2-digit", minute: "2-digit"});
+  const y = new Date(now); y.setDate(now.getDate() - 1);
+  if (d.toDateString() === y.toDateString()) return "Yesterday";
+  return d.toLocaleDateString([], {day: "2-digit", month: "short"});
+}
+function waiDayLabel(d) {
+  const now = new Date();
+  if (d.toDateString() === now.toDateString()) return "Today";
+  const y = new Date(now); y.setDate(now.getDate() - 1);
+  if (d.toDateString() === y.toDateString()) return "Yesterday";
+  return d.toLocaleDateString([], {weekday: "long", day: "numeric", month: "long"});
+}
+
+function waiOnEnter() {
+  waiStop();
+  waiLoadList();
+  WAI.listTimer = setInterval(() => waiLoadList(true), 8000);
+  WAI.threadTimer = setInterval(() => { if (WAI.active && !document.hidden) waiLoadThread(WAI.active, true); }, 6000);
+}
+function waiStop() {
+  clearInterval(WAI.listTimer); clearInterval(WAI.threadTimer);
+  WAI.listTimer = WAI.threadTimer = null;
+}
+
+/* ── conversation list ── */
+async function waiLoadList(silent) {
+  if (silent && document.hidden) return;
+  const my = ++WAI.listSeq;
+  const p = new URLSearchParams({ page: WAI.page });
+  if (WAI.q) p.set("q", WAI.q);
+  if (WAI.filter === "unread") p.set("filter", "unread");
+  try {
+    const d = await evApi("/api/wa-inbox?" + p.toString());
+    if (my !== WAI.listSeq) return;
+    WAI.convos = d.conversations || [];
+    WAI.total = d.total || 0; WAI.pages = d.pages || 1; WAI.page = d.page || 1;
+    waiSetBadge(d.unread_total || 0);
+    waiRenderList();
+  } catch (e) { if (!silent) showToast(e.message, "error"); }
+}
+
+function waiSetBadge(n) {
+  const b = waiEl("inbox-badge");
+  if (b) { b.style.display = n > 0 ? "inline-block" : "none"; b.textContent = n > 99 ? "99+" : n; }
+  const c = waiEl("wai-chip-n");
+  if (c) { c.style.display = n > 0 ? "inline" : "none"; c.textContent = n > 99 ? "99+" : n; }
+}
+async function waiLoadBadge() {
+  try {
+    const d = await (await fetch("/api/wa-inbox/unread-count")).json();
+    if (typeof d.count === "number") waiSetBadge(d.count);
+  } catch (e) { /* silent */ }
+}
+
+function waiRenderList() {
+  const box = waiEl("wai-list");
+  if (!WAI.convos.length) {
+    box.innerHTML = `<div class="empty-state" style="padding:40px 16px;font-size:12.5px;">${
+      WAI.filter === "unread" ? "No unread conversations 🎉"
+      : (WAI.q ? "No conversations match your search."
+      : "No conversations yet. Leads show up here once you message them or they message you on WhatsApp.")}</div>`;
+    waiEl("wai-pager").innerHTML = "";
+    return;
+  }
+  box.innerHTML = WAI.convos.map(c => {
+    const unread = c.lead_id === WAI.active ? 0 : (c.unread || 0);
+    const lock = (c.meta && !c.window_open) ? `<span title="24-hour window closed — template needed" style="font-size:10px;">🔒</span>` : "";
+    return `<div class="wai-item ${c.lead_id === WAI.active ? "active" : ""} ${unread ? "unread" : ""}" onclick="waiOpen('${c.lead_id}')">
+      <div class="lead-avatar" style="width:42px;height:42px;font-size:15px;">${esc(((c.name || "?").trim()[0] || "?").toUpperCase())}</div>
+      <div style="min-width:0;flex:1;">
+        <div class="wai-row"><span class="wai-name">${esc(c.name)}</span><span class="wai-time">${lock} ${esc(waiTimeLabel(c.last_at))}</span></div>
+        <div class="wai-row"><span class="wai-prev">${c.last_direction === "out" ? "✓ " : ""}${esc(c.last_text || "")}</span>${unread ? `<span class="wai-badge">${unread}</span>` : ""}</div>
+      </div></div>`;
+  }).join("");
+  waiEl("wai-pager").innerHTML = pagerHtml(WAI.page, WAI.pages, "waiGoPage");
+}
+function waiGoPage(n) { if (n < 1 || n > WAI.pages || n === WAI.page) return; WAI.page = n; waiLoadList(); }
+function waiSetFilter(f) {
+  WAI.filter = f; WAI.page = 1;
+  waiEl("wai-chip-all").classList.toggle("active", f === "all");
+  waiEl("wai-chip-unread").classList.toggle("active", f === "unread");
+  waiLoadList();
+}
+function waiOnSearch() {
+  clearTimeout(WAI.searchTimer);
+  WAI.searchTimer = setTimeout(() => { WAI.q = waiEl("wai-search").value.trim(); WAI.page = 1; waiLoadList(); }, 300);
+}
+
+/* ── open a conversation ── */
+function waiOpen(id) {
+  WAI.active = id; WAI.sig = ""; WAI.thread = null;
+  waiEl("wai-empty").style.display = "none";
+  waiEl("wai-thread").style.display = "flex";
+  waiEl("wai-wrap").classList.add("wai-open");
+  waiEl("wai-body").innerHTML = `<div class="empty-state" style="padding:30px;font-size:12.5px;">Loading…</div>`;
+  waiEl("wai-input").value = ""; waiGrow(waiEl("wai-input"));
+  waiRenderList();
+  waiLoadThread(id, false);
+}
+function waiBack() {
+  WAI.active = null; WAI.thread = null;
+  waiEl("wai-wrap").classList.remove("wai-open");
+  waiEl("wai-thread").style.display = "none";
+  waiEl("wai-empty").style.display = "flex";
+  waiRenderList();
+}
+
+async function waiLoadThread(id, silent) {
+  try {
+    const d = await evApi(`/api/wa-inbox/${id}`);
+    if (WAI.active !== id) return;
+    WAI.thread = d;
+    waiRenderThread();
+    const c = WAI.convos.find(x => x.lead_id === id);
+    if (c && c.unread) { c.unread = 0; waiRenderList(); waiLoadBadge(); }
+  } catch (e) { if (!silent) showToast(e.message, "error"); }
+}
+
+function waiRenderThread() {
+  const d = WAI.thread; if (!d) return;
+  const L = d.lead;
+  waiEl("wai-h-avatar").textContent = ((L.name || "?").trim()[0] || "?").toUpperCase();
+  waiEl("wai-h-name").textContent = L.name || L.phone;
+  waiEl("wai-h-sub").textContent = [L.phone, L.business_name].filter(Boolean).join(" · ");
+  waiEl("wai-h-status").innerHTML = ldStatusPill(L.status || "pending");
+  waiEl("wai-ai-toggle").checked = !L.ai_disabled;
+
+  // composer state (24h window — Meta Official API only)
+  const closed = d.meta && !d.window_open;
+  waiEl("wai-closed").style.display = closed ? "flex" : "none";
+  waiEl("wai-composer").style.display = closed ? "none" : "flex";
+  waiEl("wai-tpl-btn").style.display = d.meta ? "inline-flex" : "none";
+  const note = waiEl("wai-open-note");
+  if (d.meta && d.window_open) { note.style.display = "block"; note.textContent = `🟢 24-hour window open — about ${d.hours_left}h left to reply freely.`; }
+  else note.style.display = "none";
+  if (closed) {
+    waiEl("wai-closed-sub").textContent = d.last_inbound_at ? `Last message from the lead: ${ldFmt(d.last_inbound_at)}.` : "This lead hasn't messaged you on this number yet.";
+  }
+
+  // re-draw messages only when something changed (keeps scroll position stable)
+  const msgs = d.messages || [];
+  const last = msgs.length ? msgs[msgs.length - 1].created_at : "";
+  const sig = msgs.length + "|" + last + "|" + closed;
+  if (sig === WAI.sig) return;
+  const body = waiEl("wai-body");
+  const first = WAI.sig === "";
+  const nearBottom = body.scrollHeight - body.scrollTop - body.clientHeight < 120;
+  WAI.sig = sig;
+
+  let lastDay = "";
+  body.innerHTML = msgs.length ? msgs.map(m => {
+    const dt = ldDt(m.created_at);
+    const day = dt ? dt.toDateString() : "";
+    let sep = "";
+    if (day && day !== lastDay) { lastDay = day; sep = `<div class="wai-day"><span>${esc(waiDayLabel(dt))}</span></div>`; }
+    const time = dt ? dt.toLocaleTimeString([], {hour: "2-digit", minute: "2-digit"}) : "";
+    return sep + `<div class="wai-msg ${m.direction === "out" ? "out" : "in"}">${esc(m.text)}<div class="wai-meta">${m.direction === "out" && m.ai ? "🤖 " : ""}${time}${m.direction === "out" ? " ✓" : ""}</div></div>`;
+  }).join("") : `<div class="empty-state" style="padding:30px;font-size:12.5px;">No messages yet.</div>`;
+  if (first || nearBottom) body.scrollTop = body.scrollHeight;
+}
+
+/* ── send text ── */
+function waiGrow(el) { el.style.height = "auto"; el.style.height = Math.min(el.scrollHeight, 120) + "px"; }
+function waiKey(e) { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); waiSend(); } }
+
+async function waiSend() {
+  const inp = waiEl("wai-input"), msg = inp.value.trim();
+  if (!msg || !WAI.active) return;
+  const id = WAI.active, btn = waiEl("wai-send-btn");
+  btn.disabled = true;
+  try {
+    const res = await fetch(`/api/leads/${id}/send-whatsapp`, {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({message: msg})});
+    const data = await res.json();
+    if (res.status === 402 && data.plan_blocked) { showPlanBlockedModal(data); return; }
+    if (res.status === 409 && data.window_closed) {
+      showToast("24-hour window closed — send a template instead.", "error");
+      await waiLoadThread(id, true); return;
+    }
+    if (!res.ok) throw new Error(data.error || "Send failed");
+    inp.value = ""; waiGrow(inp);
+    await waiLoadThread(id, true);
+    waiLoadList(true);
+  } catch (err) { showToast(err.message, "error"); }
+  finally { btn.disabled = false; inp.focus(); }
+}
+
+/* ── header actions ── */
+async function waiToggleAI(enabled) {
+  if (!WAI.active) return;
+  try {
+    const res = await fetch(`/api/leads/${WAI.active}/ai-toggle`, {method: "PATCH", headers: {"Content-Type": "application/json"}, body: JSON.stringify({ai_disabled: !enabled})});
+    if (!res.ok) throw new Error("Could not update AI setting");
+    if (WAI.thread) WAI.thread.lead.ai_disabled = !enabled;
+    showToast(enabled ? "AI auto-reply enabled ✓" : "AI auto-reply muted 🔕", "success");
+  } catch (err) { waiEl("wai-ai-toggle").checked = !enabled; showToast(err.message, "error"); }
+}
+function waiCall() { if (WAI.active) quickCallLead(WAI.active); }
+function waiOpenLead() { if (WAI.active) openLeadDetail(WAI.active); }
+
+/* ── template sending (when the 24h window is closed) ── */
+function waiCurTpl() {
+  const sel = waiEl("wai-tpl-select"), v = sel ? sel.value : "";
+  if (!v || !WAI.thread) return null;
+  const cut = v.lastIndexOf("|"), name = v.slice(0, cut), lang = v.slice(cut + 1);
+  return (WAI.thread.templates || []).find(t => t.name === name && t.language === lang) || null;
+}
+function waiOpenTpl() {
+  const d = WAI.thread; if (!d) return;
+  const tpls = d.templates || [];
+  waiEl("wai-tpl-send").disabled = true;
+  waiEl("wai-tpl-sub").textContent = `Sending to ${d.lead.name || d.lead.phone}. Variables accept fixed text or merge tags like {{name}}.`;
+  waiEl("wai-tpl-body").innerHTML = tpls.length ? `
+    <div class="form-row"><label>Approved template</label>
+      <select class="form-input" id="wai-tpl-select" onchange="waiTplChanged()">
+        <option value="">— Select template —</option>
+        ${tpls.map(t => `<option value="${esc(t.name)}|${esc(t.language)}">${esc(t.name)} · ${esc(t.language)}</option>`).join("")}
+      </select></div>
+    <div id="wai-tpl-fields"></div>`
+    : `<div class="ev-hint">No approved templates found. Go to Settings → WhatsApp Integration → <b>Sync from Meta</b> (or create one).</div>`;
+  waiEl("wai-tpl-modal").classList.add("open");
+}
+function waiTplChanged() {
+  const t = waiCurTpl(), f = waiEl("wai-tpl-fields");
+  waiEl("wai-tpl-send").disabled = !t;
+  if (!t) { f.innerHTML = ""; return; }
+  let h = t.body_text ? `<div class="vars-hint" style="white-space:pre-wrap;background:var(--bg-hover);padding:8px;border-radius:8px;margin-bottom:10px;">${esc(t.body_text)}</div>` : "";
+  if (["image", "video", "document"].includes(t.header_format)) {
+    h += `<div class="form-row"><label>Header ${esc(t.header_format)} URL (public https link)</label><input class="form-input" id="wai-tpl-hurl" placeholder="https://…"></div>`;
+  } else if (t.header_format === "text" && t.header_has_var) {
+    h += `<div class="form-row"><label>Header text variable</label><input class="form-input" id="wai-tpl-hvar"></div>`;
+  }
+  for (let k = 1; k <= (t.body_var_count || 0); k++) {
+    h += `<div class="form-row"><label>Variable &#123;&#123;${k}&#125;&#125;</label><input class="form-input wai-tpl-bv" placeholder="e.g. &#123;&#123;name&#125;&#125; or fixed text"></div>`;
+  }
+  if (t.button_var) h += `<div class="form-row"><label>URL button variable</label><input class="form-input" id="wai-tpl-btnvar"></div>`;
+  f.innerHTML = h;
+}
+async function waiSendTemplate() {
+  const t = waiCurTpl();
+  if (!t || !WAI.active) { showToast("Select a template first", "error"); return; }
+  const val = id => { const el = waiEl(id); return el ? el.value.trim() : ""; };
+  const tpl = {
+    name: t.name, language: t.language, header_type: t.header_format || "",
+    header_url: val("wai-tpl-hurl"), header_var: val("wai-tpl-hvar"),
+    body_vars: Array.from(document.querySelectorAll(".wai-tpl-bv")).map(x => x.value.trim()),
+    button_var: val("wai-tpl-btnvar"),
+  };
+  if (tpl.body_vars.some(x => !x)) { showToast("Fill in all template variables", "error"); return; }
+  if (["image", "video", "document"].includes(t.header_format) && !tpl.header_url) { showToast("Header media URL is required", "error"); return; }
+  if (t.header_format === "text" && t.header_has_var && !tpl.header_var) { showToast("Header variable is required", "error"); return; }
+  if (t.button_var && !tpl.button_var) { showToast("URL button variable is required", "error"); return; }
+  const id = WAI.active, btn = waiEl("wai-tpl-send");
+  btn.disabled = true; const old = btn.textContent; btn.textContent = "Sending…";
+  try {
+    const res = await fetch(`/api/leads/${id}/send-whatsapp`, {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({template: tpl})});
+    const data = await res.json();
+    if (res.status === 402 && data.plan_blocked) { closeModal("wai-tpl-modal"); showPlanBlockedModal(data); return; }
+    if (!res.ok) throw new Error(data.error || "Send failed");
+    closeModal("wai-tpl-modal");
+    showToast("Template sent ✓", "success");
+    await waiLoadThread(id, true);
+    waiLoadList(true);
+  } catch (err) { showToast(err.message, "error"); }
+  finally { btn.disabled = false; btn.textContent = old; }
+}
+
+/* sidebar unread badge — works even when the inbox page isn't open */
+waiLoadBadge();
+setInterval(() => { if (!document.hidden) waiLoadBadge(); }, 30000);
 
 document.querySelectorAll('.modal-overlay').forEach(overlay => {
   overlay.addEventListener('click', e => { if (e.target === overlay) overlay.classList.remove('open'); });
