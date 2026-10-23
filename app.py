@@ -11627,6 +11627,10 @@ def run_deferred_call_summary(call_id: str):
     history = call_history_digest(owner_id, call_doc.get("lead_id", ""), exclude_oid=oid)
     summary = summarize_call(call_doc.get("transcript") or [], lead_ctx, agent, history=history)
 
+    # Follow-up calls are only scheduled if this agent has "Auto follow-up calls" turned ON
+    if not (agent or {}).get("auto_followup_calls"):
+        summary["followup_required"] = False
+
     update = {
         "summary": summary["summary"], "outcome": summary["outcome"],
         "followup_required": summary["followup_required"], "followup_done": False,
@@ -12290,6 +12294,7 @@ def init_eva(app, db, users_col, leads_col):
             "cloned_voice_id": a.get("cloned_voice_id", ""),
             "min_duration_secs": a.get("min_duration_secs", 20), "max_duration_secs": a.get("max_duration_secs", 180),
             "auto_call_new_leads": bool(a.get("auto_call_new_leads", False)),
+            "auto_followup_calls": bool(a.get("auto_followup_calls", False)),
             "office_hours_enabled": bool(a.get("office_hours_enabled", False)),
             "office_hours_start": a.get("office_hours_start", "09:00"),
             "office_hours_end": a.get("office_hours_end", "18:00"),
@@ -12384,6 +12389,7 @@ def init_eva(app, db, users_col, leads_col):
             "max_duration_secs": int(data.get("max_duration_secs", 180) or 180),
             "whatsapp_details": (data.get("whatsapp_details") or "").strip(),
             "auto_call_new_leads": bool(data.get("auto_call_new_leads", False)),
+            "auto_followup_calls": bool(data.get("auto_followup_calls", False)),
             "office_hours_enabled": bool(data.get("office_hours_enabled", False)),
             "office_hours_start": (data.get("office_hours_start") or "09:00").strip(),
             "office_hours_end": (data.get("office_hours_end") or "18:00").strip(),
@@ -12439,6 +12445,8 @@ def init_eva(app, db, users_col, leads_col):
             update["max_duration_secs"] = int(data["max_duration_secs"] or 180)
         if "auto_call_new_leads" in data:
             update["auto_call_new_leads"] = bool(data["auto_call_new_leads"])
+        if "auto_followup_calls" in data:
+            update["auto_followup_calls"] = bool(data["auto_followup_calls"])
         if "office_hours_enabled" in data:
             update["office_hours_enabled"] = bool(data["office_hours_enabled"])
         if "office_hours_start" in data:
@@ -13414,6 +13422,8 @@ def init_eva(app, db, users_col, leads_col):
                     continue
                 if not (lead and agent and voip):
                     continue
+                if not agent.get("auto_followup_calls"):
+                    continue   # toggle is OFF for this agent -> never place a follow-up call
                 place_outbound_call(owner_id, lead, agent, voip, campaigns_col, calls_col, campaign_id=call_doc.get("campaign_id"))
  
     if RUN_WORKERS:

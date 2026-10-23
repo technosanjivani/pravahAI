@@ -1823,6 +1823,13 @@ body.nav-collapsed .collapse-btn svg { transform: rotate(180deg); }
                     <label class="ev-check-card"><input type="checkbox" id="ev-a-ch-email"><span>📧 Email<span class="ev-hint">AI-drafted campaign emails use this agent's prompt</span></span></label>
                   </div>
                 </div>
+
+                                <div class="st-section">
+                  <div class="st-subtitle">Follow-up calls</div>
+                  <div style="margin-top:10px;">
+                    <label class="ev-check-card"><input type="checkbox" id="ev-a-followup"><span>🔁 Auto follow-up calls<span class="ev-hint">When ON, if a call ends with "call again later" (e.g. lead asked for a callback), Eva schedules a follow-up call and places it automatically (inside the send window). When OFF, no follow-up calls are scheduled or made for this agent.</span></span></label>
+                  </div>
+                </div>
                 <div class="st-section">
                   <div class="st-subtitle">Tasks</div>
                   <div style="display:flex;flex-direction:column;gap:10px;margin-top:10px;">
@@ -5920,7 +5927,7 @@ function currentImportMapping() {
 function validateImportMapping() {
   const mapping = currentImportMapping();
   const values = Object.values(mapping);
-  const ok = values.includes("name") && values.includes("phone");
+  const ok = values.includes("phone");   // ONLY Phone is required, Name can be "Don't import"
   document.getElementById("im-confirm-btn").disabled = !ok;
   return ok;
 }
@@ -8681,6 +8688,7 @@ function evFillAgentCard(a) {
   set('ev-a-min', a ? a.min_duration_secs : 20);
   set('ev-a-max', a ? a.max_duration_secs : 180);
   evEl('ev-a-autocall').checked = a ? !!a.auto_call_new_leads : false;
+  evEl('ev-a-followup').checked = a ? !!a.auto_followup_calls : false;
   evEl('ev-a-hours-on').checked = a ? !!a.office_hours_enabled : false;
   set('ev-a-hours-start', a ? (a.office_hours_start || '09:00') : '09:00');
   set('ev-a-hours-end', a ? (a.office_hours_end || '18:00') : '18:00');
@@ -8819,6 +8827,7 @@ async function evSaveAgent() {
     min_duration_secs: parseInt(evEl('ev-a-min').value || '20'),
     max_duration_secs: parseInt(evEl('ev-a-max').value || '180'),
     auto_call_new_leads: evEl('ev-a-autocall').checked,
+    auto_followup_calls: evEl('ev-a-followup').checked,
     office_hours_enabled: evEl('ev-a-hours-on').checked,
     office_hours_start: evEl('ev-a-hours-start').value || '09:00',
     office_hours_end: evEl('ev-a-hours-end').value || '18:00',
