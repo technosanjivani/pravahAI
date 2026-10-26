@@ -122,7 +122,7 @@ TRIGGER_EVENTS = {"lead_added", "call_ended", "status_hot", "status_warm"}
 # off on whichever agent had it before).
 AGENT_CHANNEL_KEYS = ("whatsapp", "voice", "widget", "email")
 DEFAULT_AGENT_CHANNELS = {"whatsapp": False, "voice": True, "widget": True, "email": False}
-DEFAULT_AGENT_TASKS    = {"book_meeting": False, "site_visit": False}
+DEFAULT_AGENT_TASKS    = {"book_meeting": False, "site_visit": False, "send_properties": False}
 # Every language Eva's voice pipeline supports (native-script replies +
 # matching Sarvam TTS voice). "auto" mirrors whatever the lead speaks.
 # --- NEW ---
@@ -7153,6 +7153,9 @@ def api_eva_webhook_inbound_call():
     })
     call_id = str(inserted.inserted_id)
 
+    if call_mode == "ai":
+        # 🧠 incoming steps + past context (requirements, summaries...). The call row was just inserted, so exclude it.
+        agent = apply_call_context(owner_id, lead, agent, direction="inbound", exclude_oid=inserted.inserted_id)
     meeting_ctx = get_meeting_context(owner_id) if call_mode == "ai" else None
     agent_system_prompt = agent.get("system_prompt", "")
     if meeting_ctx:
@@ -7408,6 +7411,7 @@ def api_reschedule_meeting(meeting_id):
         voip = voip_col_.find_one({"owner_id": current_user_id()})
         if agent and voip and voip.get("account_sid") and old.get("lead_phone"):
             reschedule_agent = dict(agent)
+            reschedule_agent["_custom_opening"] = True   # skip first/follow-up context for this short notice call
             reschedule_agent["opening_audio_url"] = ""   # custom opening line -> don't play the pre-recorded greeting
             reschedule_agent["opening_line"] = (
                 f"Hi {{name}}, quick update — your meeting has been moved to {when_str}. "
@@ -11664,6 +11668,20 @@ def run_deferred_call_summary(call_id: str):
                         "text": summary["whatsapp_message"], "ai_generated": True,
                         "created_at": datetime.utcnow(),
                     })
+    # 🏠 agent has "send property details" ON (needs its WhatsApp channel ON) and the lead asked for details
+    try:
+        _tasks = (agent or {}).get("tasks") or {}
+        _chans = (agent or {}).get("channels") or {}
+        if (summary.get("wants_details") and _tasks.get("send_properties") and _chans.get("whatsapp")
+                and lead and lead.get("phone")):
+            _owner = users_col.find_one({"_id": ObjectId(owner_id)}) if ObjectId.is_valid(owner_id or "") else None
+            if _owner:
+                send_property_details_whatsapp(
+                    _owner, lead,
+                    summary.get("property_location") or "", summary.get("property_budget") or "",
+                )
+    except Exception as e:
+        log("PROPERTY-WA", f"failed: {e}")
     try:
         notify_api_callback(call_id)      # push the finished result to the 3rd-party webhook (if one was given)
     except Exception as e:
@@ -11689,10 +11707,176 @@ def call_history_digest(owner_id, lead_id, exclude_oid=None, limit=4):
          "outcome": {"$nin": ["", None, "no_response"]}}
     if exclude_oid:
         q["_id"] = {"$ne": exclude_oid}
+        
     rows = list(db["pravah-calls"].find(q).sort("created_at", -1).limit(limit))
     rows.reverse()
     return [f"{r['created_at']:%d %b %H:%M} · {r.get('outcome','')} · {(r.get('summary') or '')[:200]}" for r in rows]
 
+
+
+# ==================================================================
+# PAST CONTEXT + per-scenario steps (first call / follow-up / incoming)
+# ==================================================================
+PROPERTY_WA_COOLDOWN_HOURS = 6
+
+
+def build_lead_memory(owner_id, lead, exclude_oid=None):
+    """Everything we already know about this lead, kept short on purpose."""
+    mem = {"has_history": False, "requirements": "", "status": "", "digest": [],
+           "unanswered": 0, "whatsapp": [], "meeting": ""}
+    lead_id = str((lead or {}).get("_id") or "")
+    if not lead_id:
+        return mem
+    try:
+        mem["requirements"] = (lead.get("requirements") or "").strip()
+        st = lead.get("status", "pending")
+        mem["status"] = st if st in ("cold", "warm", "hot") else ""
+        mem["digest"] = call_history_digest(owner_id, lead_id, exclude_oid=exclude_oid, limit=3)
+
+        q = {"owner_id": owner_id, "lead_id": lead_id,
+             "call_result": {"$in": ["not_answered", "cut_by_user", "failed"]}}
+        if exclude_oid:
+            q["_id"] = {"$ne": exclude_oid}
+        mem["unanswered"] = db["pravah-calls"].count_documents(q)
+
+        msgs = list(messages_col.find(
+            {"owner_id": owner_id, "lead_id": lead_id, "channel": {"$ne": "widget"}}
+        ).sort("created_at", -1).limit(4))
+        msgs.reverse()
+        mem["whatsapp"] = [f"{'Lead' if m.get('direction') == 'in' else 'You'}: {(m.get('text') or '')[:140]}" for m in msgs]
+
+        mt = meetings_col.find_one(
+            {"owner_id": owner_id, "lead_id": lead_id, "status": "scheduled",
+             "scheduled_at": {"$gte": datetime.utcnow()}},
+            sort=[("scheduled_at", 1)],
+        )
+        if mt:
+            mem["meeting"] = format_ist(mt["scheduled_at"])
+    except Exception as e:
+        log("CALL-CONTEXT", f"memory build failed: {e}")
+    mem["has_history"] = bool(mem["digest"] or mem["requirements"])
+    return mem
+
+
+def build_call_context_block(agent, lead, scenario, mem):
+    """scenario: 'first' | 'followup' | 'incoming'. Returned text is appended to the agent's system prompt."""
+    tasks = agent.get("tasks") or {}
+    chans = agent.get("channels") or {}
+    L = ["=== CALL CONTEXT (private notes for you, never read out like a report) ===",
+         f"CALL SCENARIO: {scenario}"]
+
+    if scenario == "first":
+        L.append("This is the FIRST conversation with this person. Introduce yourself and the reason for the call normally.")
+    elif scenario == "followup":
+        L.append("This is a FOLLOW-UP call: you have already spoken with this person. Do NOT restart the pitch and do NOT "
+                 "re-ask what they already told you. Open by briefly referring to the last conversation, then continue "
+                 "from where it ended.")
+    else:
+        L.append("This is an INCOMING call: the person phoned the business. Never say you are calling them. "
+                 + ("You already know this person - welcome them back and use the past context below." if mem["has_history"] else ""))
+
+    ctx = []
+    if mem["requirements"]:
+        ctx.append("- Requirements they already gave: " + mem["requirements"][:600].replace("\n", "; "))
+    if mem["status"]:
+        ctx.append(f"- Interest level so far: {mem['status']}")
+    if mem["digest"]:
+        ctx.append("- Earlier conversations (oldest first):\n" + "\n".join("   • " + d for d in mem["digest"]))
+    if mem["unanswered"]:
+        ctx.append(f"- We tried calling {mem['unanswered']} time(s) before without a proper answer.")
+    if mem["whatsapp"]:
+        ctx.append("- Recent WhatsApp chat:\n" + "\n".join("   • " + w for w in mem["whatsapp"]))
+    if mem["meeting"]:
+        ctx.append(f"- A meeting is already booked for {mem['meeting']}.")
+    if ctx:
+        L.append("PAST CONTEXT ABOUT THIS PERSON:\n" + "\n".join(ctx))
+        L.append("PAST CONTEXT RULES: never ask again for anything listed above (budget, location, requirement, etc.). "
+                 "At most confirm it quickly, for example 'last time you mentioned X, is that still right?'. Continue the "
+                 "conversation naturally from where it stopped. Never say you are reading notes, a system or a CRM.")
+
+    steps_key = {"first": "first_call_steps", "followup": "followup_steps", "incoming": "incoming_steps"}[scenario]
+    steps = (agent.get(steps_key) or "").strip()[:3000]
+    if steps:
+        L.append("STEPS FOR THIS CALL (written by the business owner - follow them in order, naturally, one step at a "
+                 "time, and skip any step the past context already answers):\n" + steps)
+
+    if tasks.get("send_properties") and chans.get("whatsapp"):
+        L.append("DETAILS RULE: once the person has shared their requirement and asks for details (price, photos, brochure, "
+                 "exact location, availability, more information), never invent or read out specifics. Say in one short "
+                 "sentence that you will send the matching property details on their WhatsApp right after this call, then "
+                 "carry on. If they ask for details before you know their requirement, first ask for the requirement.")
+    else:
+        L.append("DETAILS RULE: once the person has shared their requirement and asks for details (price, photos, brochure, "
+                 "exact location, availability, more information), never invent or read out specifics. Say in one short "
+                 "sentence that our team will share the details with them shortly (never promise a WhatsApp message), then "
+                 "carry on. If they ask for details before you know their requirement, first ask for the requirement.")
+    L.append("=== END CALL CONTEXT ===")
+    return "\n".join(L)
+
+
+def apply_call_context(owner_id, lead, agent, direction="outbound", exclude_oid=None):
+    """Returns a COPY of the agent with the context block appended to system_prompt.
+    Returning leads also lose the generic pre-recorded greeting, so the agent opens the call using the context."""
+    if agent.get("_custom_opening"):
+        return agent
+    mem = build_lead_memory(owner_id, lead, exclude_oid=exclude_oid)
+    scenario = "incoming" if direction == "inbound" else ("followup" if mem["has_history"] else "first")
+    out = dict(agent)
+    out["system_prompt"] = (agent.get("system_prompt") or "").rstrip() + "\n\n" + build_call_context_block(agent, lead, scenario, mem)
+    if mem["has_history"]:
+        out["opening_line"] = ""
+        out["opening_audio_url"] = ""
+        out["opening_audio_text"] = ""
+    return out
+
+
+def send_property_details_whatsapp(owner, lead, location="", budget=""):
+    """Sends matching inventory (view links) to the lead on WhatsApp after a call. Returns (ok, note)."""
+    owner_id = str(owner["_id"])
+    fresh = leads_col.find_one({"_id": lead["_id"]}) or lead
+    sent_at = fresh.get("properties_sent_at")
+    if sent_at and (datetime.utcnow() - sent_at) < timedelta(hours=PROPERTY_WA_COOLDOWN_HOURS):
+        return False, "already sent recently"
+
+    first = ((fresh.get("name") or "").strip().split(" ") or [""])[0]
+    if not first or first.lstrip("+").isdigit():
+        first = "there"
+
+    if is_meta_provider(owner) and not meta_window_info(owner_id, fresh)["open"]:
+        send_push_notification(owner_id, "📋 Property details pending",
+                               f"{fresh.get('name') or 'A lead'} asked for property details but the WhatsApp 24h window is closed - send a template.",
+                               url="/dashboard", tag="pravaah-prop")
+        return False, "meta 24h window closed"
+
+    location = (location or fresh.get("re_location") or "").strip()
+    matched = find_matching_properties(owner_id, budget, location, limit=3) if location else []
+    if matched:
+        lines = [f"Hi {first}, as discussed on our call, here are the options matching your requirement:", ""]
+        for m in matched:
+            url = f"{PRAVAAH_PUBLIC_BASE_URL}/view/{m.get('view_id', '')}"
+            lines.append(f"🏠 {m.get('headline', '')} — {m.get('price', '')} ({m.get('city', '')}) {url}")
+        lines += ["", "Let us know which one you like - our team will be happy to arrange a site visit."]
+        text = "\n".join(lines)
+    else:
+        text = f"Hi {first}, thanks for your time on the call. Our team will share the best matching options with you shortly."
+        send_push_notification(owner_id, "📋 No inventory match",
+                               f"{fresh.get('name') or 'A lead'} asked for property details (location: {location or 'unknown'}) - no matching listing found.",
+                               url="/dashboard", tag="pravaah-prop")
+
+    res = send_whatsapp_dispatch(owner, fresh.get("phone", ""), text)
+    if not res.get("success"):
+        log("PROPERTY-WA", f"send failed: {res.get('error')}")
+        return False, res.get("error", "send failed")
+    messages_col.insert_one({
+        "owner_id": owner_id, "lead_id": str(fresh["_id"]), "direction": "out",
+        "channel": (owner.get("integrations", {}) or {}).get("active_provider", "evo"),
+        "text": text, "ai_generated": True, "created_at": datetime.utcnow(),
+    })
+    leads_col.update_one({"_id": fresh["_id"]}, {"$set": {"properties_sent_at": datetime.utcnow()}})
+    send_push_notification(owner_id, "🏠 Property details sent",
+                           f"{len(matched)} option(s) sent to {fresh.get('name') or 'the lead'} on WhatsApp",
+                           url="/dashboard", tag="pravaah-prop")
+    return True, "sent"
 
 def summarize_call(transcript, lead, agent=None, history=None):
     convo = "\n".join(f"{t.get('role')}: {t.get('text')}" for t in (transcript or []))
@@ -11712,7 +11896,11 @@ def summarize_call(transcript, lead, agent=None, history=None):
         '"send_whatsapp": true or false — true only if the lead explicitly asked to receive '
         'information/details/pricing over WhatsApp, '
         '"whatsapp_message": "" or a short WhatsApp-ready message with the requested details, '
-        '"requirements": "plain-text list of the lead\'s requirements"}. '
+        '"requirements": "plain-text list of the lead\'s requirements", '
+        '"wants_details": true or false — true only if the lead asked for details, options, prices, brochure, '
+        'location or photos of properties/products during THIS call, '
+        '"property_location": "city or area the lead wants (this call or saved requirements), else empty", '
+        '"property_budget": "budget the lead mentioned, else empty"}. '
         "RULE: lead_status must reflect the lead's CURRENT interest. Judge mainly THIS call. "
         "If earlier calls were a refusal but THIS call shows interest, raise the status (warm/hot). "
         "If THIS call is a clear refusal, set cold even if earlier calls were positive. "
@@ -11741,6 +11929,7 @@ def summarize_call(transcript, lead, agent=None, history=None):
             "lead_status": lead.get("status", "cold"), "ai_score": lead.get("ai_score", 0),
             "followup_required": False, "followup_hours": 24,
             "send_whatsapp": False, "whatsapp_message": "", "requirements": prev_req,
+            "wants_details": False, "property_location": "", "property_budget": "",
         }
     d = result["data"]
     lead_status = d.get("lead_status", "cold")
@@ -11764,6 +11953,9 @@ def summarize_call(transcript, lead, agent=None, history=None):
         "send_whatsapp": bool(d.get("send_whatsapp", False)),
         "whatsapp_message": (d.get("whatsapp_message") or "").strip(),
         "requirements": req,
+        "wants_details": bool(d.get("wants_details", False)),
+        "property_location": str(d.get("property_location") or "").strip()[:80],
+        "property_budget": str(d.get("property_budget") or "").strip()[:80],
     } 
 
 def request_call_from_eva(call_id, to_number, twilio_creds, agent, lead, owner_id=None):
@@ -12097,6 +12289,8 @@ def place_outbound_call(owner_id, lead, agent, voip, campaigns_col, calls_col, c
         agent = dict(agent)
         _agent_max = int(agent.get("max_duration_secs", 180) or 180)
         agent["max_duration_secs"] = max(30, min(_agent_max, int(_min_avail * 60)))
+        # 🧠 first call steps / follow-up steps + everything we already know about this lead
+        agent = apply_call_context(owner_id, lead, agent, direction="outbound")
 
     call_doc = {
         "owner_id": owner_id, "campaign_id": campaign_id,
@@ -12290,6 +12484,9 @@ def init_eva(app, db, users_col, leads_col):
             "gender": a.get("gender", "female"), "language": a.get("language", "auto"),
             "speaker": a.get("speaker", ""), "opening_line": a.get("opening_line", ""),
             "whatsapp_details": a.get("whatsapp_details", ""),
+            "first_call_steps": a.get("first_call_steps", ""),
+            "followup_steps": a.get("followup_steps", ""),
+            "incoming_steps": a.get("incoming_steps", ""),
             "voice_clone_id": a.get("voice_clone_id", ""),
             "cloned_voice_id": a.get("cloned_voice_id", ""),
             "min_duration_secs": a.get("min_duration_secs", 20), "max_duration_secs": a.get("max_duration_secs", 180),
@@ -12377,6 +12574,8 @@ def init_eva(app, db, users_col, leads_col):
         tasks = dict(DEFAULT_AGENT_TASKS)
         if isinstance(data.get("tasks"), dict):
             tasks.update({k: bool(v) for k, v in data["tasks"].items() if k in DEFAULT_AGENT_TASKS})
+        if tasks.get("send_properties") and not channels.get("whatsapp"):
+            return jsonify({"error": "Turn on the WhatsApp channel for this agent to send property details on WhatsApp"}), 400
 
         doc = {
             "owner_id": current_user_id(), "name": name,
@@ -12388,6 +12587,9 @@ def init_eva(app, db, users_col, leads_col):
             "min_duration_secs": int(data.get("min_duration_secs", 20) or 20),
             "max_duration_secs": int(data.get("max_duration_secs", 180) or 180),
             "whatsapp_details": (data.get("whatsapp_details") or "").strip(),
+            "first_call_steps": (data.get("first_call_steps") or "").strip()[:4000],
+            "followup_steps": (data.get("followup_steps") or "").strip()[:4000],
+            "incoming_steps": (data.get("incoming_steps") or "").strip()[:4000],
             "auto_call_new_leads": bool(data.get("auto_call_new_leads", False)),
             "auto_followup_calls": bool(data.get("auto_followup_calls", False)),
             "office_hours_enabled": bool(data.get("office_hours_enabled", False)),
@@ -12423,7 +12625,8 @@ def init_eva(app, db, users_col, leads_col):
             return jsonify({"error": "Invalid agent id"}), 400
         data = request.get_json(silent=True) or {}
         update = {"updated_at": datetime.utcnow()}
-        for f in ("name", "system_prompt", "speaker", "opening_line", "whatsapp_details"):
+        for f in ("name", "system_prompt", "speaker", "opening_line", "whatsapp_details",
+                  "first_call_steps", "followup_steps", "incoming_steps"):
             if f in data:
                 update[f] = (data.get(f) or "").strip()
         if data.get("gender") in ("male", "female"):
@@ -12470,8 +12673,14 @@ def init_eva(app, db, users_col, leads_col):
             update["tasks"] = new_tasks
 
         before = agents_col.find_one({"_id": oid, "owner_id": current_user_id()})
+        if not before:
+            return jsonify({"error": "Agent not found"}), 404
+        _eff_ch = dict(DEFAULT_AGENT_CHANNELS); _eff_ch.update(before.get("channels") or {}); _eff_ch.update(update.get("channels") or {})
+        _eff_tk = dict(DEFAULT_AGENT_TASKS);    _eff_tk.update(before.get("tasks") or {});    _eff_tk.update(update.get("tasks") or {})
+        if _eff_tk.get("send_properties") and not _eff_ch.get("whatsapp"):
+            return jsonify({"error": "Turn on the WhatsApp channel for this agent to send property details on WhatsApp"}), 400
         result = agents_col.update_one({"_id": oid, "owner_id": current_user_id()}, {"$set": update})
-        if result.matched_count == 0 or not before:
+        if result.matched_count == 0:
             return jsonify({"error": "Agent not found"}), 404
         if new_channels is not None:
             enforce_single_channel_owner(current_user_id(), oid, new_channels)
