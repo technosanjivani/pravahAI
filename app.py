@@ -3604,6 +3604,37 @@ def execute_campaign_for_lead(campaign, lead, user, owner_id):
 
             current_id = _find_next_node(edges_by_source, current_id)
 
+        elif node_type == "whatsapp_media":
+            phone = lead.get("phone", "")
+            if not phone:
+                _log_execution(owner_id, campaign_id, lead_id, lead.get("name", ""), current_id, "failed", "whatsapp", "Lead has no phone number")
+                _bump_campaign_stat(campaign["_id"], "failed")
+            elif not data.get("media_url"):
+                _log_execution(owner_id, campaign_id, lead_id, lead.get("name", ""), current_id, "failed", "whatsapp", "No media selected in this step")
+                _bump_campaign_stat(campaign["_id"], "failed")
+            elif is_meta_provider(user):
+                _log_execution(owner_id, campaign_id, lead_id, lead.get("name", ""), current_id, "failed", "whatsapp",
+                               "Media steps need 1-Click WhatsApp (QR) as the active sender")
+                _bump_campaign_stat(campaign["_id"], "failed")
+            else:
+                # 🛡️ same SAFE SENDING as text steps: send window + not paused + daily cap + 25 per turn + random gaps/rests
+                wait_for_wa_slot(owner_id, window, campaign["_id"])
+                if not _flow_still_allowed(campaign):
+                    raise CampaignStopped()
+                send_result = send_media_node(user, phone, lead, data)
+                if send_result.get("success"):
+                    messages_col.insert_one({
+                        "owner_id": owner_id, "lead_id": lead_id, "direction": "out", "channel": "wbapi",
+                        "text": send_result.get("sent_text", "[Media]"), "created_at": datetime.utcnow(),
+                    })
+                    _log_execution(owner_id, campaign_id, lead_id, lead.get("name", ""), current_id, "sent", "whatsapp")
+                    _bump_campaign_stat(campaign["_id"], "sent")
+                else:
+                    _log_execution(owner_id, campaign_id, lead_id, lead.get("name", ""), current_id, "failed", "whatsapp", send_result.get("error", "Send failed"))
+                    _bump_campaign_stat(campaign["_id"], "failed")
+
+            current_id = _find_next_node(edges_by_source, current_id)
+
         elif node_type == "email":
             wait_for_send_window(window, campaigns_col, campaign["_id"])
             provider = data.get("provider") or "default"
@@ -7710,6 +7741,113 @@ def api_delete_campaign(campaign_id):
     return jsonify({"deleted": True})
 
 
+# ==================================================================
+# WHATSAPP MEDIA STEP (campaign node "whatsapp_media") — Wirebase Developer API
+# ==================================================================
+CAMPAIGN_MEDIA_EXT = {
+    "jpg": "image", "jpeg": "image", "png": "image", "webp": "image",
+    "mp4": "video", "3gp": "video",
+    "pdf": "document", "doc": "document", "docx": "document", "xls": "document",
+    "xlsx": "document", "ppt": "document", "pptx": "document", "txt": "document", "csv": "document",
+}
+CAMPAIGN_MEDIA_MAX_MB = {"image": 5, "video": 16, "document": 25}
+
+
+def wbapi_send_media(instance_id, to_number, media_type, url, caption="", filename=""):
+    """POST {base}/api/v1/developer/instances/<id>/messages  (type: image | video | document)."""
+    base = os.getenv("WIREBASE_DEV_BASE_URL", "").rstrip("/")
+    secret = os.getenv("WIREBASE_APP_SECRET", "")
+    if not (base and secret):
+        return {"success": False, "error": "1-Click WhatsApp is not configured on the server"}
+    if base.endswith("/api/v1/developer"):
+        base = base[:-len("/api/v1/developer")]
+    payload = {"to": str(to_number).lstrip("+"), "type": media_type, "url": url}
+    if caption:
+        payload["caption"] = caption[:1024]
+    if media_type == "document" and filename:
+        payload["filename"] = filename
+    try:
+        r = requests.post(
+            f"{base}/api/v1/developer/instances/{instance_id}/messages",
+            headers={"Authorization": f"Bearer {secret}", "Content-Type": "application/json"},
+            json=payload, timeout=60,
+        )
+    except requests.exceptions.RequestException as e:
+        return {"success": False, "error": f"Could not reach Wirebase: {e}"}
+    try:
+        body = r.json()
+    except ValueError:
+        body = {}
+    if r.status_code >= 400:
+        msg = (body.get("error") or body.get("message")) if isinstance(body, dict) else None
+        if isinstance(msg, dict):
+            msg = msg.get("message")
+        return {"success": False, "error": msg or f"Wirebase returned HTTP {r.status_code}", "status_code": r.status_code}
+    return {"success": True, "raw": body}
+
+
+def send_media_node(user, phone, lead, node_data, caption_prefix=""):
+    """Sends one campaign 'WhatsApp Media' step. Only the 1-Click (QR) sender supports media."""
+    creds = (user or {}).get("integrations", {}) or {}
+    if is_meta_provider(user):
+        return {"success": False, "error": "Media steps need 1-Click WhatsApp (QR) as the active sender - Meta Official API is active"}
+    instance_id = creds.get("wbapi_instance_id", "")
+    if not instance_id:
+        return {"success": False, "error": "WhatsApp is not connected - open Settings > WhatsApp Integration and scan the QR code"}
+    url = (node_data.get("media_url") or "").strip()
+    mtype = node_data.get("media_type") or ""
+    if not url or mtype not in ("image", "video", "document"):
+        return {"success": False, "error": "No media selected in this step"}
+    to_number = wbapi_phone_format(phone)
+    if not to_number:
+        return {"success": False, "error": "Invalid phone number"}
+    caption = render_template_vars(node_data.get("caption", "") or "", lead or {}).strip()
+    if caption_prefix:
+        caption = (caption_prefix + caption).strip()
+    res = wbapi_send_media(instance_id, to_number, mtype, url, caption, node_data.get("media_name", ""))
+    if res.get("success"):
+        label = {"image": "Image", "video": "Video", "document": "Document"}[mtype]
+        res["sent_text"] = f"[{label}] {caption}".strip()
+        res["caption"] = caption
+    return res
+
+
+@app.route("/api/campaigns/upload-media", methods=["POST"])
+@login_required
+@owner_required
+@limiter.limit("60 per hour")
+def api_upload_campaign_media():
+    f = request.files.get("file")
+    if not f or not f.filename:
+        return jsonify({"error": "No file selected"}), 400
+    ext = f.filename.rsplit(".", 1)[-1].lower() if "." in f.filename else ""
+    mtype = CAMPAIGN_MEDIA_EXT.get(ext)
+    if not mtype:
+        return jsonify({"error": "Unsupported file. Use JPG, PNG, WEBP, MP4, 3GP, PDF, DOC/DOCX, XLS/XLSX, PPT/PPTX, TXT or CSV"}), 400
+    f.stream.seek(0, os.SEEK_END)
+    size = f.stream.tell()
+    f.stream.seek(0)
+    if size <= 0:
+        return jsonify({"error": "File is empty"}), 400
+    if size > CAMPAIGN_MEDIA_MAX_MB[mtype] * 1024 * 1024:
+        return jsonify({"error": f"{mtype.capitalize()} files can be at most {CAMPAIGN_MEDIA_MAX_MB[mtype]} MB on WhatsApp"}), 400
+    if not _ensure_cloudinary_ready():
+        return jsonify({"error": "Cloudinary is not configured on the server"}), 500
+    try:
+        kw = {"folder": "pravah-campaign-media"}
+        if mtype == "document":
+            kw.update(resource_type="raw", use_filename=True, unique_filename=True)
+        else:
+            kw["resource_type"] = "image" if mtype == "image" else "video"
+        result = cloudinary.uploader.upload(f, **kw)
+    except Exception as e:
+        return jsonify({"error": f"Upload failed: {e}"}), 400
+    return jsonify({
+        "url": result.get("secure_url", ""), "media_type": mtype,
+        "filename": os.path.basename(f.filename)[:120], "size": size,
+    })
+
+
 @app.route("/api/campaigns/<campaign_id>/launch", methods=["POST"])
 @login_required
 @owner_required
@@ -9582,7 +9720,7 @@ def api_test_campaign_whatsapp(campaign_id):
     node = next((n for n in campaign.get("nodes", []) if n.get("id") == node_id), None)
     if not node:
         return jsonify({"error": "Node not found — save the flow first"}), 400
-    if node.get("type") != "whatsapp":
+    if node.get("type") not in ("whatsapp", "whatsapp_media"):
         return jsonify({"error": "That node is not a WhatsApp node"}), 400
 
     data = node.get("data", {}) or {}
@@ -9610,6 +9748,12 @@ def api_test_campaign_whatsapp(campaign_id):
 
     user  = users_col.find_one({"_id": ObjectId(current_user_id())})
     creds = user.get("integrations", {}) if user else {}
+
+    if node.get("type") == "whatsapp_media":
+        res = send_media_node(user, target_phone, lead_ctx, data, caption_prefix="[TEST] ")
+        if not res.get("success"):
+            return jsonify({"error": res.get("error", "Send failed")}), 400
+        return jsonify({"sent": True, "to": wbapi_phone_format(target_phone), "message": res.get("sent_text", "[Media]")})
 
     message = data.get("message", "")
     if data.get("use_ai"):

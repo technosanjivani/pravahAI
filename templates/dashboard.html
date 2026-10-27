@@ -431,7 +431,7 @@ td.col-aitask .cell-input { min-width: 160px; }
 .canvas-builder-wrap { display: flex; gap: 14px; height: calc(100vh - 170px); min-height: 600px; }
 
 .flow-palette {
-  width: 190px; flex-shrink: 0; background: var(--bg-card); border: 1px solid var(--border);
+   width: 170px; flex-shrink: 0; background: var(--bg-card); border: 1px solid var(--border);
   border-radius: var(--radius); padding: 14px; overflow-y: auto; box-shadow: var(--shadow-sm);
 }
 .palette-title { font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--text-dim); font-weight: 700; margin-bottom: 10px; }
@@ -451,11 +451,10 @@ td.col-aitask .cell-input { min-width: 160px; }
 .trigger-select:disabled { opacity: .5; }
 
 .canvas-viewport {
-  flex: 1; background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--radius);
+  flex: 1; min-width: 0; background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--radius);
   overflow: auto; position: relative; box-shadow: var(--shadow-sm);
   background-image: radial-gradient(circle, rgba(37,99,235,0.10) 1px, transparent 1px);
   background-size: 22px 22px;
-  width:45vw;
 }
 .canvas-viewport.drag-over { outline: 2px dashed var(--accent-1); outline-offset: -2px; }
 .canvas-inner { position: relative; width: 2400px; height: 1500px; }
@@ -475,6 +474,7 @@ td.col-aitask .cell-input { min-width: 160px; }
 .node-card.dragging { cursor: grabbing; opacity: .85; z-index: 50; }
 .node-card[data-type="start"]     { border-left: 4px solid #5c6b8a; }
 .node-card[data-type="whatsapp"]  { border-left: 4px solid var(--green); }
+.node-card[data-type="whatsapp_media"] { border-left: 4px solid var(--green); }
 .node-card[data-type="email"]     { border-left: 4px solid var(--accent-1); }
 .node-card[data-type="call"]      { border-left: 4px solid var(--purple); }
 .node-card[data-type="wait"]      { border-left: 4px solid var(--yellow); }
@@ -499,7 +499,7 @@ td.col-aitask .cell-input { min-width: 160px; }
 .port-label.fl { right: 14px; top: 58px; color: var(--red); }
 
 .node-inspector {
-  width: 290px; flex-shrink: 0; background: var(--bg-card); border: 1px solid var(--border);
+  width: 270px; flex-shrink: 0; background: var(--bg-card); border: 1px solid var(--border);
   border-radius: var(--radius); padding: 16px; overflow-y: auto; box-shadow: var(--shadow-sm);
 }
 .inspector-empty { font-size: 12.5px; color: var(--text-dim); line-height: 1.6; padding-top: 20px; text-align: center; }
@@ -518,12 +518,12 @@ td.col-aitask .cell-input { min-width: 160px; }
 .ai-toggle-label { font-size: 12px; color: var(--text-h); font-weight: 500; display: flex; align-items: center; gap: 6px; }
 .ai-toggle-label input { accent-color: var(--accent-1); }
 
-@media (max-width: 1100px) {
+@media (max-width: 900px) {
   .canvas-builder-wrap { flex-direction: column; height: auto; }
   .flow-palette { width: 100%; height: 120px; display: flex; gap: 8px; align-items: center; overflow-x: auto; overflow-y: hidden; padding: 10px; }
   .flow-palette .palette-title, .flow-palette > div:last-child { display: none; }
   .palette-item { margin-bottom: 0; flex-shrink: 0; }
-  .canvas-viewport { height: 480px; }
+  .canvas-viewport { height: 480px; width: 100%; flex: none; }
   .node-inspector { width: 100%; }
 }
 
@@ -1248,17 +1248,18 @@ body.nav-collapsed .collapse-btn svg { transform: rotate(180deg); }
         <button class="btn btn-primary" id="launch-btn" onclick="openLaunchModal(currentCampaignId)">▶ Launch</button>
       </div>
 
-      <div class="canvas-builder-wrap">
-        <div class="flow-palette">
-          <div class="palette-title">Drag onto canvas</div>
+        <div class="canvas-builder-wrap">
+         <div class="flow-palette">
+          <div class="palette-title">Drag onto canvas →</div>
           <div class="palette-item" draggable="true" data-node-type="whatsapp" ondragstart="paletteDragStart(event)"><span class="pi-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="8" width="18" height="12" rx="2"/><path d="M12 8V4"/><path d="M8 13.5h.01M16 13.5h.01"/><path d="M9 17h6"/></svg></span> WhatsApp</div>
+          <div class="palette-item" draggable="true" data-node-type="whatsapp_media" ondragstart="paletteDragStart(event)" title="Send an image, video or PDF (1-Click WhatsApp only)"><span class="pi-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="1.8"/><path d="M21 16l-5-5-8 8"/></svg></span> WhatsApp Media</div>
           <div class="palette-item" draggable="true" data-node-type="email" ondragstart="paletteDragStart(event)"><span class="pi-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/></svg></span> Email</div>
           <div class="palette-item" id="palette-call" draggable="true" data-node-type="call" ondragstart="paletteDragStart(event)" title="Requires a call-ready agent"><span class="pi-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.13.96.36 1.9.68 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.91.32 1.85.55 2.81.68A2 2 0 0 1 22 16.92z"/></svg></span> Call (Eva)</div>
           <div class="palette-item" draggable="true" data-node-type="wait" ondragstart="paletteDragStart(event)"><span class="pi-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15.5 14"/></svg></span> Wait</div>
           <div class="palette-item" draggable="true" data-node-type="condition" ondragstart="paletteDragStart(event)"><span class="pi-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3v12a3 3 0 0 0 3 3h9"/><polyline points="15 15 18 18 21 15"/><circle cx="6" cy="18" r="2.4"/></svg></span> Condition</div>
-          <div style="font-size:11px;color:var(--text-dim);line-height:1.7;margin-top:16px;">
+          <div class="palette-hint">
             Drag a step onto the canvas. Drag from the blue dot on a node's right edge to another node's left dot to connect them. Click a node to edit it. Click the ✕ on a line to disconnect.
-          </div>
+         </div>
         </div>
 
         <div class="canvas-viewport" id="canvas-viewport" ondragover="canvasDragOver(event)" ondragleave="canvasDragLeave(event)" ondrop="canvasDrop(event)" onmousedown="canvasBackgroundMouseDown(event)">
@@ -3809,6 +3810,7 @@ function updateFbLeadCount() {
 const NODE_TYPE_INFO = {
   start:     { icon: "🚀", label: "Start" },
   whatsapp:  { icon: "💬", label: "WhatsApp" },
+  whatsapp_media: { icon: "🖼", label: "WhatsApp Media" },
   email:     { icon: "📧", label: "Email" },
   call:      { icon: "📞", label: "Call (Eva)" },
   wait:      { icon: "⏳", label: "Wait" },
@@ -3821,6 +3823,11 @@ function nodeSummary(node) {
   if (node.type === "whatsapp") {
     if (META_FLOW.provider === "meta" && d.meta_template && d.meta_template.name) return "📋 Template: " + d.meta_template.name;
     return d.use_ai ? "🤖 AI-generated message" : (d.message ? d.message.slice(0,60) : "No message set");
+  }
+  if (node.type === "whatsapp_media") {
+    if (!d.media_url) return "No media selected";
+    const kind = ({image: "🖼 Image", video: "🎬 Video", document: "📄 Document"})[d.media_type] || "Media";
+    return kind + (d.caption ? " · " + d.caption.slice(0, 40) : "");
   }
   if (node.type === "email") return (d.use_ai ? "🤖 AI-generated · " : "") + (d.subject || "No subject set");
   if (node.type === "call") {
@@ -3935,6 +3942,7 @@ function canvasDrop(event) {
 function addNode(type, x, y) {
   const defaults = {
     whatsapp:  { message: "", use_ai: false, ai_instructions: "" },
+    whatsapp_media: { media_url: "", media_type: "", media_name: "", caption: "" },
     email:     { provider: "default", subject: "", body: "", use_ai: false, ai_instructions: "" },
     call:      { agent_id: "", did_id: "" },
     wait:      { amount: 1, unit: "minutes" },
@@ -4052,7 +4060,63 @@ function aiBlockHtml(node, kind) {
     </div>`;
 }
 
+function mediaInspectorHtml(node) {
+  const d = node.data, id = node.id;
+  let preview = "";
+  if (d.media_url) {
+    if (d.media_type === "image") preview = `<img src="${esc(d.media_url)}" style="max-width:100%;max-height:160px;border-radius:8px;margin-top:8px;">`;
+    else if (d.media_type === "video") preview = `<video src="${esc(d.media_url)}" controls style="max-width:100%;max-height:160px;border-radius:8px;margin-top:8px;"></video>`;
+    else preview = `<a href="${esc(d.media_url)}" target="_blank" style="display:inline-block;margin-top:8px;font-size:12px;color:var(--accent-1);font-weight:600;">📄 ${esc(d.media_name || "Open document")}</a>`;
+  }
+  return `
+    ${META_FLOW.provider === "meta" ? `<div class="vars-hint" style="color:var(--red);margin-bottom:10px;">Meta Official API is your active sender. Media steps only work with 1-Click (QR) WhatsApp — switch the active sender in Settings → WhatsApp Integration.</div>` : ""}
+    <div class="step-field">
+      <label>Media <span style="color:var(--text-dim);font-weight:400;">(image, video or document)</span></label>
+      <input type="file" class="step-input" accept="image/jpeg,image/png,image/webp,video/mp4,video/3gpp,application/pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.csv" onchange="uploadFlowMedia('${id}', this)">
+      <div class="vars-hint" id="fm-status-${id}">${d.media_url ? "✓ Uploaded — choose another file to replace it." : "Images up to 5 MB · videos up to 16 MB (MP4) · documents up to 25 MB."}</div>
+      ${preview}
+    </div>
+    <div class="step-field">
+      <label>Caption <span style="color:var(--text-dim);font-weight:400;">(optional)</span></label>
+      <textarea class="step-textarea" oninput="updateNodeData('${id}','caption',this.value)" placeholder="Hi {{name}}, here is our brochure…">${esc(d.caption || "")}</textarea>
+      <div class="vars-hint">Variables: {{name}} {{business_name}} {{email}} {{phone}} {{website}} {{description}}</div>
+    </div>
+    <div class="step-field">
+      <button type="button" class="btn btn-ghost btn-sm" onclick="openTestWhatsAppModal('${id}')">🧪 Send Test Message</button>
+    </div>
+    <div class="vars-hint">Sent with the same safe-sending limits as WhatsApp steps (send window, daily cap, 25 per turn, random gaps and rests). Use a Wait step between steps if you want a longer delay.</div>`;
+}
+
+async function uploadFlowMedia(nodeId, input) {
+  const f = input.files && input.files[0];
+  if (!f) return;
+  const node = fbNodes.find(n => n.id === nodeId);
+  if (!node) return;
+  const st = document.getElementById("fm-status-" + nodeId);
+  if (st) st.textContent = "Uploading…";
+  const fd = new FormData();
+  fd.append("file", f);
+  try {
+    const res = await fetch("/api/campaigns/upload-media", { method: "POST", body: fd });
+    const d = await res.json().catch(() => ({}));
+    if (res.status === 402 && d.plan_blocked) { showPlanBlockedModal(d); return; }
+    if (!res.ok) throw new Error(d.error || "Upload failed");
+    node.data.media_url = d.url;
+    node.data.media_type = d.media_type;
+    node.data.media_name = d.filename;
+    const el = document.getElementById(`node-summary-${nodeId}`);
+    if (el) el.textContent = nodeSummary(node);
+    renderInspector();
+    showToast("Media uploaded ✓ — click Save Flow to keep it", "success");
+  } catch (err) {
+    if (st) st.textContent = "";
+    input.value = "";
+    showToast(err.message, "error");
+  }
+}
+
 function inspectorFieldsHtml(node) {
+  if (node.type === "whatsapp_media") return mediaInspectorHtml(node);
   const d = node.data;
   if (node.type === "whatsapp") {
     return `
