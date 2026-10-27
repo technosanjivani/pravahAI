@@ -6496,6 +6496,9 @@ def api_lead_detail(lead_id):
     for m in meetings_col.find({"owner_id": owner_id, "lead_id": lead_id, "status": "scheduled"}):
         followups.append({"id": "meeting:" + str(m["_id"]), "at": _iso(m.get("scheduled_at")), "type": "meeting",
                           "note": m.get("description") or "Scheduled meeting", "done": False, "source": "meeting"})
+    for cbk in callbacks_col.find({"owner_id": owner_id, "lead_id": lead_id, "status": "pending"}):
+        followups.append({"id": "callback:" + str(cbk["_id"]), "at": _iso(cbk.get("scheduled_at")), "type": "call",
+                          "note": "Callback requested by the lead", "done": False, "source": "callback"})
     followups.sort(key=lambda x: x["at"] or "")
 
     notes = list(lead_notes_col.find({"owner_id": owner_id, "lead_id": lead_id}).sort("created_at", -1).limit(30))
@@ -11668,6 +11671,12 @@ def run_deferred_call_summary(call_id: str):
                         "text": summary["whatsapp_message"], "ai_generated": True,
                         "created_at": datetime.utcnow(),
                     })
+    # 📞 the lead asked to be called back ("after 5 minutes", "in an hour", "tomorrow 4 pm")
+    try:
+        if summary.get("callback_requested") and lead and lead.get("_id") and lead.get("phone"):
+            schedule_lead_callback(owner_id, lead, agent, call_doc, summary)
+    except Exception as e:
+        log("CALLBACK", f"could not schedule: {e}")
     # 🏠 agent has "send property details" ON (needs its WhatsApp channel ON) and the lead asked for details
     try:
         _tasks = (agent or {}).get("tasks") or {}
@@ -11771,6 +11780,12 @@ def build_call_context_block(agent, lead, scenario, mem):
         L.append("This is a FOLLOW-UP call: you have already spoken with this person. Do NOT restart the pitch and do NOT "
                  "re-ask what they already told you. Open by briefly referring to the last conversation, then continue "
                  "from where it ended.")
+    elif scenario == "callback":
+        L.append("This is a CALLBACK: the person earlier asked you to call them back at this time, so you are calling "
+                 "as promised. " + (agent.get("_callback_note") or "") + " Greet them by name, say you are calling back "
+                 "as they requested, and ask if it is a good time to talk. If yes, continue from where the last "
+                 "conversation ended without re-asking anything already known. If they are busy again, ask for the new "
+                 "time, repeat it once, and end the call politely.")
     else:
         L.append("This is an INCOMING call: the person phoned the business. Never say you are calling them. "
                  + ("You already know this person - welcome them back and use the past context below." if mem["has_history"] else ""))
@@ -11794,7 +11809,8 @@ def build_call_context_block(agent, lead, scenario, mem):
                  "At most confirm it quickly, for example 'last time you mentioned X, is that still right?'. Continue the "
                  "conversation naturally from where it stopped. Never say you are reading notes, a system or a CRM.")
 
-    steps_key = {"first": "first_call_steps", "followup": "followup_steps", "incoming": "incoming_steps"}[scenario]
+    steps_key = {"first": "first_call_steps", "followup": "followup_steps", "incoming": "incoming_steps",
+                 "callback": "followup_steps"}[scenario]
     steps = (agent.get(steps_key) or "").strip()[:3000]
     if steps:
         L.append("STEPS FOR THIS CALL (written by the business owner - follow them in order, naturally, one step at a "
@@ -11820,10 +11836,11 @@ def apply_call_context(owner_id, lead, agent, direction="outbound", exclude_oid=
     if agent.get("_custom_opening"):
         return agent
     mem = build_lead_memory(owner_id, lead, exclude_oid=exclude_oid)
-    scenario = "incoming" if direction == "inbound" else ("followup" if mem["has_history"] else "first")
+    scenario = ("callback" if agent.get("_callback_note") else
+                "incoming" if direction == "inbound" else ("followup" if mem["has_history"] else "first"))
     out = dict(agent)
     out["system_prompt"] = (agent.get("system_prompt") or "").rstrip() + "\n\n" + build_call_context_block(agent, lead, scenario, mem)
-    if mem["has_history"]:
+    if mem["has_history"] or scenario == "callback":
         out["opening_line"] = ""
         out["opening_audio_url"] = ""
         out["opening_audio_text"] = ""
@@ -11878,6 +11895,274 @@ def send_property_details_whatsapp(owner, lead, location="", budget=""):
                            url="/dashboard", tag="pravaah-prop")
     return True, "sent"
 
+# ==================================================================
+# LEAD-REQUESTED CALLBACKS ("call me after 5 minutes / 1 hour / tomorrow 4 pm")
+# Same agent + same number (DID) that spoke with the lead. Own queue + own scanner.
+# ==================================================================
+CALLBACK_WINDOW_START  = os.getenv("CALLBACK_WINDOW_START", "09:00")   # IST
+CALLBACK_WINDOW_END    = os.getenv("CALLBACK_WINDOW_END", "21:00")     # IST
+CALLBACK_MAX_ATTEMPTS  = int(os.getenv("CALLBACK_MAX_ATTEMPTS", "3"))
+CALLBACK_RETRY_MINUTES = int(os.getenv("CALLBACK_RETRY_MINUTES", "10"))
+CALLBACK_MAX_DAYS      = int(os.getenv("CALLBACK_MAX_DAYS", "14"))
+CALLBACK_MAX_CHAIN     = int(os.getenv("CALLBACK_MAX_CHAIN", "5"))     # lead keeps postponing -> stop after this many
+CALLBACK_SCAN_SECS     = 15
+
+callbacks_col = db["pravah-callbacks"]
+try:
+    callbacks_col.create_index([("status", 1), ("scheduled_at", 1)])
+    callbacks_col.create_index([("owner_id", 1), ("lead_id", 1), ("status", 1)])
+except Exception:
+    pass
+
+
+def _callback_window():
+    return get_send_window({"send_window_start": CALLBACK_WINDOW_START, "send_window_end": CALLBACK_WINDOW_END})
+
+
+def _parse_ist_naive(s):
+    """'YYYY-MM-DD HH:MM' (IST, no timezone) -> naive datetime, else None."""
+    s = (s or "").strip().replace("T", " ")[:16]
+    try:
+        return datetime.strptime(s, "%Y-%m-%d %H:%M")
+    except ValueError:
+        return None
+
+
+def _parse_callback_fields(d):
+    out = {"callback_requested": False, "callback_minutes": 0, "callback_at": ""}
+    if str(d.get("callback_requested")).strip().lower() not in ("true", "1", "yes"):
+        return out
+    try:
+        mins = float(d.get("callback_minutes") or 0)
+    except (TypeError, ValueError):
+        mins = 0.0
+    at = str(d.get("callback_at") or "").strip()
+    if _parse_ist_naive(at) is None:
+        at = ""
+    if mins <= 0 and not at:
+        return out
+    out.update(callback_requested=True, callback_minutes=min(max(mins, 0), 60 * 24 * CALLBACK_MAX_DAYS), callback_at=at)
+    return out
+
+
+def _did_id_for_call(owner_id, call_doc):
+    """caller-id row (as string id) of the number this call used, if it may dial OUT. Else None -> default outbound number."""
+    num = (call_doc or {}).get("did_number") or (call_doc or {}).get("from_number") or ""
+    if not num:
+        return None
+    row = _find_did_row(num, "voicelink")
+    if not row or row.get("owner_id") != owner_id:
+        return None
+    if row.get("direction") not in ("outbound", "both"):
+        log("CALLBACK", f"number {num} is inbound-only -> calling back from the default outbound number. "
+                        "Set its direction to 'Both' in Caller IDs to call back from the same number.")
+        return None
+    return str(row["_id"])
+
+
+def schedule_lead_callback(owner_id, lead, agent, call_doc, summary):
+    """Queues a callback that the lead asked for. Returns the scheduled UTC time or None."""
+    now = datetime.utcnow()
+    at_ist = _parse_ist_naive(summary.get("callback_at", ""))
+    if at_ist:
+        when = at_ist - IST_OFFSET
+        if when < now:
+            when += timedelta(days=1)
+    else:
+        when = now + timedelta(minutes=float(summary.get("callback_minutes") or 0))
+    when = max(when, now + timedelta(seconds=45))
+    when = min(when, now + timedelta(days=CALLBACK_MAX_DAYS))
+    when = shift_into_send_window(when, _callback_window())
+
+    name = lead.get("name") or lead.get("phone") or "the lead"
+    lead_id = str(lead["_id"])
+    when_txt = format_ist(when, "%d %b, %I:%M %p")
+
+    # a human spoke on this call -> don't send an AI; remind the team instead
+    if call_doc.get("call_mode") == "manual":
+        leads_col.update_one({"_id": lead["_id"]}, {"$push": {"followups": {
+            "id": secrets.token_hex(6), "at": when, "type": "call",
+            "note": "Callback requested by the lead", "done": False}}})
+        send_push_notification(owner_id, "📞 Callback requested", f"{name} asked for a call back at {when_txt}",
+                               url="/dashboard", tag="pravaah-callback")
+        return when
+
+    chain = int(call_doc.get("callback_chain", 0) or 0) + 1
+    if chain > CALLBACK_MAX_CHAIN:
+        send_push_notification(owner_id, "📞 Callback not scheduled",
+                               f"{name} has postponed {CALLBACK_MAX_CHAIN} times - please follow up manually.",
+                               url="/dashboard", tag="pravaah-callback")
+        return None
+
+    callbacks_col.update_many({"owner_id": owner_id, "lead_id": lead_id, "status": "pending"},
+                              {"$set": {"status": "superseded"}})
+    callbacks_col.insert_one({
+        "owner_id": owner_id, "lead_id": lead_id, "lead_name": lead.get("name", ""), "phone": lead.get("phone", ""),
+        "agent_id": str(call_doc.get("agent_id") or (agent or {}).get("_id") or ""),
+        "did_number": call_doc.get("did_number") or call_doc.get("from_number") or "",
+        "source_call_id": str(call_doc.get("_id", "")), "reason": (summary.get("summary") or "")[:240],
+        "scheduled_at": when, "status": "pending", "attempts": 0, "chain": chain, "created_at": now,
+    })
+    try:
+        lead_notes_col.insert_one({"owner_id": owner_id, "lead_id": lead_id, "kind": "note", "by": "Eva",
+                                   "text": f"Lead asked for a call back - Eva will call at {format_ist(when)}",
+                                   "created_at": now})
+    except Exception:
+        pass
+    send_push_notification(owner_id, "📞 Callback scheduled", f"{name} asked for a call back - Eva will call at {when_txt}",
+                           url="/dashboard", tag="pravaah-callback")
+    log("CALLBACK", f"owner {owner_id}: lead {lead_id} -> callback at {when_txt} (chain {chain})")
+    return when
+
+
+def finish_callback_attempt(call_doc, call_result):
+    """Called when a callback call has ended: answered -> done, otherwise retry (or give up)."""
+    cb_id = call_doc.get("callback_id") or ""
+    if not ObjectId.is_valid(cb_id):
+        return
+    cb = callbacks_col.find_one({"_id": ObjectId(cb_id)})
+    if not cb or cb.get("status") != "called":
+        return
+    now = datetime.utcnow()
+    if call_result in ("answered", "answered_no_reply"):
+        callbacks_col.update_one({"_id": cb["_id"]}, {"$set": {"status": "done", "finished_at": now}})
+        return
+    attempts = int(cb.get("attempts", 0) or 0) + 1
+    if attempts >= CALLBACK_MAX_ATTEMPTS:
+        callbacks_col.update_one({"_id": cb["_id"]}, {"$set": {
+            "status": "failed", "attempts": attempts, "note": f"Not answered ({call_result})", "finished_at": now}})
+        send_push_notification(cb["owner_id"], "⚠️ Callback unanswered",
+                               f"{cb.get('lead_name') or 'The lead'} did not pick up after {attempts} callback attempts.",
+                               url="/dashboard", tag="pravaah-callback")
+    else:
+        callbacks_col.update_one({"_id": cb["_id"]}, {"$set": {
+            "status": "pending", "attempts": attempts, "note": f"Not answered ({call_result}) - retrying",
+            "scheduled_at": shift_into_send_window(now + timedelta(minutes=CALLBACK_RETRY_MINUTES), _callback_window())}})
+
+
+def _process_due_callback(cb):
+    cid, owner_id = cb["_id"], cb["owner_id"]
+    now = datetime.utcnow()
+    window = _callback_window()
+    name = cb.get("lead_name") or cb.get("phone") or "the lead"
+
+    def _set(**f):
+        callbacks_col.update_one({"_id": cid}, {"$set": f})
+
+    def _retry(minutes, why, count=True):
+        attempts = int(cb.get("attempts", 0) or 0) + (1 if count else 0)
+        if attempts >= CALLBACK_MAX_ATTEMPTS:
+            _set(status="failed", note=why[:200], attempts=attempts, finished_at=datetime.utcnow())
+            send_push_notification(owner_id, "⚠️ Callback not completed", f"Could not call back {name}: {why[:90]}",
+                                   url="/dashboard", tag="pravaah-callback")
+        else:
+            _set(status="pending", note=why[:200], attempts=attempts,
+                 scheduled_at=shift_into_send_window(datetime.utcnow() + timedelta(minutes=minutes), window))
+
+    lead = leads_col.find_one({"_id": ObjectId(cb["lead_id"])}) if ObjectId.is_valid(cb.get("lead_id") or "") else None
+    if not lead or len(re.sub(r"\D", "", lead.get("phone", "") or "")) < 10:
+        return _set(status="cancelled", note="Lead missing or invalid phone", finished_at=now)
+    if lead.get("status") == "abusive":
+        return _set(status="cancelled", note="Lead is marked abusive", finished_at=now)
+    if db["pravah-calls"].find_one({"owner_id": owner_id, "lead_id": cb["lead_id"], "call_result": "answered",
+                                    "created_at": {"$gt": cb["created_at"]}}, {"_id": 1}):
+        return _set(status="done", note="Lead was already reached after the request", finished_at=now)
+
+    try:
+        owner = users_col.find_one({"_id": ObjectId(owner_id)})
+    except (InvalidId, TypeError):
+        owner = None
+    if not owner or owner.get("status", "active") != "active":
+        return _set(status="cancelled", note="Account inactive", finished_at=now)
+    if not get_plan_status(owner)["active"]:
+        return _retry(60, "Plan inactive or expired")
+
+    agent = None
+    if ObjectId.is_valid(cb.get("agent_id") or ""):
+        agent = db["pravah-agents"].find_one({"_id": ObjectId(cb["agent_id"]), "owner_id": owner_id})
+    if not agent:
+        agent = get_primary_agent(owner_id, "voice")
+    if not agent:
+        return _set(status="failed", note="No agent available", finished_at=now)
+    agent = dict(agent)
+    agent["_callback_note"] = ("They asked you to call them back at about this time"
+                               + (f" (what happened last time: {cb['reason']})" if cb.get("reason") else "") + ".")
+
+    voip = db["pravah-voip"].find_one({"owner_id": owner_id})
+    result = place_outbound_call(
+        owner_id, lead, agent, voip, db["pravah-call-campaigns"], db["pravah-calls"],
+        campaign_id=None, call_mode="ai", send_window=window,
+        extra_fields={"is_callback": True, "callback_id": str(cid), "callback_chain": int(cb.get("chain", 1) or 1)},
+        did_id=_did_id_for_call(owner_id, {"did_number": cb.get("did_number")}),
+    )
+    if result.get("success"):
+        return _set(status="called", call_id=result["call_id"], called_at=datetime.utcnow())
+
+    err = result.get("error") or "Call could not be placed"
+    if result.get("outside_window"):
+        return _set(status="pending", note=err[:200], scheduled_at=shift_into_send_window(datetime.utcnow(), window))
+    if result.get("duplicate"):
+        return _retry(3, "Lead is on another call", count=False)
+    _retry(CALLBACK_RETRY_MINUTES, err)
+
+
+def _callbacks_scanner():
+    """Every 15s: places due callbacks (inside the callback window), exactly at the requested time."""
+    while True:
+        time.sleep(CALLBACK_SCAN_SECS)
+        try:
+            callbacks_col.update_many(
+                {"status": "calling", "claimed_at": {"$lt": datetime.utcnow() - timedelta(minutes=10)}},
+                {"$set": {"status": "pending"}})
+            if not is_within_send_window(_callback_window()):
+                continue
+            for _ in range(20):
+                cb = callbacks_col.find_one_and_update(
+                    {"status": "pending", "scheduled_at": {"$lte": datetime.utcnow()}},
+                    {"$set": {"status": "calling", "claimed_at": datetime.utcnow()}},
+                    sort=[("scheduled_at", 1)],
+                )
+                if not cb:
+                    break
+                try:
+                    _process_due_callback(cb)
+                except Exception as e:
+                    log("CALLBACK", f"{cb.get('_id')}: {e}")
+                    callbacks_col.update_one({"_id": cb["_id"]}, {"$set": {
+                        "status": "pending", "note": str(e)[:200],
+                        "scheduled_at": datetime.utcnow() + timedelta(minutes=5)}})
+        except Exception as e:
+            log("CALLBACK", f"scan error: {e}")
+
+
+@app.route("/api/callbacks", methods=["GET"])
+@login_required
+@owner_required
+def api_list_callbacks():
+    rows = list(callbacks_col.find({"owner_id": current_user_id(), "status": {"$in": ["pending", "called"]}})
+                .sort("scheduled_at", 1).limit(100))
+    return jsonify({"callbacks": [{
+        "_id": str(r["_id"]), "lead_id": r.get("lead_id", ""), "lead_name": r.get("lead_name", ""),
+        "phone": r.get("phone", ""), "status": r.get("status", ""), "attempts": r.get("attempts", 0),
+        "scheduled_at": r["scheduled_at"].isoformat() if r.get("scheduled_at") else None,
+        "note": r.get("note", ""),
+    } for r in rows]})
+
+
+@app.route("/api/callbacks/<cb_id>/cancel", methods=["POST"])
+@login_required
+@owner_required
+def api_cancel_callback(cb_id):
+    try:
+        oid = ObjectId(cb_id)
+    except InvalidId:
+        return jsonify({"error": "Invalid id"}), 400
+    res = callbacks_col.update_one({"_id": oid, "owner_id": current_user_id(), "status": "pending"},
+                                   {"$set": {"status": "cancelled", "finished_at": datetime.utcnow()}})
+    if res.matched_count == 0:
+        return jsonify({"error": "Pending callback not found"}), 404
+    return jsonify({"cancelled": True})
+
 def summarize_call(transcript, lead, agent=None, history=None):
     convo = "\n".join(f"{t.get('role')}: {t.get('text')}" for t in (transcript or []))
     whatsapp_details = (agent or {}).get("whatsapp_details", "").strip()
@@ -11900,7 +12185,14 @@ def summarize_call(transcript, lead, agent=None, history=None):
         '"wants_details": true or false — true only if the lead asked for details, options, prices, brochure, '
         'location or photos of properties/products during THIS call, '
         '"property_location": "city or area the lead wants (this call or saved requirements), else empty", '
-        '"property_budget": "budget the lead mentioned, else empty"}. '
+        '"property_budget": "budget the lead mentioned, else empty", '
+        '"callback_requested": true or false — true ONLY if the lead explicitly asked to be called back at a particular '
+        'time or after some duration (for example "call me in 5 minutes", "after half an hour", "after an hour", '
+        '"tomorrow at 4"); false if they refused, asked not to be called, or only said a vague "later", '
+        '"callback_minutes": number of minutes from NOW until the requested callback when they gave a duration '
+        '(2 minutes = 2, half an hour = 30, one hour = 60, one day = 1440), else 0, '
+        '"callback_at": "YYYY-MM-DD HH:MM" in IST 24-hour format when they named a clock time or a day '
+        '(use the current date and time given below), else ""}. '
         "RULE: lead_status must reflect the lead's CURRENT interest. Judge mainly THIS call. "
         "If earlier calls were a refusal but THIS call shows interest, raise the status (warm/hot). "
         "If THIS call is a clear refusal, set cold even if earlier calls were positive. "
@@ -11914,6 +12206,7 @@ def summarize_call(transcript, lead, agent=None, history=None):
     if history:
         hist_text = "Earlier calls with this lead (oldest first):\n" + "\n".join(f"- {h}" for h in history) + "\n\n"
     user_prompt = (
+        f"Current date and time in India (IST): {_now_ist():%Y-%m-%d %H:%M}, {_now_ist():%A}. The call ended just now.\n\n" +
         hist_text +
         f"Lead: {lead.get('name','')} ({lead.get('business_name','')}) — current status: {lead.get('status','pending')}\n\n"
         f"Agent instructions (they say which requirements must be captured):\n{agent_prompt or '(none)'}\n\n"
@@ -11956,6 +12249,7 @@ def summarize_call(transcript, lead, agent=None, history=None):
         "wants_details": bool(d.get("wants_details", False)),
         "property_location": str(d.get("property_location") or "").strip()[:80],
         "property_budget": str(d.get("property_budget") or "").strip()[:80],
+        **_parse_callback_fields(d),
     } 
 
 def request_call_from_eva(call_id, to_number, twilio_creds, agent, lead, owner_id=None):
@@ -13507,6 +13801,11 @@ def init_eva(app, db, users_col, leads_col):
             update["summary_pending"] = True
 
         calls_col.update_one({"_id": oid}, {"$set": update})
+        if call_doc.get("is_callback"):
+            try:
+                finish_callback_attempt(call_doc, call_result)
+            except Exception as e:
+                log("CALLBACK", f"could not update callback state: {e}")
         if defer_ai_summary:
             enqueue_groq_job(run_deferred_call_summary, str(oid))
         else:
@@ -13629,11 +13928,12 @@ def init_eva(app, db, users_col, leads_col):
                     voip = voip_col.find_one({"owner_id": owner_id})
                 except Exception:
                     continue
-                if not (lead and agent and voip):
+                if not (lead and agent):
                     continue
                 if not agent.get("auto_followup_calls"):
                     continue   # toggle is OFF for this agent -> never place a follow-up call
-                place_outbound_call(owner_id, lead, agent, voip, campaigns_col, calls_col, campaign_id=call_doc.get("campaign_id"))
+                place_outbound_call(owner_id, lead, agent, voip, campaigns_col, calls_col, campaign_id=call_doc.get("campaign_id"),
+                                    did_id=_did_id_for_call(owner_id, call_doc))
  
     if RUN_WORKERS:
         threading.Thread(target=_followup_scanner, daemon=True, name="PravaahEvaFollowupScanner").start()
@@ -13874,6 +14174,7 @@ if RUN_WORKERS:
     threading.Thread(target=_meeting_reminder_scanner, daemon=True, name="PravaahMeetingReminderScanner").start()
     threading.Thread(target=_scheduled_calls_scanner, daemon=True, name="PravaahScheduledCallScanner").start()
     threading.Thread(target=_outbound_webhook_scanner, daemon=True, name="PravaahOutboundWebhookScanner").start()
+    threading.Thread(target=_callbacks_scanner, daemon=True, name="PravaahCallbackScanner").start()
 
 init_eva(app, db, users_col, leads_col)
 if RUN_WORKERS:
