@@ -1,0 +1,585 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Privacy Policy · PravaahAI</title>
+<meta name="description" content="How PravaahAI collects, uses, stores and protects your information.">
+<link rel="icon" href="{{ url_for('static', filename='img/PravaahAI-logo.png') }}">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+
+<style>
+:root {
+  /* ── Blue-only palette ─────────────────────────── */
+  --bg-base:     #eef3fb;
+  --bg-surface:  #ffffff;
+  --bg-card:     #ffffff;
+  --bg-hover:    #e9f1fc;
+  --border:      rgba(29, 78, 216, 0.10);
+  --accent-1:    #2563eb;
+  --accent-2:    #1e3a8a;
+  --accent-3:    #0ea5e9;
+  --accent-grad: linear-gradient(135deg, #38bdf8 0%, #2563eb 55%, #1e3a8a 100%);
+  --accent-grad-soft: linear-gradient(135deg, rgba(56,189,248,.14) 0%, rgba(37,99,235,.14) 100%);
+  --text-h:      #0b1e3d;
+  --text-b:      #5c6b8a;
+  --text-dim:    #93a3c2;
+  /* semantic blues (replace old green/red/yellow/purple/orange) */
+  --green:       #0891b2;
+  --red:         #dc2626;
+  --yellow:      #3b82f6;
+  --purple:      #4f46e5;
+  --orange:      #1d4ed8;
+  --sidebar-w:   226px;
+  --topbar-h:    64px;
+  --radius:      14px;
+  --radius-sm:   9px;
+  --gap:         16px;
+  --shadow-sm: 0 1px 2px rgba(11,30,61,0.05), 0 2px 6px rgba(11,30,61,0.06);
+  --shadow-md: 0 10px 26px rgba(15,58,138,0.10), 0 3px 8px rgba(15,58,138,0.06);
+  --shadow-glow: 0 0 0 1px rgba(37,99,235,.08), 0 14px 34px rgba(37,99,235,.16);
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html { scroll-behavior: smooth; scroll-padding-top: calc(var(--topbar-h) + 18px); }
+body {
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  background: var(--bg-base);
+  color: var(--text-b);
+  line-height: 1.7;
+  font-size: 15px;
+  -webkit-font-smoothing: antialiased;
+}
+a { color: var(--accent-1); text-decoration: none; }
+a:hover { text-decoration: underline; }
+
+/* ── reading progress ───────────────────────────── */
+.progress {
+  position: fixed; top: 0; left: 0; height: 3px; width: 0%;
+  background: var(--accent-grad); z-index: 200; transition: width .08s linear;
+}
+
+/* ── top bar ────────────────────────────────────── */
+.topbar {
+  position: sticky; top: 0; z-index: 100;
+  height: var(--topbar-h);
+  background: rgba(255,255,255,.88);
+  backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+  border-bottom: 1px solid var(--border);
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 0 28px;
+}
+.brand { display: flex; align-items: center; gap: 10px; }
+.brand img { height: 36px; width: auto; display: block; }
+.brand span { font-weight: 800; color: var(--text-h); font-size: 17px; letter-spacing: -.2px; }
+.top-links { display: flex; align-items: center; gap: 8px; }
+.top-links a {
+  padding: 8px 14px; border-radius: var(--radius-sm);
+  color: var(--text-b); font-weight: 600; font-size: 14px; transition: .15s;
+}
+.top-links a:hover { background: var(--bg-hover); color: var(--accent-1); text-decoration: none; }
+.top-links a.cta { background: var(--accent-grad); color: #fff; box-shadow: var(--shadow-sm); }
+.top-links a.cta:hover { color: #fff; box-shadow: var(--shadow-glow); }
+
+/* ── hero ───────────────────────────────────────── */
+.hero {
+  background: var(--accent-grad);
+  color: #fff; text-align: center;
+  padding: 64px 24px 84px;
+  position: relative; overflow: hidden;
+}
+.hero::before, .hero::after {
+  content: ""; position: absolute; border-radius: 50%;
+  background: rgba(255,255,255,.08); pointer-events: none;
+}
+.hero::before { width: 360px; height: 360px; top: -140px; left: -90px; }
+.hero::after  { width: 280px; height: 280px; bottom: -130px; right: -60px; }
+.hero .chip {
+  display: inline-flex; align-items: center; gap: 7px;
+  background: rgba(255,255,255,.18); border: 1px solid rgba(255,255,255,.28);
+  padding: 6px 14px; border-radius: 999px; font-size: 12.5px; font-weight: 600; margin-bottom: 18px;
+}
+.hero h1 { font-size: clamp(30px, 5vw, 46px); font-weight: 800; letter-spacing: -.8px; line-height: 1.15; margin-bottom: 12px; }
+.hero p  { max-width: 640px; margin: 0 auto; font-size: 16px; opacity: .92; }
+.hero .meta { margin-top: 18px; font-size: 13px; opacity: .85; }
+
+/* ── layout ─────────────────────────────────────── */
+.wrap {
+  max-width: 1160px; margin: -44px auto 60px; padding: 0 20px;
+  display: grid; grid-template-columns: 250px 1fr; gap: 24px; position: relative; z-index: 5;
+}
+
+/* ── table of contents ──────────────────────────── */
+.toc {
+  position: sticky; top: calc(var(--topbar-h) + 18px);
+  align-self: start;
+  background: var(--bg-card); border: 1px solid var(--border);
+  border-radius: var(--radius); box-shadow: var(--shadow-md);
+  padding: 16px 12px; max-height: calc(100vh - var(--topbar-h) - 40px); overflow-y: auto;
+}
+.toc h4 {
+  font-size: 11.5px; text-transform: uppercase; letter-spacing: 1.2px;
+  color: var(--text-dim); padding: 2px 10px 10px; font-weight: 700;
+}
+.toc a {
+  display: block; padding: 8px 10px; border-radius: var(--radius-sm);
+  font-size: 13.5px; color: var(--text-b); font-weight: 500;
+  border-left: 3px solid transparent; transition: .15s;
+}
+.toc a:hover { background: var(--bg-hover); text-decoration: none; color: var(--accent-1); }
+.toc a.active {
+  background: var(--accent-grad-soft); color: var(--accent-2);
+  border-left-color: var(--accent-1); font-weight: 700;
+}
+.toc-toggle {
+  display: none; width: 100%; background: var(--bg-card); border: 1px solid var(--border);
+  border-radius: var(--radius-sm); padding: 12px 14px; font: inherit; font-weight: 700;
+  color: var(--text-h); cursor: pointer; justify-content: space-between; align-items: center;
+  box-shadow: var(--shadow-sm);
+}
+
+/* ── content cards ──────────────────────────────── */
+.content { display: flex; flex-direction: column; gap: var(--gap); min-width: 0; }
+.card {
+  background: var(--bg-card); border: 1px solid var(--border);
+  border-radius: var(--radius); box-shadow: var(--shadow-sm);
+  padding: 30px 32px; transition: box-shadow .2s;
+}
+.card:hover { box-shadow: var(--shadow-md); }
+.card h2 {
+  display: flex; align-items: center; gap: 12px;
+  color: var(--text-h); font-size: 22px; font-weight: 800; letter-spacing: -.3px; margin-bottom: 14px;
+}
+.card h2 .num {
+  flex: 0 0 auto; width: 34px; height: 34px; border-radius: 10px;
+  background: var(--accent-grad); color: #fff; font-size: 14px; font-weight: 700;
+  display: inline-flex; align-items: center; justify-content: center; box-shadow: var(--shadow-sm);
+}
+.card h3 { color: var(--text-h); font-size: 16px; font-weight: 700; margin: 20px 0 8px; }
+.card p { margin-bottom: 12px; }
+.card p:last-child { margin-bottom: 0; }
+.card strong { color: var(--text-h); }
+.card ul { margin: 6px 0 14px 0; padding-left: 0; list-style: none; }
+.card ul li { position: relative; padding: 4px 0 4px 26px; }
+.card ul li::before {
+  content: ""; position: absolute; left: 6px; top: 13px; width: 8px; height: 8px;
+  border-radius: 50%; background: var(--accent-grad);
+}
+
+.note {
+  background: var(--accent-grad-soft); border: 1px solid rgba(37,99,235,.18);
+  border-left: 4px solid var(--accent-1); border-radius: var(--radius-sm);
+  padding: 14px 16px; margin: 14px 0; color: var(--accent-2); font-size: 14px;
+}
+.warn {
+  background: rgba(220,38,38,.05); border: 1px solid rgba(220,38,38,.18);
+  border-left: 4px solid var(--red); border-radius: var(--radius-sm);
+  padding: 14px 16px; margin: 14px 0; color: #7f1d1d; font-size: 14px;
+}
+
+/* ── tables ─────────────────────────────────────── */
+.table-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: var(--radius-sm); margin: 12px 0; }
+table { width: 100%; border-collapse: collapse; font-size: 14px; min-width: 560px; }
+th {
+  background: var(--accent-grad-soft); color: var(--accent-2); text-align: left;
+  padding: 11px 14px; font-weight: 700; font-size: 13px; white-space: nowrap;
+}
+td { padding: 11px 14px; border-top: 1px solid var(--border); vertical-align: top; }
+tr:hover td { background: var(--bg-hover); }
+
+/* ── rights grid ────────────────────────────────── */
+.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px; margin: 12px 0; }
+.mini {
+  border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 14px 16px;
+  background: var(--bg-surface); transition: .18s;
+}
+.mini:hover { background: var(--bg-hover); box-shadow: var(--shadow-sm); transform: translateY(-2px); }
+.mini b { display: block; color: var(--text-h); margin-bottom: 3px; font-size: 14px; }
+.mini span { font-size: 13.5px; }
+
+/* ── contact box ────────────────────────────────── */
+.contact-box {
+  background: var(--accent-grad); color: #fff; border-radius: var(--radius);
+  padding: 30px 32px; box-shadow: var(--shadow-glow);
+}
+.contact-box h2 { color: #fff; }
+.contact-box h2 .num { background: rgba(255,255,255,.22); }
+.contact-box a { color: #fff; font-weight: 700; text-decoration: underline; }
+.contact-box p { color: rgba(255,255,255,.92); }
+
+/* ── actions + footer ───────────────────────────── */
+.actions { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 4px; }
+.btn {
+  display: inline-flex; align-items: center; gap: 8px; cursor: pointer;
+  padding: 10px 18px; border-radius: var(--radius-sm); font: inherit; font-weight: 600; font-size: 14px;
+  border: 1px solid var(--border); background: var(--bg-card); color: var(--accent-2); transition: .15s;
+}
+.btn:hover { background: var(--bg-hover); box-shadow: var(--shadow-sm); }
+footer {
+  text-align: center; padding: 28px 20px 40px; font-size: 13.5px; color: var(--text-dim);
+}
+footer a { color: var(--text-b); margin: 0 8px; font-weight: 600; }
+
+.to-top {
+  position: fixed; right: 22px; bottom: 22px; width: 44px; height: 44px; border-radius: 50%;
+  background: var(--accent-grad); color: #fff; border: none; cursor: pointer; font-size: 18px;
+  box-shadow: var(--shadow-glow); opacity: 0; visibility: hidden; transform: translateY(10px); transition: .25s; z-index: 150;
+}
+.to-top.show { opacity: 1; visibility: visible; transform: none; }
+
+/* ── responsive ─────────────────────────────────── */
+@media (max-width: 920px) {
+  .wrap { grid-template-columns: 1fr; margin-top: -36px; }
+  .toc-toggle { display: flex; }
+  .toc { display: none; position: static; max-height: none; margin-top: -8px; }
+  .toc.open { display: block; }
+  .card, .contact-box { padding: 24px 20px; }
+  .topbar { padding: 0 16px; }
+  .brand span { display: none; }
+}
+@media print {
+  .topbar, .toc, .toc-toggle, .progress, .to-top, .actions, .hero::before, .hero::after { display: none !important; }
+  body { background: #fff; }
+  .hero { background: #fff; color: #000; padding: 20px 0; }
+  .wrap { display: block; margin: 0; }
+  .card { box-shadow: none; border: none; padding: 10px 0; break-inside: avoid; }
+}
+</style>
+</head>
+
+<body>
+<div class="progress" id="progress"></div>
+
+<!-- ───────────── TOP BAR ───────────── -->
+<header class="topbar">
+  <a class="brand" href="/">
+    <img src="{{ url_for('static', filename='img/PravaahAI-logo.png') }}" alt="PravaahAI">
+  </a>
+  <nav class="top-links">
+    <a href="/">Home</a>
+    <a href="/login">Log in</a>
+    <a href="/signup" class="cta">Get started</a>
+  </nav>
+</header>
+
+<!-- ───────────── HERO ───────────── -->
+<section class="hero">
+  <div class="chip">🔒 Your data, handled responsibly</div>
+  <h1>Privacy Policy</h1>
+  <p>This policy explains what information PravaahAI collects, why we collect it, how it is used, and the choices you have.</p>
+  <div class="meta">Last updated: <strong>{{ updated_on }}</strong></div>
+</section>
+
+<!-- ───────────── BODY ───────────── -->
+<div class="wrap">
+
+  <aside>
+    <button class="toc-toggle" id="tocToggle" type="button">
+      <span>📑 Table of contents</span><span id="tocArrow">▾</span>
+    </button>
+    <nav class="toc" id="toc">
+      <h4>On this page</h4>
+      <a href="#intro">1. Introduction</a>
+      <a href="#collect">2. Information we collect</a>
+      <a href="#use">3. How we use information</a>
+      <a href="#ai">4. AI, calls &amp; automation</a>
+      <a href="#channels">5. WhatsApp, calls &amp; email</a>
+      <a href="#providers">6. Third-party providers</a>
+      <a href="#sharing">7. Sharing &amp; disclosure</a>
+      <a href="#retention">8. Data retention</a>
+      <a href="#security">9. Security</a>
+      <a href="#rights">10. Your rights</a>
+      <a href="#cookies">11. Cookies &amp; storage</a>
+      <a href="#children">12. Children</a>
+      <a href="#transfers">13. International transfers</a>
+      <a href="#changes">14. Policy changes</a>
+      <a href="#contact">15. Contact us</a>
+    </nav>
+  </aside>
+
+  <main class="content">
+
+    <!-- 1 -->
+    <section class="card" id="intro">
+      <h2><span class="num">1</span>Introduction</h2>
+      <p>PravaahAI (“<strong>PravaahAI</strong>”, “we”, “us”, “our”) is an AI-powered sales automation platform. It provides lead management, WhatsApp and email campaigns, the <strong>Eva</strong> AI voice agent (outbound, inbound and IVR calls), a browser dialer, meeting scheduling, web chat widgets, real-estate inventory tools and a developer API.</p>
+      <p>This Privacy Policy applies to the PravaahAI website, web dashboard, mobile/PWA app and related services (together, the “<strong>Service</strong>”). By using the Service you agree to the practices described here.</p>
+
+      <h3>Two roles, so you know who is responsible for what</h3>
+      <ul>
+        <li><strong>Account data</strong> (you, our customer): PravaahAI is the data controller for the information you give us to create and run your account.</li>
+        <li><strong>Lead and contact data</strong> (your customers and prospects): you decide what to upload and who to contact. PravaahAI acts as a <strong>processor / service provider</strong> and handles that data only on your instructions to run the Service for you.</li>
+      </ul>
+    </section>
+
+    <!-- 2 -->
+    <section class="card" id="collect">
+      <h2><span class="num">2</span>Information we collect</h2>
+
+      <h3>2.1 Information you provide</h3>
+      <ul>
+        <li><strong>Account details:</strong> username, email address, phone number, password (stored only as a secure hash), business name, business type/category, website and address.</li>
+        <li><strong>Team members:</strong> name, email, role and permissions of sub-accounts you invite.</li>
+        <li><strong>Leads and contacts:</strong> name, business name, email, phone, website, description/notes, segment, status, requirements and any data you import (CSV/Excel), add manually, or send through our API.</li>
+        <li><strong>Content you create:</strong> AI agent prompts, campaign flows, message templates, IVR scripts, meeting availability, property listings (text, images, videos, PDFs).</li>
+        <li><strong>Voice samples:</strong> if you use Voice Cloning, the reference audio you upload or record and the resulting cloned-voice identifier.</li>
+        <li><strong>Integration credentials:</strong> API keys, tokens and passwords for services you connect (e.g. WhatsApp/Meta, Gmail app password, SMTP, Resend, VoiceLink, Twilio). These are used only to operate your connections.</li>
+      </ul>
+
+      <h3>2.2 Information generated through use of the Service</h3>
+      <ul>
+        <li><strong>Messages:</strong> inbound and outbound WhatsApp and web-chat messages with your leads (we keep only the most recent messages of each conversation, see <a href="#retention">Section 8</a>).</li>
+        <li><strong>Calls:</strong> call records, duration, result, <strong>transcripts</strong>, <strong>recordings</strong> (where available), AI summaries, outcomes and requirements captured by Eva.</li>
+        <li><strong>Campaign activity:</strong> execution logs showing what was sent, to whom, and whether it succeeded.</li>
+        <li><strong>Meetings and site visits:</strong> date, time, lead details and status.</li>
+        <li><strong>Usage and technical data:</strong> login times, IP address, browser/device type, plan usage (Eva minutes, IVR calls, AI chats), webhook and error logs used for debugging.</li>
+        <li><strong>Push notification data:</strong> if you enable notifications, a browser push subscription endpoint and key.</li>
+      </ul>
+
+      <h3>2.3 Payment information</h3>
+      <p>Payments are processed by <strong>Razorpay</strong>. We do <strong>not</strong> receive or store your full card, UPI or bank details. We keep order and payment identifiers, the amount, plan/recharge purchased and payment status.</p>
+    </section>
+
+    <!-- 3 -->
+    <section class="card" id="use">
+      <h2><span class="num">3</span>How we use information</h2>
+      <ul>
+        <li>Create and manage your account, authenticate you, and send verification codes and security emails.</li>
+        <li>Deliver the features you choose: send campaigns, place and answer calls, reply to chats, book meetings and show analytics.</li>
+        <li>Generate AI content, call summaries, lead scoring (cold / warm / hot) and extracted requirements.</li>
+        <li>Process payments, apply plan limits and show your usage.</li>
+        <li>Send service notices, reminders and push notifications (e.g. new lead, meeting reminder, low Eva balance).</li>
+        <li>Protect the Service against fraud, abuse and spam, enforce rate limits and our terms.</li>
+        <li>Troubleshoot, monitor performance and improve reliability and features.</li>
+        <li>Comply with legal obligations and respond to lawful requests.</li>
+      </ul>
+      <div class="note"><strong>We do not sell your personal data</strong> or your leads’ data, and we do not use your leads’ data to advertise to them.</div>
+    </section>
+
+    <!-- 4 -->
+    <section class="card" id="ai">
+      <h2><span class="num">4</span>AI, calls &amp; automation</h2>
+      <p>The Service uses artificial-intelligence models to write messages, hold voice and text conversations, convert speech to text and text to speech, summarise calls and classify leads. To do this, relevant lead details, conversation history, call audio and transcripts are sent to the AI and speech providers listed in <a href="#providers">Section 6</a>.</p>
+      <ul>
+        <li>AI output can be imperfect. Please review important communications and automated decisions.</li>
+        <li>Lead status and scores are suggestions to help you prioritise; you can change them manually at any time.</li>
+        <li>You can turn the AI auto-reply off for the whole account or for an individual lead.</li>
+        <li>Voice-cloned audio is used only inside your own account, for the agents and IVR messages you select.</li>
+      </ul>
+      <div class="warn"><strong>Call recording &amp; consent:</strong> calls handled by Eva may be recorded and transcribed. You are responsible for informing the people you call and obtaining any consent that applicable law requires. Only upload a voice sample if you own it or have the speaker’s permission.</div>
+    </section>
+
+    <!-- 5 -->
+    <section class="card" id="channels">
+      <h2><span class="num">5</span>WhatsApp, calls &amp; email: your responsibilities</h2>
+      <p>You connect your own WhatsApp number or Meta WhatsApp Business account, telephony numbers and email sender. When you message or call leads through the Service:</p>
+      <ul>
+        <li>You must have a lawful basis and, where required, <strong>prior consent (opt-in)</strong> to contact each person.</li>
+        <li>You must follow the policies of WhatsApp/Meta, your telecom provider and all anti-spam, telemarketing and Do-Not-Disturb (DND/TRAI) rules that apply to you.</li>
+        <li>You must honour opt-out and “stop” requests promptly.</li>
+        <li>Meta’s official WhatsApp API allows free-form replies only within 24 hours of a customer’s last message; otherwise approved templates must be used.</li>
+      </ul>
+      <p>PravaahAI applies sending windows, daily caps and pacing to help protect your numbers, but compliance of your campaigns remains your responsibility.</p>
+    </section>
+
+    <!-- 6 -->
+    <section class="card" id="providers">
+      <h2><span class="num">6</span>Third-party service providers</h2>
+      <p>We share information with trusted providers only as needed to run the Service. Which ones apply depends on the features you enable.</p>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Purpose</th><th>Provider(s)</th><th>Data involved</th></tr></thead>
+          <tbody>
+            <tr><td>Database hosting</td><td>MongoDB</td><td>Account, lead, message and call data</td></tr>
+            <tr><td>WhatsApp messaging</td><td>Meta WhatsApp Cloud API, Wirebase, Evolution API</td><td>Phone numbers, message content, templates, media</td></tr>
+            <tr><td>Telephony / calls</td><td>VoiceLink, VaniSetu, Twilio</td><td>Phone numbers, call audio, call metadata</td></tr>
+            <tr><td>Voice &amp; speech (TTS / STT / cloning)</td><td>Sarvam AI</td><td>Text to be spoken, call audio, voice reference samples</td></tr>
+            <tr><td>AI text generation &amp; summaries</td><td>Our configured LLM provider, Groq</td><td>Lead details, conversation text, transcripts</td></tr>
+            <tr><td>Email delivery</td><td>Resend (platform emails &amp; optional customer sending), Gmail / SMTP (your own account)</td><td>Email address, subject, body, verification codes</td></tr>
+            <tr><td>Payments</td><td>Razorpay</td><td>Order and payment identifiers, amount, billing contact</td></tr>
+            <tr><td>Media &amp; file storage</td><td>Cloudinary, Supabase Storage</td><td>Images, videos, PDFs, IVR / greeting audio, campaign media</td></tr>
+            <tr><td>Push notifications</td><td>Browser push services (Web Push)</td><td>Push subscription endpoint, notification text</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p>These providers process data under their own terms and privacy policies. We choose them carefully, but we do not control their independent practices.</p>
+    </section>
+
+    <!-- 7 -->
+    <section class="card" id="sharing">
+      <h2><span class="num">7</span>Sharing &amp; disclosure</h2>
+      <p>Besides the providers above, we disclose information only:</p>
+      <ul>
+        <li><strong>With your team:</strong> team members see data according to the permissions you give them.</li>
+        <li><strong>Through your own integrations:</strong> when you use the Developer API or the Outbound Webhook, call results and lead data are sent to the URL you configure.</li>
+        <li><strong>Public pages you create:</strong> property view links and chat widgets show the content you publish to anyone who has the link.</li>
+        <li><strong>For legal reasons:</strong> to comply with law, court orders or government requests, or to protect the rights, safety and property of PravaahAI, our users or the public.</li>
+        <li><strong>Business transfers:</strong> if PravaahAI is involved in a merger, acquisition or asset sale, data may transfer to the successor, who must honour this policy.</li>
+      </ul>
+    </section>
+
+    <!-- 8 -->
+    <section class="card" id="retention">
+      <h2><span class="num">8</span>Data retention</h2>
+      <ul>
+        <li><strong>Account and lead data:</strong> kept while your account is active. You can delete leads individually, in bulk, or by segment at any time.</li>
+        <li><strong>WhatsApp conversations:</strong> only the most recent messages (about the last 10) of each lead’s thread are retained.</li>
+        <li><strong>Call records, transcripts and summaries:</strong> kept until you or we delete them or the account is closed.</li>
+        <li><strong>Debug / webhook logs:</strong> capped to a limited number of recent events per account and cleared automatically as new ones arrive.</li>
+        <li><strong>Verification and reset codes:</strong> short-lived (minutes) and removed after use or expiry.</li>
+        <li><strong>Payment records:</strong> kept as long as needed for accounting, tax and legal requirements.</li>
+        <li><strong>On account deletion:</strong> we delete your leads, campaigns, messages, calls, agents, widgets, meetings, inventory and related settings from our systems. Files held by storage providers and backups may take a reasonable additional time to be fully purged.</li>
+      </ul>
+    </section>
+
+    <!-- 9 -->
+    <section class="card" id="security">
+      <h2><span class="num">9</span>Security</h2>
+      <p>We use measures designed to protect your information, including:</p>
+      <ul>
+        <li>Passwords stored as salted hashes; API keys stored as one-way hashes and shown only once.</li>
+        <li>Encrypted connections (HTTPS) and secure, HTTP-only session cookies.</li>
+        <li>Per-account data separation and role-based permissions for team members.</li>
+        <li>Rate limiting, webhook secrets and signature checks on integrations.</li>
+        <li>Email verification and OTP-protected password reset.</li>
+      </ul>
+      <p>No system is 100% secure. Please use a strong, unique password, keep your integration keys private and tell us immediately if you suspect unauthorised access.</p>
+    </section>
+
+    <!-- 10 -->
+    <section class="card" id="rights">
+      <h2><span class="num">10</span>Your rights &amp; choices</h2>
+      <p>Subject to applicable law, including India’s Digital Personal Data Protection Act, 2023, you may have the right to:</p>
+      <div class="grid">
+        <div class="mini"><b>Access</b><span>Know what personal data we hold about you.</span></div>
+        <div class="mini"><b>Correct</b><span>Update inaccurate or incomplete data in your profile.</span></div>
+        <div class="mini"><b>Delete</b><span>Ask us to erase your account and data.</span></div>
+        <div class="mini"><b>Withdraw consent</b><span>Stop optional processing such as push notifications.</span></div>
+        <div class="mini"><b>Export</b><span>Download your leads from the dashboard (Excel).</span></div>
+        <div class="mini"><b>Grievance</b><span>Raise a complaint with us using Section 15.</span></div>
+      </div>
+      <p><strong>If you are a lead or contact</strong> of one of our customers, please contact that business directly to exercise your rights, as they decide how your data is used. You can also write to us and we will help route your request.</p>
+      <p>We will respond within a reasonable time and as required by law. We may need to verify your identity first.</p>
+    </section>
+
+    <!-- 11 -->
+    <section class="card" id="cookies">
+      <h2><span class="num">11</span>Cookies &amp; local storage</h2>
+      <ul>
+        <li><strong>Essential cookies:</strong> a secure session cookie keeps you logged in. It is required for the Service to work.</li>
+        <li><strong>Local storage / service worker:</strong> used to support the installable app (PWA) and push notifications.</li>
+        <li><strong>Web chat widget:</strong> may store a lead or session identifier in the visitor’s browser to continue a conversation.</li>
+      </ul>
+      <p>We do not use third-party advertising cookies. You can clear cookies and site data in your browser settings; doing so will log you out.</p>
+    </section>
+
+    <!-- 12 -->
+    <section class="card" id="children">
+      <h2><span class="num">12</span>Children’s privacy</h2>
+      <p>The Service is built for businesses and is not directed to anyone under 18. We do not knowingly collect personal data from children. If you believe a child has provided us data, contact us and we will delete it.</p>
+    </section>
+
+    <!-- 13 -->
+    <section class="card" id="transfers">
+      <h2><span class="num">13</span>International data transfers</h2>
+      <p>PravaahAI is operated from India. Some of our providers may process data in other countries. Where this happens, we rely on providers that apply appropriate safeguards, and we take steps to ensure your data receives a level of protection consistent with this policy.</p>
+    </section>
+
+    <!-- 14 -->
+    <section class="card" id="changes">
+      <h2><span class="num">14</span>Changes to this policy</h2>
+      <p>We may update this policy from time to time. When we make material changes we will update the “Last updated” date above and, where appropriate, notify you by email or in the dashboard. Continued use of the Service after changes take effect means you accept the updated policy.</p>
+    </section>
+
+    <!-- 15 -->
+    <section class="contact-box" id="contact">
+      <h2><span class="num">15</span>Contact us</h2>
+      <p>Questions, requests or complaints about privacy? Reach our team at:</p>
+      <p style="margin-top:10px;font-size:16px;">📧 <a href="mailto:{{ contact_email }}">{{ contact_email }}</a></p>
+      <p style="margin-top:6px;">PravaahAI · India</p>
+      <p style="margin-top:10px;font-size:13.5px;opacity:.9;">Please include the email or phone number on your account so we can find your records.</p>
+    </section>
+
+    <div class="actions">
+      <button class="btn" type="button" onclick="window.print()">🖨️ Print / Save as PDF</button>
+      <a class="btn" href="/">← Back to home</a>
+    </div>
+
+  </main>
+</div>
+
+<footer>
+  <div>
+    <a href="/">Home</a>·<a href="/privacy-policy">Privacy Policy</a>·<a href="/login">Log in</a>·<a href="/signup">Sign up</a>
+  </div>
+  <div style="margin-top:10px;">© <span id="yr"></span> PravaahAI. All rights reserved.</div>
+</footer>
+
+<button class="to-top" id="toTop" type="button" aria-label="Back to top">↑</button>
+
+<script>
+(function () {
+  // footer year
+  document.getElementById('yr').textContent = new Date().getFullYear();
+
+  // reading progress + back-to-top
+  var bar = document.getElementById('progress');
+  var topBtn = document.getElementById('toTop');
+  function onScroll() {
+    var h = document.documentElement;
+    var max = h.scrollHeight - h.clientHeight;
+    var pct = max > 0 ? (h.scrollTop / max) * 100 : 0;
+    bar.style.width = pct + '%';
+    topBtn.classList.toggle('show', h.scrollTop > 500);
+  }
+  window.addEventListener('scroll', onScroll, { passive: true });
+  onScroll();
+  topBtn.addEventListener('click', function () { window.scrollTo({ top: 0, behavior: 'smooth' }); });
+
+  // table of contents: scroll-spy
+  var links = Array.prototype.slice.call(document.querySelectorAll('.toc a'));
+  var map = {};
+  links.forEach(function (a) { map[a.getAttribute('href').slice(1)] = a; });
+  var sections = links.map(function (a) { return document.getElementById(a.getAttribute('href').slice(1)); }).filter(Boolean);
+
+  function setActive(id) {
+    links.forEach(function (a) { a.classList.remove('active'); });
+    if (map[id]) {
+      map[id].classList.add('active');
+      var toc = document.getElementById('toc');
+      if (toc.scrollHeight > toc.clientHeight) {
+        var a = map[id];
+        if (a.offsetTop < toc.scrollTop || a.offsetTop + a.offsetHeight > toc.scrollTop + toc.clientHeight) {
+          toc.scrollTop = a.offsetTop - 60;
+        }
+      }
+    }
+  }
+
+  if ('IntersectionObserver' in window) {
+    var io = new IntersectionObserver(function (entries) {
+      entries.forEach(function (e) { if (e.isIntersecting) setActive(e.target.id); });
+    }, { rootMargin: '-90px 0px -65% 0px', threshold: 0 });
+    sections.forEach(function (s) { io.observe(s); });
+  }
+  if (sections.length) setActive(sections[0].id);
+
+  // mobile TOC toggle
+  var toc = document.getElementById('toc');
+  var toggle = document.getElementById('tocToggle');
+  var arrow = document.getElementById('tocArrow');
+  toggle.addEventListener('click', function () {
+    var open = toc.classList.toggle('open');
+    arrow.textContent = open ? '▴' : '▾';
+  });
+  links.forEach(function (a) {
+    a.addEventListener('click', function () {
+      if (window.innerWidth <= 920) { toc.classList.remove('open'); arrow.textContent = '▾'; }
+    });
+  });
+})();
+</script>
+</body>
+</html>

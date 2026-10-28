@@ -3921,6 +3921,24 @@ def home():
     return render_template("/index.html")
 
 
+# ----------------------------------
+# PRIVACY POLICY (public page, no login needed)
+# URLs:  /privacy-policy   and   /privacy
+# ----------------------------------
+PRIVACY_POLICY_UPDATED = os.getenv("PRIVACY_POLICY_UPDATED", "28 October 2026")
+PRIVACY_CONTACT_EMAIL  = os.getenv("PRIVACY_CONTACT_EMAIL", "admin@sanjivanitechno.com")
+
+
+@app.route("/privacy-policy", methods=["GET"])
+@app.route("/privacy", methods=["GET"])
+def privacy_policy():
+    return render_template(
+        "privacy_policy.html",
+        updated_on=PRIVACY_POLICY_UPDATED,
+        contact_email=PRIVACY_CONTACT_EMAIL,
+    )
+
+
 @app.route("/signup", methods=["GET"])
 def signup():
     if "user_id" in session:
