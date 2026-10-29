@@ -619,6 +619,36 @@ table.logs-table td:first-child { color: var(--text-h); font-weight: 500; }
 }
 @media (max-width: 560px) { .stats-row { grid-template-columns: 1fr; } .campaigns-grid { grid-template-columns: 1fr; } }
 
+
+/* ── Notification bell + popup ── */
+#topbar { position: relative; z-index: 300; }
+.notif-wrap { position: relative; }
+.notif-badge { position: absolute; top: -7px; right: -7px; min-width: 19px; height: 19px; padding: 0 5px; border-radius: 99px;
+  background: #dc2626; color: #fff; font-size: 10.5px; font-weight: 800; display: flex; align-items: center; justify-content: center;
+  border: 2px solid #fff; pointer-events: none; box-shadow: 0 2px 6px rgba(220,38,38,.45); }
+.notif-panel { display: none; position: absolute; right: 0; top: 46px; width: 390px; max-height: 520px; background: #fff;
+  border: 1px solid var(--border); border-radius: var(--radius); box-shadow: 0 20px 50px rgba(11,30,61,.22); z-index: 600; overflow: hidden; flex-direction: column; }
+.notif-panel.open { display: flex; animation: modalPop .22s cubic-bezier(.16,1,.3,1); }
+.notif-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 12px 14px; border-bottom: 1px solid var(--border); font-size: 14px; color: var(--text-h); }
+.notif-list { overflow-y: auto; flex: 1; }
+.notif-item { display: flex; align-items: flex-start; gap: 11px; padding: 12px 14px; border-bottom: 1px solid var(--border); cursor: pointer; transition: background .15s; }
+.notif-item:hover { background: var(--bg-hover); }
+.notif-item.unread { background: rgba(37,99,235,.07); }
+.notif-ic { width: 34px; height: 34px; border-radius: 10px; background: rgba(37,99,235,.10); display: flex; align-items: center; justify-content: center; font-size: 16px; flex-shrink: 0; }
+.notif-title { font-size: 13px; font-weight: 700; color: var(--text-h); }
+.notif-count { background: #dc2626; color: #fff; border-radius: 99px; font-size: 10px; padding: 1px 7px; margin-left: 4px; }
+.notif-lead { font-size: 12px; color: var(--text-h); margin-top: 2px; font-weight: 600; }
+.notif-body { font-size: 12px; color: var(--text-b); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 270px; }
+.notif-time { font-size: 10.5px; color: var(--text-dim); margin-top: 3px; }
+.notif-dot { width: 9px; height: 9px; border-radius: 50%; background: #dc2626; flex-shrink: 0; margin-top: 6px; }
+@media (max-width: 560px) { .notif-panel { position: fixed; left: 10px; right: 10px; top: 76px; width: auto; } }
+
+/* ── Variable chips (campaign builder) ── */
+.var-chips { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 6px; }
+.var-chip { font-size: 11px; font-weight: 700; padding: 3px 9px; border-radius: 99px; background: rgba(37,99,235,.10); color: var(--accent-1);
+  border: 1px solid rgba(37,99,235,.22); cursor: pointer; user-select: none; transition: background .15s, color .15s, transform .15s; }
+.var-chip:hover { background: var(--accent-grad); color: #fff; transform: translateY(-1px); }
+
 /* ── Plan locks + team permissions ── */
 .feature-locked { opacity:.6; }
 .nav-item.feature-locked::after, .ev-nav-item.feature-locked::after, .st-nav-item.feature-locked::after { content:'🔒'; margin-left:auto; font-size:11px; }
@@ -1092,9 +1122,22 @@ body.nav-collapsed .collapse-btn svg { transform: rotate(180deg); }
       <div class="minutes-bar"><i id="ev-minutes-bar" style="width:0%"></i></div>
     </div>
     <div class="topbar-right">
-      <button class="btn btn-ghost btn-sm" id="push-bell-btn" onclick="enablePushNotifications()" title="Enable notifications">
-        <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>
-      </button>
+      <div class="notif-wrap" id="notif-wrap">
+        <button class="btn btn-ghost btn-sm" id="push-bell-btn" onclick="toggleNotifPanel(event)" title="Notifications">
+          <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>
+        </button>
+        <span class="notif-badge" id="notif-badge" style="display:none;">0</span>
+        <div class="notif-panel" id="notif-panel" onclick="event.stopPropagation()">
+          <div class="notif-head">
+            <b>Notifications</b>
+            <span style="display:flex;gap:6px;">
+              <button class="btn btn-ghost btn-sm" onclick="enablePushNotifications()" title="Get alerts on this device">🔔 Device alerts</button>
+              <button class="btn btn-ghost btn-sm" onclick="notifMarkAll()">✓ Mark all read</button>
+            </span>
+          </div>
+          <div class="notif-list" id="notif-list"><div class="empty-state" style="padding:30px 10px;font-size:12.5px;">Loading…</div></div>
+        </div>
+      </div>
       <div class="top-avatar" onclick="showPage('profile', document.getElementById('nav-profile-link'))" style="cursor:pointer;" title="View Profile">{{ (display_name or user.username or "U")[0]|upper }}</div>
     </div>
   </header>
@@ -1244,6 +1287,11 @@ body.nav-collapsed .collapse-btn svg { transform: rotate(180deg); }
 
         <button class="btn btn-ghost btn-sm" id="fb-assign-leads-btn" onclick="openLeadSelector()">👥 Assign Leads (<span id="fb-lead-count">0</span>)</button>
         <button class="btn btn-ghost btn-sm" onclick="openSendWindowModal()">🕘 Send Window: <span id="fb-window-label">09:00–22:00 IST</span></button>
+        <div class="trigger-bar" id="fb-wa-limit-bar" style="display:none;" title="Max WhatsApp messages this campaign sends per day. When the limit is reached it continues with the next leads the next day.">
+          <span style="font-size:12px;font-weight:600;color:var(--text-h);">📨 Daily limit</span>
+          <select class="trigger-select" id="fb-wa-limit" onchange="onWaLimitChange(this.value)"></select>
+          <span id="fb-wa-limit-today" style="font-size:11.5px;color:var(--text-b);"></span>
+        </div>
         <button class="btn btn-ghost btn-sm" onclick="saveFlow()">💾 Save Flow</button>
         <button class="btn btn-primary" id="launch-btn" onclick="openLaunchModal(currentCampaignId)">▶ Launch</button>
       </div>
@@ -3597,10 +3645,8 @@ async function registerServiceWorkerAndPush() {
 function updateBellIcon() {
   const btn = document.getElementById('push-bell-btn');
   if (!btn) return;
-  if (!('Notification' in window)) { btn.style.display = 'none'; return; }
-  const enabled = Notification.permission === 'granted';
+  const enabled = ('Notification' in window) && Notification.permission === 'granted';
   btn.style.color = enabled ? 'var(--accent-1)' : '';
-  btn.title = enabled ? 'Notifications enabled' : 'Enable notifications';
 }
 
 async function enablePushNotifications() {
@@ -3692,6 +3738,9 @@ async function openFlowBuilder(campaignId) {
     campaignTriggerEnabled = !!c.trigger_enabled;
     campaignTriggerType = c.trigger_type || "";
     campaignSendWindow = { start: c.send_window_start || "09:00", end: c.send_window_end || "22:00", custom: !!c.send_window_custom };
+    campaignWaLimit = c.wa_daily_limit || 0;
+    campaignWaSentToday = c.wa_sent_today || 0;
+    renderWaLimit();
     renderSendWindowBtn();
     renderTriggerBar();
     updateFbLeadCount();
@@ -4078,8 +4127,9 @@ function mediaInspectorHtml(node) {
     </div>
     <div class="step-field">
       <label>Caption <span style="color:var(--text-dim);font-weight:400;">(optional)</span></label>
-      <textarea class="step-textarea" oninput="updateNodeData('${id}','caption',this.value)" placeholder="Hi {{name}}, here is our brochure…">${esc(d.caption || "")}</textarea>
-      <div class="vars-hint">Variables: {{name}} {{business_name}} {{email}} {{phone}} {{website}} {{description}}</div>
+      <textarea id="fm-caption-${id}" class="step-textarea" onfocus="this.dataset.f='1'" oninput="updateNodeData('${id}','caption',this.value)" placeholder="Hi {name}, here is our brochure…">${esc(d.caption || "")}</textarea>
+      ${varChipsHtml('fm-caption-' + id, id, 'caption')}
+      <div class="vars-hint">Click a variable to insert it at your cursor.</div>
     </div>
     <div class="step-field">
       <button type="button" class="btn btn-ghost btn-sm" onclick="openTestWhatsAppModal('${id}')">🧪 Send Test Message</button>
@@ -4122,8 +4172,9 @@ function inspectorFieldsHtml(node) {
     return `
       <div class="step-field">
         <label>Message ${META_FLOW.provider === "meta" ? "<span style='color:var(--text-dim);font-weight:400;'>(used when no template is selected — only delivers inside the 24h window)</span>" : ""}</label>
-        <textarea class="step-textarea" oninput="updateNodeData('${node.id}','message',this.value)" placeholder="Hi {{name}}, we'd love to connect…">${esc(d.message||"")}</textarea>
-        <div class="vars-hint">Variables: {{name}} {{business_name}} {{email}} {{phone}} {{website}} {{description}}</div>
+        <textarea id="wa-msg-${node.id}" class="step-textarea" onfocus="this.dataset.f='1'" oninput="updateNodeData('${node.id}','message',this.value)" placeholder="Hi {name}, we'd love to connect…">${esc(d.message||"")}</textarea>
+        ${varChipsHtml('wa-msg-' + node.id, node.id, 'message')}
+        <div class="vars-hint">Click a variable to insert it at your cursor. It is replaced with each lead's data when sent.</div>
       </div>
       ${metaTplBlockHtml(node)}
       <div class="step-field">
@@ -4322,6 +4373,37 @@ async function saveSendWindow(reset) {
     closeModal("send-window-modal");
     showToast(reset ? "Back to default 9 AM – 10 PM IST ✓" : "Send window saved ✓", "success");
   } catch (err) { showToast(err.message, "error"); }
+}
+
+/* ── per-campaign daily WhatsApp limit (Wirebase / QR sender) ── */
+let campaignWaLimit = 0, campaignWaSentToday = 0;
+
+function renderWaLimit() {
+  const bar = document.getElementById("fb-wa-limit-bar");
+  const sel = document.getElementById("fb-wa-limit");
+  if (!bar || !sel) return;
+  bar.style.display = META_FLOW.provider === "meta" ? "none" : "flex";   // Meta Official API has no cold-DM limiter
+  let html = `<option value="0">Auto (random 10–50)</option>`;
+  for (let n = 10; n <= 50; n++) html += `<option value="${n}">${n} / day</option>`;
+  sel.innerHTML = html;
+  sel.value = String(campaignWaLimit || 0);
+  const t = document.getElementById("fb-wa-limit-today");
+  if (t) t.textContent = campaignWaLimit ? `sent today: ${campaignWaSentToday}/${campaignWaLimit}` : "";
+}
+
+async function onWaLimitChange(val) {
+  const n = parseInt(val || "0", 10) || 0;
+  try {
+    const res = await fetch(`/api/campaigns/${currentCampaignId}`, {
+      method: "PATCH", headers: {"Content-Type":"application/json"}, body: JSON.stringify({ wa_daily_limit: n })
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || "Could not save limit");
+    campaignWaLimit = data.campaign.wa_daily_limit || 0;
+    campaignWaSentToday = data.campaign.wa_sent_today || 0;
+    renderWaLimit();
+    showToast(campaignWaLimit ? `Daily limit set: ${campaignWaLimit} messages/day ✓` : "Daily limit: Auto ✓", "success");
+  } catch (err) { showToast(err.message, "error"); renderWaLimit(); }
 }
 
 /* ── save flow ── */
@@ -5825,7 +5907,7 @@ async function openLeadChat(leadId, name) {
     }
     document.getElementById("chat-thread").innerHTML = data.messages.map(m => `
       <div class="chat-bubble ${m.direction}">
-        ${esc(m.text)}
+        ${m.media_url ? msgMediaHtml(m) + esc(m.caption || "") : esc(m.text)}
         <div class="chat-time">${m.created_at ? new Date(m.created_at).toLocaleString() : ""}</div>
       </div>`).join("");
   } catch(err) { showToast(err.message, "error"); }
@@ -6100,7 +6182,7 @@ function renderCampaigns() {
       }
       runLine = `<div style="margin:0 0 12px;" onclick="event.stopPropagation()">
         <div style="display:flex;justify-content:space-between;font-size:12px;font-weight:600;margin-bottom:5px;color:${isPaused ? "var(--purple)" : "var(--accent-1)"};">
-          <span>${isPaused ? "⏸ Paused" : "🟢 Running"}${waitTxt}</span><span>${done}/${total} leads</span>
+          <span>${isPaused ? "⏸ Paused" : "🟢 Running"}${waitTxt}${c.wa_daily_limit ? ` · 📨 ${c.wa_sent_today || 0}/${c.wa_daily_limit} today` : ""}</span><span>${done}/${total} leads</span>
         </div>
         <div style="background:var(--bg-hover);border-radius:99px;height:6px;overflow:hidden;"><div style="background:var(--accent-grad);height:100%;width:${pct}%;"></div></div>
       </div>`;
@@ -8223,7 +8305,7 @@ function ldRender() {
 
   // whatsapp tab
   ldSet("ld-wa-thread", d.messages.length ? d.messages.map(m => `
-    <div class="chat-bubble ${m.direction}">${esc(m.text)}<div class="chat-time">${m.direction === "out" ? "AI / You · " : ""}${ldFmt(m.created_at)}</div></div>`).join("") : ldEmpty("No WhatsApp messages yet."));
+    <div class="chat-bubble ${m.direction}">${m.media_url ? msgMediaHtml(m) + esc(m.caption || "") : esc(m.text)}<div class="chat-time">${m.direction === "out" ? "AI / You · " : ""}${ldFmt(m.created_at)}</div></div>`).join("") : ldEmpty("No WhatsApp messages yet."));
   document.getElementById("ld-ai-toggle").checked = !L.ai_disabled;
   ldLoadWaWindow();
 
@@ -10168,7 +10250,7 @@ function waiRenderThread() {
     let sep = "";
     if (day && day !== lastDay) { lastDay = day; sep = `<div class="wai-day"><span>${esc(waiDayLabel(dt))}</span></div>`; }
     const time = dt ? dt.toLocaleTimeString([], {hour: "2-digit", minute: "2-digit"}) : "";
-    return sep + `<div class="wai-msg ${m.direction === "out" ? "out" : "in"}">${esc(m.text)}<div class="wai-meta">${m.direction === "out" && m.ai ? "🤖 " : ""}${time}${m.direction === "out" ? " ✓" : ""}</div></div>`;
+    return sep + `<div class="wai-msg ${m.direction === "out" ? "out" : "in"}">${m.media_url ? msgMediaHtml(m) + esc(m.caption || "") : esc(m.text)}<div class="wai-meta">${esc(time)}${m.direction === "out" && m.ai ? " · 🤖 AI" : ""}</div></div>`;
   }).join("") : `<div class="empty-state" style="padding:30px;font-size:12.5px;">No messages yet.</div>`;
   if (first || nearBottom) body.scrollTop = body.scrollHeight;
 }
@@ -10281,6 +10363,158 @@ async function waiSendTemplate() {
 /* sidebar unread badge — works even when the inbox page isn't open */
 waiLoadBadge();
 setInterval(() => { if (!document.hidden) waiLoadBadge(); }, 30000);
+
+/* ════════════════════════════════════════════════
+   CAMPAIGN VARIABLES  (click to insert at cursor)
+════════════════════════════════════════════════ */
+const FLOW_VARS = ["name", "first_name", "business_name", "phone", "email", "website", "description", "requirements"];
+
+function varChipsHtml(elId, nodeId, key) {
+  return `<div class="var-chips">` + FLOW_VARS.map(v =>
+    `<span class="var-chip" title="Insert {${v}}" onmousedown="event.preventDefault()" onclick="insertFlowVar('${elId}','${nodeId}','${key}','${v}')">{${v}}</span>`
+  ).join("") + `</div>`;
+}
+
+function insertFlowVar(elId, nodeId, key, varName) {
+  const el = document.getElementById(elId);
+  if (!el) return;
+  const tag = "{" + varName + "}";
+  const touched = el.dataset.f === "1";                         // user has clicked into the box before
+  const start = touched ? el.selectionStart : el.value.length;
+  const end   = touched ? el.selectionEnd   : el.value.length;
+  el.value = el.value.slice(0, start) + tag + el.value.slice(end);
+  const pos = start + tag.length;
+  el.focus();
+  el.setSelectionRange(pos, pos);
+  updateNodeData(nodeId, key, el.value);
+}
+
+/* ════════════════════════════════════════════════
+   MEDIA INSIDE CHAT BUBBLES (what the campaign sent)
+════════════════════════════════════════════════ */
+function msgMediaHtml(m) {
+  if (!m || !m.media_url) return "";
+  const u = esc(m.media_url);
+  if (m.media_type === "image")
+    return `<a href="${u}" target="_blank"><img src="${u}" alt="image" style="max-width:240px;max-height:240px;border-radius:8px;display:block;margin-bottom:4px;"></a>`;
+  if (m.media_type === "video")
+    return `<video src="${u}" controls style="max-width:240px;max-height:240px;border-radius:8px;display:block;margin-bottom:4px;"></video>`;
+  return `<a href="${u}" target="_blank" style="display:inline-flex;align-items:center;gap:6px;padding:8px 10px;margin-bottom:4px;border-radius:8px;background:rgba(37,99,235,.10);color:var(--accent-1);font-weight:600;text-decoration:none;">📄 ${esc(m.media_name || "Document")}</a><br>`;
+}
+
+/* ════════════════════════════════════════════════
+   NOTIFICATIONS  (bell + red number + popup)
+════════════════════════════════════════════════ */
+const NOTIF = { items: [], unread: 0, timer: null, ready: false };
+const NOTIF_ICON = { status_hot: "🔥", status_warm: "🌤", status_cold: "❄️", new_lead: "🆕", reply: "💬", stage: "🎯" };
+
+function notifAgo(iso) {
+  const d = ldDt(iso); if (!d) return "";
+  const m = Math.floor((Date.now() - d.getTime()) / 60000);
+  if (m < 1) return "just now";
+  if (m < 60) return m + "m ago";
+  const h = Math.floor(m / 60);
+  if (h < 24) return h + "h ago";
+  return Math.floor(h / 24) + "d ago";
+}
+
+function notifSetBadge(n) {
+  NOTIF.unread = n;
+  const b = document.getElementById("notif-badge");
+  if (b) { b.style.display = n > 0 ? "flex" : "none"; b.textContent = n > 99 ? "99+" : n; }
+  try {   // number on the installed app icon too (where the browser supports it)
+    if (n > 0 && navigator.setAppBadge) navigator.setAppBadge(n).catch(() => {});
+    else if (navigator.clearAppBadge) navigator.clearAppBadge().catch(() => {});
+  } catch (e) {}
+}
+
+function notifPanelOpen() { const p = document.getElementById("notif-panel"); return !!(p && p.classList.contains("open")); }
+function closeNotifPanel() { const p = document.getElementById("notif-panel"); if (p) p.classList.remove("open"); }
+function toggleNotifPanel(e) {
+  if (e) e.stopPropagation();
+  const p = document.getElementById("notif-panel");
+  const open = !p.classList.contains("open");
+  p.classList.toggle("open", open);
+  if (open) notifLoad();
+}
+document.addEventListener("click", (e) => { if (!e.target.closest("#notif-wrap")) closeNotifPanel(); });
+
+async function notifLoad() {
+  try {
+    const d = await (await fetch("/api/notifications")).json();
+    NOTIF.items = d.notifications || [];
+    notifSetBadge(d.unread || 0);
+    notifRender();
+  } catch (e) { /* silent */ }
+}
+
+function notifRender() {
+  const box = document.getElementById("notif-list");
+  if (!box) return;
+  if (!NOTIF.items.length) {
+    box.innerHTML = `<div class="empty-state" style="padding:30px 10px;font-size:12.5px;">No notifications yet.</div>`;
+    return;
+  }
+  box.innerHTML = NOTIF.items.map(n => `
+    <div class="notif-item ${n.read ? "" : "unread"}" onclick="notifClick('${n._id}')">
+      <div class="notif-ic">${NOTIF_ICON[n.kind] || "•"}</div>
+      <div style="min-width:0;flex:1;">
+        <div class="notif-title">${esc(n.title)}${n.count > 1 ? ` <span class="notif-count">${n.count}</span>` : ""}</div>
+        <div class="notif-lead">👤 ${esc(n.lead_name || "Unknown")}${n.lead_phone ? " · 📞 " + esc(n.lead_phone) : ""}</div>
+        ${n.body ? `<div class="notif-body">${esc(n.body)}</div>` : ""}
+        <div class="notif-time">${esc(notifAgo(n.created_at))}</div>
+      </div>
+      ${n.read ? "" : `<span class="notif-dot"></span>`}
+    </div>`).join("");
+}
+
+async function notifClick(id) {
+  const n = NOTIF.items.find(x => x._id === id);
+  if (!n) return;
+  if (!n.read) {
+    n.read = true;
+    notifSetBadge(Math.max(0, NOTIF.unread - 1));
+    notifRender();
+    fetch("/api/notifications/read", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id }) }).catch(() => {});
+  }
+  closeNotifPanel();
+  if (!n.lead_id) return;
+  if (n.kind === "reply" || n.kind === "new_lead") {          // open the WhatsApp chat
+    showPage("inbox", document.getElementById("nav-inbox"));
+    setTimeout(() => waiOpen(n.lead_id), 150);
+  } else {                                                    // status / stage -> Lead Workspace
+    openLeadDetail(n.lead_id);
+  }
+}
+
+async function notifMarkAll() {
+  try {
+    await fetch("/api/notifications/read", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ all: true }) });
+    NOTIF.items.forEach(n => n.read = true);
+    notifSetBadge(0);
+    notifRender();
+  } catch (e) { showToast("Could not update notifications", "error"); }
+}
+
+async function notifPoll() {
+  if (document.hidden) return;
+  if (notifPanelOpen()) { notifLoad(); return; }
+  try {
+    const d = await (await fetch("/api/notifications/unread-count")).json();
+    if (typeof d.count === "number") {
+      if (NOTIF.ready && d.count > NOTIF.unread) showToast("🔔 You have a new notification");
+      notifSetBadge(d.count);
+      NOTIF.ready = true;
+    }
+  } catch (e) { /* silent */ }
+}
+
+function notifStart() {
+  notifPoll();
+  clearInterval(NOTIF.timer);
+  NOTIF.timer = setInterval(notifPoll, 20000);
+}
+notifStart();
 
 document.querySelectorAll('.modal-overlay').forEach(overlay => {
   overlay.addEventListener('click', e => { if (e.target === overlay) overlay.classList.remove('open'); });

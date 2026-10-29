@@ -726,6 +726,12 @@ site_visits_col       = db["pravah-site-visits"]
 caller_ids_col         = db["pravah-caller-ids"]            # VaniSetu/VoiceLink number -> owner + agent mapping
 voicelink_col          = db["pravah-voicelink"]              # per-owner VoiceLink login + DID config
 scheduled_calls_col    = db["pravah-scheduled-calls"]        # leads queued for auto-call until office hours open
+notifications_col      = db["pravah-notifications"]          # in-app bell notifications
+try:
+    notifications_col.create_index([("owner_id", 1), ("created_at", -1)])
+    notifications_col.create_index("created_at", expireAfterSeconds=60 * 60 * 24 * 30)   # auto-delete after 30 days
+except Exception:
+    pass
 # ----------------------------------
 # Create Indexes
 # ----------------------------------
@@ -1026,6 +1032,8 @@ WA_GAP_MIN_SECS   = int(os.getenv("WA_GAP_MIN_SECS", "40"))      # random gap be
 WA_GAP_MAX_SECS   = int(os.getenv("WA_GAP_MAX_SECS", "150"))
 WA_BATCH_REST_MIN = float(os.getenv("WA_BATCH_REST_MIN", "15"))  # minutes of rest after every full turn
 WA_BATCH_REST_MAX = float(os.getenv("WA_BATCH_REST_MAX", "30"))
+WA_DAILY_MIN_CAP  = int(os.getenv("WA_DAILY_MIN_CAP", "10"))     # lowest per-campaign daily limit a user can pick
+WA_DAILY_MAX_CAP  = int(os.getenv("WA_DAILY_MAX_CAP", "50"))     # highest per-campaign daily limit a user can pick
 
 wa_send_state_col = db["pravah-wa-send-state"]
 try:
@@ -1060,7 +1068,7 @@ def wa_daily_cap_for_day(days_since_start: int) -> int:
     return int(min(WA_DAILY_MAX, round(WA_DAILY_START + step * max(0, days_since_start))))
 
 
-def _wa_try_reserve(owner_id: str):
+def _wa_try_reserve(owner_id: str, hard_cap_only: bool = False):
     """Atomically tries to reserve ONE send slot. Returns (ok, wait_secs, reason).
     reason: 'daily' (day cap hit) | 'batch' (resting after a full turn of 25) | 'gap' (short random gap)."""
     now = datetime.utcnow()
@@ -1086,7 +1094,15 @@ def _wa_try_reserve(owner_id: str):
             days_since = (datetime.strptime(today, "%Y-%m-%d") - datetime.strptime(st.get("warmup_start", today), "%Y-%m-%d")).days
         except Exception:
             days_since = 0
-        daily_cap = wa_daily_cap_for_day(days_since)
+        if hard_cap_only:
+            # the campaign has its own daily limit -> the account only enforces the absolute safety ceiling
+            daily_cap = WA_DAILY_MAX
+        else:
+            # random daily limit (10-50), picked ONCE per IST day, then remembered
+            daily_cap = int(st.get("daily_cap", 0) or 0) if st.get("cap_day") == today else 0
+            if daily_cap <= 0:
+                daily_cap = random.randint(WA_DAILY_MIN_CAP, WA_DAILY_MAX_CAP)
+                wa_send_state_col.update_one({"owner_id": owner_id}, {"$set": {"daily_cap": daily_cap, "cap_day": today}})
 
         # 1) daily cap
         if sent_today >= daily_cap:
@@ -1114,15 +1130,68 @@ def _wa_try_reserve(owner_id: str):
         return True, 0, ""
 
 
+def _campaign_wa_limit(campaign_oid) -> int:
+    """This campaign's own daily WhatsApp limit (10-50). 0 = not set (use the account's random daily cap)."""
+    if campaign_oid is None:
+        return 0
+    try:
+        c = campaigns_col.find_one({"_id": campaign_oid}, {"wa_daily_limit": 1})
+        lim = int((c or {}).get("wa_daily_limit", 0) or 0)
+    except Exception:
+        return 0
+    return lim if lim > 0 else 0
+
+
+def _campaign_wa_reserve(campaign_oid, limit: int) -> bool:
+    """Atomically takes ONE of today's (IST) slots for this campaign. The counter resets itself every new IST day."""
+    today = _now_ist().strftime("%Y-%m-%d")
+    campaigns_col.update_one(
+        {"_id": campaign_oid, "wa_sent_day": {"$ne": today}},
+        {"$set": {"wa_sent_day": today, "wa_sent_today": 0}},
+    )
+    res = campaigns_col.update_one(
+        {"_id": campaign_oid, "wa_sent_day": today, "wa_sent_today": {"$lt": limit}},
+        {"$inc": {"wa_sent_today": 1}},
+    )
+    return res.modified_count == 1
+
+
+def _campaign_wa_refund(campaign_oid):
+    try:
+        campaigns_col.update_one({"_id": campaign_oid, "wa_sent_today": {"$gt": 0}}, {"$inc": {"wa_sent_today": -1}})
+    except Exception:
+        pass
+
+
 def wait_for_wa_slot(owner_id: str, window: dict, campaign_oid=None):
     """Blocks the campaign thread until it is SAFE to send the next cold DM
-    (inside send window + campaign not paused + under daily cap + gap/rest passed)."""
+    (inside send window + campaign not paused + under the CAMPAIGN's daily limit + gap/rest passed).
+    If the campaign's daily limit is used up, it sleeps until the next IST day and then continues
+    with the next leads (e.g. limit 23 -> 23 today, the next 23 tomorrow)."""
     announced = False
     while True:
         wait_for_send_window(window, campaigns_col, campaign_oid)
         if campaign_oid is not None and not campaign_pause_gate(campaign_oid):
             raise CampaignStopped()
-        ok, wait, why = _wa_try_reserve(owner_id)
+
+        limit = _campaign_wa_limit(campaign_oid)
+        reserved = False
+        if limit:
+            if not _campaign_wa_reserve(campaign_oid, limit):
+                now_ist = _now_ist()
+                midnight = datetime.combine(now_ist.date() + timedelta(days=1), datetime.min.time())
+                try:
+                    campaigns_col.update_one({"_id": campaign_oid}, {"$set": {
+                        "waiting_until": next_send_window_open_utc(window, midnight + timedelta(seconds=30))}})
+                    announced = True
+                except Exception:
+                    pass
+                log("WA-LIMIT", f"campaign {campaign_oid}: daily limit {limit} reached, resuming next IST day")
+                time.sleep(min(max((midnight - now_ist).total_seconds() + 30, 5), 300))
+                continue
+            reserved = True
+
+        ok, wait, why = _wa_try_reserve(owner_id, hard_cap_only=bool(limit))
         if ok:
             if announced and campaign_oid is not None:
                 try:
@@ -1130,6 +1199,9 @@ def wait_for_wa_slot(owner_id: str, window: dict, campaign_oid=None):
                 except Exception:
                     pass
             return
+
+        if reserved:
+            _campaign_wa_refund(campaign_oid)   # gap/rest/account cap not ready -> give the slot back
         if why in ("daily", "batch") and campaign_oid is not None:
             try:
                 campaigns_col.update_one({"_id": campaign_oid}, {"$set": {
@@ -1727,6 +1799,8 @@ def serialize_campaign(c, include_ids=False):
         "send_window_start": fmt_minutes(get_send_window(c)["start"]),
         "send_window_end": fmt_minutes(get_send_window(c)["end"]),
         "send_window_custom": bool(c.get("send_window_start") or c.get("send_window_end")),
+        "wa_daily_limit": int(c.get("wa_daily_limit", 0) or 0),
+        "wa_sent_today": int(c.get("wa_sent_today", 0) or 0) if c.get("wa_sent_day") == _now_ist().strftime("%Y-%m-%d") else 0,
     }
 
 
@@ -1774,6 +1848,10 @@ def serialize_message(m):
         "direction": m.get("direction", "in"),
         "channel": m.get("channel", "whatsapp"),
         "text": m.get("text", ""),
+        "media_url": m.get("media_url", ""),
+        "media_type": m.get("media_type", ""),
+        "media_name": m.get("media_name", ""),
+        "caption": m.get("caption", ""),
         "created_at": m.get("created_at").isoformat() if m.get("created_at") else None,
     }
 
@@ -2283,17 +2361,25 @@ def serialize_admin_user(u):
 # ----------------------------------
 
 def render_template_vars(text: str, lead: dict) -> str:
-    """Replace {{name}}, {{email}}, etc. with lead field values."""
-    replacements = {
-        "{{name}}": lead.get("name", ""),
-        "{{business_name}}": lead.get("business_name", ""),
-        "{{email}}": lead.get("email", ""),
-        "{{phone}}": lead.get("phone", ""),
-        "{{website}}": lead.get("website", ""),
-        "{{description}}": lead.get("description", ""),
+    """Replaces {name} / {{name}}, {first_name}, {business_name}, {email}, {phone},
+    {website}, {description}, {requirements}, {status} with the lead's data."""
+    lead = lead or {}
+    full_name = (lead.get("name", "") or "").strip()
+    values = {
+        "name": full_name,
+        "first_name": full_name.split(" ")[0] if full_name else "",
+        "business_name": lead.get("business_name", ""),
+        "email": lead.get("email", ""),
+        "phone": lead.get("phone", ""),
+        "website": lead.get("website", ""),
+        "description": lead.get("description", ""),
+        "requirements": lead.get("requirements", ""),
+        "status": lead.get("status", ""),
     }
-    for key, val in replacements.items():
-        text = text.replace(key, val)
+    text = text or ""
+    for key, val in values.items():
+        val = str(val or "")
+        text = text.replace("{{" + key + "}}", val).replace("{" + key + "}", val)
     return text
 
 #new model
@@ -3626,6 +3712,8 @@ def execute_campaign_for_lead(campaign, lead, user, owner_id):
                     messages_col.insert_one({
                         "owner_id": owner_id, "lead_id": lead_id, "direction": "out", "channel": "wbapi",
                         "text": send_result.get("sent_text", "[Media]"), "created_at": datetime.utcnow(),
+                        "media_url": data.get("media_url", ""), "media_type": data.get("media_type", ""),
+                        "media_name": data.get("media_name", ""), "caption": send_result.get("caption", ""),
                     })
                     _log_execution(owner_id, campaign_id, lead_id, lead.get("name", ""), current_id, "sent", "whatsapp")
                     _bump_campaign_stat(campaign["_id"], "sent")
@@ -3896,12 +3984,42 @@ def fire_trigger_campaigns(owner_id: str, lead: dict, event: str):
         ).start()
 
 
+def notify_lead_event(owner_id, lead, kind, title, body="", collapse=False):
+    """Stores one in-app notification (red number on the bell). Never raises.
+    collapse=True merges repeated unread notifications of the same kind for the same lead."""
+    try:
+        if not owner_id or not lead:
+            return
+        lead_id = str(lead.get("_id") or "")
+        now = datetime.utcnow()
+        body = (body or "")[:200]
+        if collapse and lead_id:
+            res = notifications_col.update_one(
+                {"owner_id": owner_id, "lead_id": lead_id, "kind": kind, "read_by": {"$size": 0}},
+                {"$set": {"title": title, "body": body, "created_at": now}, "$inc": {"count": 1}},
+            )
+            if res.matched_count:
+                return
+        notifications_col.insert_one({
+            "owner_id": owner_id, "lead_id": lead_id,
+            "lead_name": lead.get("name", "") or "", "lead_phone": lead.get("phone", "") or "",
+            "kind": kind, "title": title, "body": body, "count": 1,
+            "read_by": [], "created_at": now,
+        })
+    except Exception as e:
+        print(f"[NOTIF] could not store notification: {e}", flush=True)
+
+
 def fire_status_trigger(owner_id: str, lead: dict, old_status: str, new_status: str):
     """Fires status_hot / status_warm only on a real transition INTO that
     status — not every time a re-classification happens to land on the
     same status again."""
     if not lead or new_status == old_status:
         return
+    if old_status and new_status in ("hot", "warm", "cold"):
+        notify_lead_event(owner_id, lead, f"status_{new_status}",
+                          f"Lead became {new_status.capitalize()}",
+                          f"{old_status.capitalize()} → {new_status.capitalize()}")
     if new_status == "hot":
         fire_trigger_campaigns(owner_id, lead, "status_hot")
     elif new_status == "warm":
@@ -5733,6 +5851,61 @@ def _leads_scope_query():
         query["assigned_to"] = current_actor_id()
     return query
 
+# ==================================================================
+# IN-APP NOTIFICATIONS (bell icon + red number)
+# ==================================================================
+
+def _notif_scope_query():
+    """Owner sees every notification; a team member only sees those of leads assigned to them."""
+    q = {"owner_id": current_user_id()}
+    if not is_owner():
+        ids = [str(l["_id"]) for l in leads_col.find(_leads_scope_query(), {"_id": 1})]
+        q["lead_id"] = {"$in": ids}
+    return q
+
+
+@app.route("/api/notifications", methods=["GET"])
+@login_required
+def api_notifications_list():
+    actor = current_actor_id()
+    q = _notif_scope_query()
+    rows = list(notifications_col.find(q).sort("created_at", -1).limit(50))
+    unread = notifications_col.count_documents({**q, "read_by": {"$ne": actor}})
+    return jsonify({
+        "unread": unread,
+        "notifications": [{
+            "_id": str(r["_id"]), "kind": r.get("kind", ""), "title": r.get("title", ""),
+            "body": r.get("body", ""), "lead_id": r.get("lead_id", ""),
+            "lead_name": r.get("lead_name", ""), "lead_phone": r.get("lead_phone", ""),
+            "count": int(r.get("count", 1) or 1),
+            "read": actor in (r.get("read_by") or []),
+            "created_at": r["created_at"].isoformat() if r.get("created_at") else None,
+        } for r in rows],
+    })
+
+
+@app.route("/api/notifications/unread-count", methods=["GET"])
+@login_required
+def api_notifications_unread_count():
+    q = _notif_scope_query()
+    return jsonify({"count": notifications_col.count_documents({**q, "read_by": {"$ne": current_actor_id()}})})
+
+
+@app.route("/api/notifications/read", methods=["POST"])
+@login_required
+def api_notifications_read():
+    data = request.get_json(silent=True) or {}
+    actor = current_actor_id()
+    q = _notif_scope_query()
+    if data.get("all"):
+        notifications_col.update_many({**q, "read_by": {"$ne": actor}}, {"$addToSet": {"read_by": actor}})
+    else:
+        try:
+            oid = ObjectId(str(data.get("id") or ""))
+        except InvalidId:
+            return jsonify({"error": "Invalid id"}), 400
+        notifications_col.update_one({**q, "_id": oid}, {"$addToSet": {"read_by": actor}})
+    return jsonify({"ok": True})
 
 def stamp_status(update: dict, old_status: str, new_status: str) -> dict:
     """Call on any lead $set dict that changes 'status'. Adds status_changed_at ONLY when
@@ -6607,6 +6780,7 @@ def api_lead_update_status_with_note(lead_id):
     if stage and stage != lead.get("stage"):
         update["stage"] = stage
         changes.append(f"Stage → {stage.replace('_', ' ')}")
+        notify_lead_event(current_user_id(), lead, "stage", "Lead stage changed", f"→ {stage.replace('_', ' ').title()}")
     leads_col.update_one(query, {"$set": update})
 
     text = " · ".join(changes + ([note] if note else []))
@@ -7724,6 +7898,18 @@ def api_update_campaign(campaign_id):
     if win_err:
         return jsonify({"error": win_err}), 400
     update.update(win_fields)
+    if "wa_daily_limit" in data:
+        raw = data.get("wa_daily_limit")
+        if raw in ("", None, 0, "0"):
+            update["wa_daily_limit"] = 0          # 0 = Auto (account's random 10-50 per day)
+        else:
+            try:
+                lim = int(raw)
+            except (TypeError, ValueError):
+                return jsonify({"error": "Daily limit must be a number"}), 400
+            if not (WA_DAILY_MIN_CAP <= lim <= WA_DAILY_MAX_CAP):
+                return jsonify({"error": f"Daily limit must be between {WA_DAILY_MIN_CAP} and {WA_DAILY_MAX_CAP}"}), 400
+            update["wa_daily_limit"] = lim
     if "status" in data and data["status"] in ("draft", "active", "paused", "completed", "scheduled"):
         update["status"] = data["status"]
 
@@ -7881,7 +8067,7 @@ def api_launch_campaign(campaign_id):
         return jsonify({"error": "Could not launch campaign. Check leads are attached and integrations are configured."}), 400
     return jsonify({
         "launched": True,
-        "note": (f"Safe-send mode: max {WA_DAILY_MAX} WhatsApp messages/day, {WA_BATCH_SIZE} per turn, "
+        "note": (f"Safe-send mode: random {WA_DAILY_MIN_CAP}–{WA_DAILY_MAX_CAP} WhatsApp messages/day (QR sender), {WA_BATCH_SIZE} per turn, "
                  f"random {WA_GAP_MIN_SECS}–{WA_GAP_MAX_SECS}s gap between messages and a "
                  f"{WA_BATCH_REST_MIN:.0f}–{WA_BATCH_REST_MAX:.0f} min rest after every {WA_BATCH_SIZE}."),
     })
@@ -9999,6 +10185,8 @@ def _process_incoming_wirebase(owner_id: str, phone_raw: str, text: str, push_na
             fire_trigger_campaigns(owner_id, lead, "lead_added")   # 🔔 trigger campaigns
             fire_status_trigger(owner_id, lead, "", "warm")        # 🔔 trigger campaigns
             send_push_notification(owner_id, "🆕 New Lead (WhatsApp)", f"{push_name or phone_raw} messaged you on WhatsApp")
+            lead["_is_new"] = True
+            notify_lead_event(owner_id, lead, "new_lead", "New lead from WhatsApp", text[:140])
 
         lead_id = str(lead["_id"])
 
@@ -10008,6 +10196,8 @@ def _process_incoming_wirebase(owner_id: str, phone_raw: str, text: str, push_na
             "channel": channel, "text": text, "created_at": datetime.utcnow(),
         })
         leads_col.update_one({"_id": lead["_id"]}, {"$inc": {"wa_unread": 1}})   # 📩 unread counter for WhatsApp Inbox
+        if not lead.get("_is_new"):      # a brand-new lead already got its own "new lead" notification
+            notify_lead_event(owner_id, lead, "reply", "New WhatsApp reply", text[:140], collapse=True)
 
         # Keep only the last 10 messages for this lead's thread — bounds what
         # gets sent to the AI and keeps the inbox lightweight.
@@ -11204,6 +11394,8 @@ def api_wa_inbox_thread(lead_id):
     ).sort("created_at", 1))
     if lead.get("wa_unread"):
         leads_col.update_one({"_id": oid}, {"$set": {"wa_unread": 0}})
+        notifications_col.update_many({"owner_id": owner_id, "lead_id": lead_id, "kind": "reply"},
+                                      {"$addToSet": {"read_by": current_actor_id()}})
 
     owner = users_col.find_one({"_id": ObjectId(owner_id)}) or {}
     on_meta = is_meta_provider(owner)
