@@ -2293,6 +2293,9 @@ body.nav-collapsed .collapse-btn svg { transform: rotate(180deg); }
           <div class="st-nav-item" data-tab="calls" onclick="stSwitchTab('calls')">
             <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.13.96.36 1.9.68 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.91.32 1.85.55 2.81.68A2 2 0 0 1 22 16.92z"/></svg> Call Settings
           </div>
+          <div class="st-nav-item" data-tab="metaes" onclick="stSwitchTab('metaes')">
+            <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M18 2h-3a5 5 0 0 0-5 5v3H7v4h3v8h4v-8h3l1-4h-4V7a1 1 0 0 1 1-1h3z"/></svg> Meta Embedded Signup
+          </div>
           <div class="st-nav-item" data-tab="email" onclick="stSwitchTab('email')">
             <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/></svg> Email Settings
           </div>
@@ -2461,6 +2464,81 @@ body.nav-collapsed .collapse-btn svg { transform: rotate(180deg); }
                   <div class="form-row"><label>Auth Token</label><input class="form-input" type="password" id="cs-voip-token" placeholder="Leave blank to keep current token"></div>
                   <div class="form-row"><label>Calling number</label><input class="form-input" id="cs-voip-from" placeholder="+919876543210"></div>
                   <button class="btn btn-primary btn-sm" onclick="csSaveVoip()">Save calling settings</button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- ── Meta Embedded Signup (Tech Provider) ── -->
+          <div class="st-pane" id="st-pane-metaes">
+            <div class="st-panel">
+              <div class="st-title">Meta Embedded Signup</div>
+              <div class="st-sub">Connect your WhatsApp Business number with Facebook — no tokens or IDs to copy. This is separate from "Meta WhatsApp Cloud API" and "1-Click (QR)" in WhatsApp Integration, which keep working as before.</div>
+
+              <div class="ev-danger-box" id="mes-notready" style="display:none;margin-bottom:12px;font-size:12.5px;"></div>
+              <div class="integration-status" id="mes-status"><span class="status-dot off"></span> <span>Not connected</span></div>
+              <div id="mes-details" style="display:none;margin:8px 0 14px;max-width:560px;"></div>
+
+              <div class="settings-actions" style="flex-wrap:wrap;">
+                <button class="btn btn-primary btn-sm" id="mes-connect-btn" onclick="mesConnect()">📘 Continue with Facebook</button>
+                <button class="btn btn-ghost btn-sm" id="mes-refresh-btn" onclick="mesLoad(true, true)" style="display:none;">🔌 Refresh status</button>
+                <button class="btn btn-danger btn-sm" id="mes-disconnect-btn" onclick="mesDisconnect()" style="display:none;">⏏ Disconnect</button>
+              </div>
+              <div class="ev-hint" style="margin-top:8px;">A Facebook window opens. Log in, choose or create your WhatsApp Business Account and phone number, and approve the permissions. You'll come back here automatically.</div>
+
+              <div id="mes-connected-box" style="display:none;">
+                <div class="st-section">
+                  <label class="ev-check-card" style="max-width:560px;">
+                    <input type="checkbox" id="mes-active-toggle" onchange="mesSetActive(this.checked)">
+                    <span><b>Use this connection as the active WhatsApp sender</b><span class="ev-hint">When ON, campaigns, AI replies, inbox chat and reminders are sent from this number, and inbound messages arrive through it. Turning it OFF returns to your previous sender.</span></span>
+                  </label>
+                </div>
+
+                <div class="st-section">
+                  <div class="st-head-row">
+                    <div><div class="st-subtitle">📋 Message templates</div>
+                      <div class="st-sub" id="mes-tpl-sub">Templates of your connected WhatsApp Business Account.</div></div>
+                    <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                      <button class="btn btn-primary btn-sm" onclick="mtplOpen('es')">➕ Create template</button>
+                      <button class="btn btn-ghost btn-sm" onclick="mesSync()">🔄 Sync from Meta</button>
+                    </div>
+                  </div>
+                  <div class="logs-table-wrap">
+                    <table class="logs-table">
+                      <thead><tr><th>Name</th><th>Language</th><th>Category</th><th>Status</th><th>Header</th><th>Variables</th><th></th></tr></thead>
+                      <tbody id="mes-tpl-body"><tr><td colspan="7" style="text-align:center;color:var(--text-dim);padding:16px;">No templates yet.</td></tr></tbody>
+                    </table>
+                  </div>
+                </div>
+
+                <div class="st-section">
+                  <div class="st-subtitle">🧪 Send a test</div>
+                  <div class="st-sub">Free text only works if the person messaged you in the last 24h — otherwise send a template (e.g. <code>hello_world</code>).</div>
+                  <div class="st-two">
+                    <div class="form-row"><label>To (phone)</label><input class="form-input" id="mes-test-to" placeholder="9876543210"></div>
+                    <div class="form-row"><label>Template name</label><input class="form-input" id="mes-test-tpl" value="hello_world"></div>
+                  </div>
+                  <div class="st-two">
+                    <div class="form-row"><label>Language code</label><input class="form-input" id="mes-test-lang" value="en_US"></div>
+                    <div class="form-row"><label>Body variables <span style="color:var(--text-dim);font-size:11px;">(comma separated, if any)</span></label><input class="form-input" id="mes-test-vars" placeholder="Rahul, 25 Oct"></div>
+                  </div>
+                  <div class="settings-actions">
+                    <button class="btn btn-primary btn-sm" onclick="mesSendTest(true)">📨 Send template</button>
+                    <button class="btn btn-ghost btn-sm" onclick="mesSendTest(false)">💬 Send text</button>
+                  </div>
+                </div>
+              </div>
+
+              <div class="st-section" id="mes-admin-box" style="display:none;">
+                <div class="st-subtitle">⚙️ Platform setup <span style="font-size:11px;color:var(--text-dim);font-weight:500;">(visible to admins only)</span></div>
+                <div class="st-sub">Enter these ONCE in your Meta app — they serve all customers.</div>
+                <div class="st-form" style="max-width:720px;">
+                  <div class="form-row"><label>Webhook callback URL (WhatsApp → Configuration)</label>
+                    <div class="copy-row"><input class="form-input" id="mes-wh-url" readonly><button class="btn btn-primary btn-sm" onclick="devCopyEl('mes-wh-url')">Copy</button></div></div>
+                  <div class="form-row"><label>Verify token</label>
+                    <div class="copy-row"><input class="form-input" id="mes-wh-token" readonly><button class="btn btn-primary btn-sm" onclick="devCopyEl('mes-wh-token')">Copy</button></div></div>
+                  <div class="form-row"><label>Data deletion request URL (App settings → Basic)</label>
+                    <div class="copy-row"><input class="form-input" id="mes-del-url" readonly><button class="btn btn-primary btn-sm" onclick="devCopyEl('mes-del-url')">Copy</button></div></div>
                 </div>
               </div>
             </div>
@@ -4851,7 +4929,7 @@ function applyMemberNav() {
   if (!MY_PERMS.dialer) hide('#nav-dialer');
   if (!MY_PERMS.settings) hide('#nav-settings');
   hide('#nav-team'); hide('.nav-item[onclick*="showPage(\'plan\'"]'); hide('button[onclick="openBulkDeleteModal()"]');
-  hide('.st-nav-item[data-tab="security"]'); hide('.st-nav-item[data-tab="developer"]'); hide('.st-nav-item[data-tab="webhook"]'); hide('.st-nav-item[data-tab="metawebhook"]');
+  hide('.st-nav-item[data-tab="security"]'); hide('.st-nav-item[data-tab="metaes"]'); hide('.st-nav-item[data-tab="developer"]'); hide('.st-nav-item[data-tab="webhook"]'); hide('.st-nav-item[data-tab="metawebhook"]');
 }
 
 // Plan feature -> UI element. You can ALSO lock any element by adding data-feature="your_feature_key" in the HTML.
@@ -6577,7 +6655,7 @@ async function loadIntegrations() {
     safeStatus("resend-status", data.has_resend ? "ok" : "off", data.has_resend ? "Configured" : "Not configured");
     renderEmailProvider(data.active_email_provider || "gmail");
     // WhatsApp is now 1-Click only — make sure it's the active sender once an instance exists
-    if (data.wbapi_instance_id && data.active_provider !== "wbapi" && data.active_provider !== "meta") {
+    if (data.wbapi_instance_id && data.active_provider !== "wbapi" && data.active_provider !== "meta" && data.active_provider !== "meta_es") {
       fetch("/api/integrations", {method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify({active_provider:"wbapi"})});
     }
     renderWbapiCard(data);
@@ -7093,6 +7171,7 @@ function stSwitchTab(tab) {
   document.querySelectorAll('.st-pane').forEach(p => p.classList.toggle('active', p.id === 'st-pane-' + tab));
   if (tab === 'whatsapp') metaLoad();
   if (tab === 'calls') loadCallSettings();
+  if (tab === 'metaes') mesOnEnter();
   if (tab === 'security') secSetMode(secMode);
   if (tab === 'developer') loadDeveloperApi();
   if (tab === 'webhook') loadOutboundWebhook();
@@ -7593,6 +7672,10 @@ function metaRender() {
   const ready = c.phone_number_id && c.has_token;
   setStatus("meta-status", ready ? "ok" : "off", ready ? `Configured${c.has_webhook ? " · webhook generated" : " · webhook NOT generated yet"}` : "Not configured");
   metaRenderTemplates();
+  if (c.active_provider === "meta_es") {
+    document.querySelectorAll("#wa-sender-seg .segmented-opt").forEach(el => el.classList.remove("active"));
+    metaEl("wa-sender-hint").textContent = "Meta Embedded Signup is the ACTIVE sender (Settings → Meta Embedded Signup). Choose an option here to switch away from it.";
+  }
 }
 
 function metaRenderTemplates() {
@@ -7781,11 +7864,14 @@ function metaPickTpl(nodeId, val) {
 /* ════════════════════════════════════════════════
    CREATE / DELETE META TEMPLATES
 ════════════════════════════════════════════════ */
-const MT = { handle: "", btns: [] };
+const MT = { handle: "", btns: [], source: "" };
 const mtEl = id => document.getElementById(id);
 
-function mtplOpen() {
-  if (!(META.cfg && META.cfg.waba_id && META.cfg.has_token)) { showToast("Save your WABA ID and Access Token first, then try again.", "error"); return; }
+function mtplOpen(source) {
+  MT.source = source || "";
+  if (MT.source === "es") {
+    if (!(MES.st && MES.st.connected)) { showToast("Connect WhatsApp with Embedded Signup first.", "error"); return; }
+  } else if (!(META.cfg && META.cfg.waba_id && META.cfg.has_token)) { showToast("Save your WABA ID and Access Token first, then try again.", "error"); return; }
   ["mtpl-name","mtpl-htext","mtpl-hex","mtpl-body","mtpl-footer"].forEach(id => mtEl(id).value = "");
   mtEl("mtpl-htype").value = "none"; mtEl("mtpl-lang").value = "en_US"; mtEl("mtpl-cat").value = "MARKETING";
   mtEl("mtpl-hfile").value = ""; MT.handle = ""; MT.btns = [];
@@ -7809,6 +7895,7 @@ async function mtplUploadSample(e) {
   st.textContent = "Uploading sample to Meta…"; MT.handle = "";
   const fd = new FormData(); fd.append("file", f);
   try {
+    fd.append("source", MT.source || "");
     const res = await fetch("/api/meta-api/upload-sample", { method: "POST", body: fd });
     const d = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(d.error || "Upload failed");
@@ -7854,7 +7941,7 @@ async function mtplSubmit() {
     header_type: ht, header_text: mtEl("mtpl-htext").value.trim(), header_example: mtEl("mtpl-hex").value.trim(),
     header_handle: MT.handle, body: mtEl("mtpl-body").value.trim(),
     body_examples: [...document.querySelectorAll(".mtpl-bex")].map(i => i.value.trim()),
-    footer: mtEl("mtpl-footer").value.trim(), buttons: MT.btns,
+    footer: mtEl("mtpl-footer").value.trim(), buttons: MT.btns, source: MT.source || "",
   };
   if (!payload.name) { showToast("Enter a template name", "error"); return; }
   if (!payload.body) { showToast("Enter the body text", "error"); return; }
@@ -7865,7 +7952,7 @@ async function mtplSubmit() {
     showToast(`Submitted ✓ — status ${d.status}${d.category !== payload.category ? " (Meta set category to " + d.category + ")" : ""}`, "success");
     await metaLoad();
   } catch (e) { showToast(e.message, "error"); }
-  finally { btn.disabled = false; btn.textContent = "📨 Submit to Meta"; }
+  finally { btn.disabled = false; btn.textContent = "📨 Submit to Meta"; if (MT.source === "es") mesLoad(false); }
 }
 
 async function mtplDelete(name, lang) {
@@ -10515,6 +10602,211 @@ function notifStart() {
   NOTIF.timer = setInterval(notifPoll, 20000);
 }
 notifStart();
+
+/* ════════════════════════════════════════════════
+   META EMBEDDED SIGNUP  (Settings → Meta Embedded Signup)
+════════════════════════════════════════════════ */
+const MES = { cfg: null, st: null, sdk: false, sdkLoading: false, code: "", session: null, posting: false, timer: null };
+const mesEl = id => document.getElementById(id);
+
+async function mesOnEnter() {
+  await mesLoad(true);
+  mesLoadSdk();
+}
+
+async function mesLoad(refresh, toast) {
+  try {
+    if (!MES.cfg) MES.cfg = await evApi("/api/meta-es/config");
+    MES.st = await evApi("/api/meta-es/status" + (refresh ? "?refresh=1" : ""));
+    mesRender();
+    if (toast) showToast("Status refreshed ✓", "success");
+  } catch (e) { showToast(e.message, "error"); }
+}
+
+function mesRender() {
+  const c = MES.cfg || {}, s = MES.st || {};
+  const nr = mesEl("mes-notready");
+  nr.style.display = c.ready ? "none" : "block";
+  if (!c.ready) nr.textContent = "Embedded Signup is not configured on the server yet. Missing in .env: " + ((c.missing || []).join(", ") || "—");
+
+  mesEl("mes-connect-btn").disabled = !c.ready;
+  mesEl("mes-connect-btn").textContent = s.connected ? "🔄 Connect a different number" : "📘 Continue with Facebook";
+  mesEl("mes-refresh-btn").style.display = s.connected ? "inline-flex" : "none";
+  mesEl("mes-disconnect-btn").style.display = s.connected ? "inline-flex" : "none";
+  mesEl("mes-connected-box").style.display = s.connected ? "block" : "none";
+
+  if (s.connected) {
+    setStatus("mes-status", "ok", `Connected · ${s.display_phone || ""}${s.verified_name ? " · " + s.verified_name : ""}${s.quality ? " · quality " + s.quality : ""}`);
+    const rows = [
+      ["Phone", s.display_phone], ["Business name", s.verified_name], ["Quality rating", s.quality],
+      ["WABA ID", s.waba_id], ["Phone Number ID", s.phone_number_id], ["Connected on", ldFmt(s.connected_at)],
+      ["Registration", s.register_note ? "⚠️ " + s.register_note : "✓ Registered for Cloud API"],
+    ].filter(r => r[1]);
+    mesEl("mes-details").style.display = "block";
+    mesEl("mes-details").innerHTML = rows.map(r => `<div class="ld-kv"><span>${r[0]}</span><span>${esc(r[1])}</span></div>`).join("");
+    mesEl("mes-active-toggle").checked = !!s.active;
+  } else {
+    setStatus("mes-status", "off", "Not connected");
+    mesEl("mes-details").style.display = "none";
+  }
+
+  const ab = mesEl("mes-admin-box");
+  ab.style.display = c.verify_token !== undefined ? "block" : "none";
+  if (c.verify_token !== undefined) {
+    mesEl("mes-wh-url").value = c.webhook_url || "";
+    mesEl("mes-wh-token").value = c.verify_token || "(set META_ES_VERIFY_TOKEN in .env)";
+    mesEl("mes-del-url").value = c.deletion_url || "";
+  }
+  mesRenderTemplates();
+}
+
+function mesRenderTemplates() {
+  const list = (MES.st && MES.st.templates) || [];
+  mesEl("mes-tpl-sub").textContent = list.length
+    ? `${list.length} template(s) · ${list.filter(t => t.status === "APPROVED").length} approved${MES.st.templates_synced_at ? " · last sync " + ldFmt(MES.st.templates_synced_at) : ""}`
+    : "Create a template, or sync the ones you already have.";
+  mesEl("mes-tpl-body").innerHTML = list.length ? list.map(t => `<tr>
+      <td><b>${esc(t.name)}</b>${t.rejected_reason ? `<div style="font-size:11px;color:var(--red);">Reason: ${esc(t.rejected_reason)}</div>` : ""}</td>
+      <td>${esc(t.language)}</td><td>${esc(t.category)}</td>
+      <td><span class="log-status ${t.status === "APPROVED" ? "log-sent" : (["REJECTED","DISABLED","PAUSED"].includes(t.status) ? "log-failed" : "log-pending")}">${esc(t.status)}</span></td>
+      <td>${t.header_format ? esc(t.header_format) : "—"}</td>
+      <td>${t.body_var_count || 0}${t.button_var ? " + button" : ""}</td>
+      <td><button class="btn btn-danger btn-sm" onclick="mesDeleteTpl('${esc(t.name)}','${esc(t.language)}')">🗑</button></td></tr>`).join("")
+    : `<tr><td colspan="7" style="text-align:center;color:var(--text-dim);padding:16px;">No templates yet.</td></tr>`;
+}
+
+/* ── Facebook JS SDK ── */
+function mesLoadSdk() {
+  if (MES.sdk || MES.sdkLoading || !MES.cfg || !MES.cfg.ready) return;
+  MES.sdkLoading = true;
+  window.fbAsyncInit = function () {
+    FB.init({ appId: MES.cfg.app_id, autoLogAppEvents: true, xfbml: true, version: MES.cfg.api_version });
+    MES.sdk = true; MES.sdkLoading = false;
+  };
+  if (window.FB) { window.fbAsyncInit(); return; }
+  const s = document.createElement("script");
+  s.async = true; s.defer = true; s.crossOrigin = "anonymous";
+  s.src = "https://connect.facebook.net/en_US/sdk.js";
+  s.onerror = () => { MES.sdkLoading = false; showToast("Could not load the Facebook SDK (ad-blocker?).", "error"); };
+  document.body.appendChild(s);
+}
+
+/* Embedded Signup posts the chosen WABA / phone number from the popup to this window */
+window.addEventListener("message", (event) => {
+  if (!/^https:\/\/([a-z0-9-]+\.)*facebook\.com$/.test(event.origin)) return;
+  let data = event.data;
+  if (typeof data === "string") { try { data = JSON.parse(data); } catch (e) { return; } }
+  if (!data || data.type !== "WA_EMBEDDED_SIGNUP") return;
+  if (String(data.event || "").startsWith("FINISH")) {
+    MES.session = data.data || {};
+    mesTryComplete();
+  } else if (data.event === "CANCEL") {
+    mesBusy(false);
+    showToast("Signup cancelled" + ((data.data || {}).current_step ? " at step: " + data.data.current_step : ""), "error");
+  } else if (data.event === "ERROR") {
+    mesBusy(false);
+    showToast("Meta reported an error: " + ((data.data || {}).error_message || "unknown"), "error");
+  }
+});
+
+function mesBusy(on) {
+  const b = mesEl("mes-connect-btn"); if (!b) return;
+  b.disabled = on || !(MES.cfg && MES.cfg.ready);
+  if (on) b.textContent = "Waiting for Facebook…";
+  else mesRender();
+}
+
+function mesConnect() {
+  if (!MES.cfg || !MES.cfg.ready) { showToast("Embedded Signup is not configured on the server.", "error"); return; }
+  if (!MES.sdk || !window.FB) { mesLoadSdk(); showToast("Facebook is still loading — try again in a second.", "error"); return; }
+  MES.code = ""; MES.session = null; MES.posting = false;
+  mesBusy(true);
+  FB.login(function (response) {            // must stay a plain (non-async) function
+    if (response && response.authResponse && response.authResponse.code) {
+      MES.code = response.authResponse.code;
+      mesTryComplete();
+      clearTimeout(MES.timer);
+      MES.timer = setTimeout(() => mesTryComplete(true), 5000);   // server can discover ids itself if the popup message never arrives
+    } else {
+      mesBusy(false);
+      showToast("Facebook login was cancelled.", "error");
+    }
+  }, {
+    config_id: MES.cfg.config_id,
+    response_type: "code",
+    override_default_response_type: true,
+    extras: { setup: {}, featureType: "", sessionInfoVersion: "3" },
+  });
+}
+
+async function mesTryComplete(force) {
+  if (!MES.code || MES.posting) return;
+  if (!MES.session && !force) return;        // wait for the FINISH message (or the 5s fallback)
+  MES.posting = true; clearTimeout(MES.timer);
+  const code = MES.code, s = MES.session || {};
+  MES.code = "";
+  try {
+    const d = await evApi("/api/meta-es/complete", { method: "POST", body: JSON.stringify({
+      code, waba_id: s.waba_id || "", phone_number_id: s.phone_number_id || "", business_id: s.business_id || "",
+    })});
+    showToast("WhatsApp connected ✓ — turn on 'active sender' below to start using it.", "success");
+    if (d.register_note) showToast("Connected, but registration said: " + d.register_note, "error");
+    await mesLoad(false);
+  } catch (e) {
+    if (e.status === 402 && e.data && e.data.plan_blocked) showPlanBlockedModal(e.data);
+    else showToast(e.message, "error");
+  } finally { MES.posting = false; mesBusy(false); }
+}
+
+/* ── actions ── */
+async function mesDisconnect() {
+  if (!confirm("Disconnect this WhatsApp number from PravaahAI? Your WhatsApp Business Account itself is NOT deleted.")) return;
+  try {
+    await evApi("/api/meta-es/disconnect", { method: "POST", body: "{}" });
+    showToast("Disconnected ✓", "success");
+    await mesLoad(false);
+  } catch (e) { showToast(e.message, "error"); }
+}
+
+async function mesSetActive(on) {
+  try {
+    await evApi("/api/meta-es/set-active", { method: "POST", body: JSON.stringify({ active: on }) });
+    showToast(on ? "Embedded Signup is now the active WhatsApp sender ✓" : "Switched back to your previous sender ✓", "success");
+    await mesLoad(false);
+  } catch (e) { showToast(e.message, "error"); mesEl("mes-active-toggle").checked = !on; }
+}
+
+async function mesSync() {
+  try {
+    const d = await evApi("/api/meta-es/sync-templates", { method: "POST", body: "{}" });
+    showToast(`Synced ${d.count} template(s) · ${d.approved} approved ✓`, "success");
+    await mesLoad(false);
+  } catch (e) { showToast(e.message, "error"); }
+}
+
+async function mesDeleteTpl(name, lang) {
+  if (!confirm(`Delete template "${name}" from Meta? This removes ALL languages of this template and can't be undone.`)) return;
+  try {
+    await evApi("/api/meta-api/templates/delete", { method: "POST", body: JSON.stringify({ name, language: lang, source: "es" }) });
+    showToast("Template deleted ✓", "success");
+    await mesLoad(false);
+  } catch (e) { showToast(e.message, "error"); }
+}
+
+async function mesSendTest(asTemplate) {
+  const to = mesEl("mes-test-to").value.trim();
+  if (!to) { showToast("Enter a phone number", "error"); return; }
+  const body = { to };
+  if (asTemplate) {
+    body.template_name = mesEl("mes-test-tpl").value.trim();
+    body.language = mesEl("mes-test-lang").value.trim() || "en_US";
+    body.body_vars = mesEl("mes-test-vars").value.split(",").map(s => s.trim()).filter(Boolean);
+  }
+  try {
+    await evApi("/api/meta-es/send-test", { method: "POST", body: JSON.stringify(body) });
+    showToast("Test message accepted by Meta ✓", "success");
+  } catch (e) { showToast(e.message, "error"); }
+}
 
 document.querySelectorAll('.modal-overlay').forEach(overlay => {
   overlay.addEventListener('click', e => { if (e.target === overlay) overlay.classList.remove('open'); });
