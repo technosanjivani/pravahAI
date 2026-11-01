@@ -649,6 +649,16 @@ table.logs-table td:first-child { color: var(--text-h); font-weight: 500; }
   border: 1px solid rgba(37,99,235,.22); cursor: pointer; user-select: none; transition: background .15s, color .15s, transform .15s; }
 .var-chip:hover { background: var(--accent-grad); color: #fff; transform: translateY(-1px); }
 
+/* ── Hide legacy WhatsApp setup UI (1-Click QR + manual Meta). Remove the JS line "hide-legacy-wa" to bring it back ── */
+.legacy-wa-note { display: none; }
+body.hide-legacy-wa .legacy-wa-note { display: block; }
+body.hide-legacy-wa #st-pane-whatsapp .st-panel > :not(.st-title):not(#meta-api-card):not(.legacy-wa-note) { display: none !important; }
+body.hide-legacy-wa #meta-api-card { border-top: none; margin-top: 0; padding-top: 0; }
+body.hide-legacy-wa #meta-api-card > :not(.st-section) { display: none !important; }
+body.hide-legacy-wa #meta-api-card > .st-section:last-child { display: none !important; }
+body.hide-legacy-wa:not(.has-legacy-meta) #meta-api-card { display: none !important; }
+body.hide-legacy-wa .st-nav-item[data-tab="metawebhook"] { display: none !important; }
+
 /* ── Plan locks + team permissions ── */
 .feature-locked { opacity:.6; }
 .nav-item.feature-locked::after, .ev-nav-item.feature-locked::after, .st-nav-item.feature-locked::after { content:'🔒'; margin-left:auto; font-size:11px; }
@@ -2322,6 +2332,10 @@ body.nav-collapsed .collapse-btn svg { transform: rotate(180deg); }
           <div class="st-pane active" id="st-pane-whatsapp">
             <div class="st-panel">
               <div class="st-title">WhatsApp Integration</div>
+              <div class="legacy-wa-note">
+                <div class="st-sub">Connect your WhatsApp Business number from <b>Meta Embedded Signup</b> — no tokens or IDs to copy.</div>
+                <button class="btn btn-primary btn-sm" onclick="stSwitchTab('metaes')">📘 Open Meta Embedded Signup</button>
+              </div>
               <div class="st-sub">Link your own WhatsApp number in one click — scan a QR code, just like WhatsApp Web. No accounts, instances or webhooks to set up.</div>
               <div class="integration-status" id="wbapi-status"><span class="status-dot off"></span> <span>Not connected</span></div>
               <div id="wbapi-qr-box" style="display:none;margin:14px 0;text-align:center;">
@@ -7672,6 +7686,7 @@ function metaRender() {
   const ready = c.phone_number_id && c.has_token;
   setStatus("meta-status", ready ? "ok" : "off", ready ? `Configured${c.has_webhook ? " · webhook generated" : " · webhook NOT generated yet"}` : "Not configured");
   metaRenderTemplates();
+  document.body.classList.toggle("has-legacy-meta", !!(c.phone_number_id && c.has_token));
   if (c.active_provider === "meta_es") {
     document.querySelectorAll("#wa-sender-seg .segmented-opt").forEach(el => el.classList.remove("active"));
     metaEl("wa-sender-hint").textContent = "Meta Embedded Signup is the ACTIVE sender (Settings → Meta Embedded Signup). Choose an option here to switch away from it.";
@@ -8197,6 +8212,7 @@ function renderWbapiQr(qr) {
 /* ════════════════════════════════════════════════
    SIDEBAR COLLAPSE
 ════════════════════════════════════════════════ */
+document.body.classList.add('hide-legacy-wa');   // delete this line to show the 1-Click QR + manual Meta setup again
 if (localStorage.getItem('navCollapsed') === '1') document.body.classList.add('nav-collapsed');
 /* Hard refresh — clears caches + re-downloads the page, like Ctrl+Shift+R */
 async function hardRefresh() {
