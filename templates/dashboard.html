@@ -7296,6 +7296,16 @@ async function csSaveVoip() {
     showToast("Calling settings saved ✓", "success"); loadCallSettings();
   } catch (err) { showToast(err.message, "error"); }
 }
+async function csSaveVoicelink() {
+  try {
+    await csJson("/api/voicelink", {method:"POST", body: JSON.stringify({
+      login_username: document.getElementById("cs-vl-username").value.trim(),
+      login_password: document.getElementById("cs-vl-password").value.trim(),
+    })});
+    showToast("VoiceLink account saved ✓", "success"); loadCallSettings();
+  } catch (err) { showToast(err.message, "error"); }
+}
+
 async function csResetVoicelink() {
   const n = csCallerIds.filter(c => c.provider === "voicelink").length;
   if (!confirm(
@@ -7311,6 +7321,8 @@ async function csResetVoicelink() {
     loadCallSettings();
   } catch (err) { showToast(err.message, "error"); }
 }
+
+
 function csUpdateCallerIdHint() {
   const vl = document.getElementById("cs-cid-provider").value === "voicelink";
   document.getElementById("cs-cid-hint").textContent = vl
