@@ -2462,7 +2462,11 @@ body.nav-collapsed .collapse-btn svg { transform: rotate(180deg); }
                 <div class="st-form">
                   <div class="form-row"><label>Username</label><input class="form-input" id="cs-vl-username" placeholder="your VoiceLink username"></div>
                   <div class="form-row"><label>Login password</label><input class="form-input" type="password" id="cs-vl-password" placeholder="Leave blank to keep current password"></div>
-                  <button class="btn btn-primary btn-sm" onclick="csSaveVoicelink()">Save VoiceLink account</button>
+                  <div class="settings-actions" style="flex-wrap:wrap;">
+                    <button class="btn btn-primary btn-sm" onclick="csSaveVoicelink()">Save VoiceLink account</button>
+                    <button class="btn btn-danger btn-sm" onclick="csResetVoicelink()">🗑 Remove VoiceLink setup</button>
+                  </div>
+                  <div class="ev-hint" style="margin-top:8px;">Removes your VoiceLink login <b>and all VoiceLink numbers</b> in one click, so you can configure everything again from scratch. Leads, agents and call history are not affected.</div>
                 </div>
               </div>
 
@@ -7292,13 +7296,19 @@ async function csSaveVoip() {
     showToast("Calling settings saved ✓", "success"); loadCallSettings();
   } catch (err) { showToast(err.message, "error"); }
 }
-async function csSaveVoicelink() {
+async function csResetVoicelink() {
+  const n = csCallerIds.filter(c => c.provider === "voicelink").length;
+  if (!confirm(
+    "Remove your VoiceLink setup?\n\n" +
+    "• Your VoiceLink username & password will be deleted\n" +
+    `• ${n} VoiceLink number${n === 1 ? "" : "s"} will be deleted from Caller IDs\n` +
+    "• Calls via VoiceLink (incl. inbound on those numbers) stop until you set it up again\n\n" +
+    "Your leads, agents and call history are NOT affected."
+  )) return;
   try {
-    await csJson("/api/voicelink", {method:"POST", body: JSON.stringify({
-      login_username: document.getElementById("cs-vl-username").value.trim(),
-      login_password: document.getElementById("cs-vl-password").value.trim(),
-    })});
-    showToast("VoiceLink account saved ✓", "success"); loadCallSettings();
+    const d = await csJson("/api/voicelink", {method: "DELETE"});
+    showToast(`VoiceLink setup removed ✓ (${d.deleted_dids || 0} number${d.deleted_dids === 1 ? "" : "s"} deleted) — you can configure it again now`, "success");
+    loadCallSettings();
   } catch (err) { showToast(err.message, "error"); }
 }
 function csUpdateCallerIdHint() {

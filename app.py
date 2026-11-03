@@ -7251,6 +7251,48 @@ def api_save_voicelink():
     return jsonify({"saved": True})
 
 
+
+@app.route("/api/voicelink", methods=["DELETE"])
+@login_required
+@owner_required
+def api_reset_voicelink():
+    """One-click reset: removes the VoiceLink login AND every VoiceLink number (DID)
+    of this account, so everything can be configured again from scratch."""
+    owner_id = current_user_id()
+
+    # 1) VoiceLink login (username / password)
+    voicelink_col.delete_one({"owner_id": owner_id})
+
+    # 2) every VoiceLink DID / caller ID of this owner
+    did_ids = [str(d["_id"]) for d in caller_ids_col.find(
+        {"owner_id": owner_id, "provider": "voicelink"}, {"_id": 1})]
+    deleted_dids = caller_ids_col.delete_many(
+        {"owner_id": owner_id, "provider": "voicelink"}).deleted_count
+
+    if did_ids:
+        # 3a) Eva call campaigns that had one of these DIDs selected -> back to "Auto"
+        db["pravah-call-campaigns"].update_many(
+            {"owner_id": owner_id, "did_id": {"$in": did_ids}},
+            {"$set": {"did_id": ""}},
+        )
+        # 3b) flow-builder "Call" steps that had one of these DIDs selected -> back to "Auto"
+        for c in campaigns_col.find({"owner_id": owner_id, "nodes.data.did_id": {"$in": did_ids}}):
+            nodes = c.get("nodes", [])
+            for n in nodes:
+                d = n.get("data") or {}
+                if n.get("type") == "call" and d.get("did_id") in did_ids:
+                    d["did_id"] = ""
+            campaigns_col.update_one({"_id": c["_id"]}, {"$set": {"nodes": nodes}})
+
+    # 4) VoiceLink can't be the active calling provider anymore
+    db["pravah-voip"].update_one(
+        {"owner_id": owner_id, "active_provider": "voicelink"},
+        {"$set": {"active_provider": "vanisetu"}},
+    )
+
+    return jsonify({"reset": True, "deleted_dids": deleted_dids})
+
+
 @app.route("/api/public/caller-id-config/<path:number>", methods=["GET"])
 def api_public_caller_id_config(number):
     """Called by Eva (X-Eva-Secret auth) on an incoming VaniSetu call to
