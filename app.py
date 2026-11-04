@@ -147,6 +147,26 @@ AGENT_LANGUAGES = {
 }
 AGENT_LANGUAGE_CHOICES = {"auto"} | set(AGENT_LANGUAGES)
 
+# Sarvam bulbul:v3 voices shown in the agent card (id, label). Add more names here any time.
+SARVAM_VOICES = {
+    "male": [
+        ("shubh", "Shubh"), ("aditya", "Aditya"), ("rahul", "Rahul"), ("rohan", "Rohan"),
+        ("amit", "Amit"), ("dev", "Dev"), ("ratan", "Ratan"), ("varun", "Varun"),
+        ("manan", "Manan"), ("sumit", "Sumit"), ("kabir", "Kabir"), ("aayan", "Aayan"),
+    ],
+    "female": [
+        ("ritu", "Ritu"), ("priya", "Priya"), ("neha", "Neha"), ("pooja", "Pooja"),
+        ("simran", "Simran"), ("kavya", "Kavya"), ("ishita", "Ishita"), ("shreya", "Shreya"),
+        ("roopa", "Roopa"), ("tanya", "Tanya"), ("shruti", "Shruti"), ("suhani", "Suhani"),
+    ],
+}
+
+
+def clean_speaker(speaker) -> str:
+    """Returns a safe Sarvam speaker id, or '' (= default voice for the gender)."""
+    s = (speaker or "").strip().lower()
+    return s if re.fullmatch(r"[a-z0-9_]{2,40}", s) else ""
+
 # Used when language == "auto": pick the voice from the script the text is written in.
 _SCRIPT_TO_SARVAM = [
     (re.compile(r"[\u0900-\u097F]"), "hi-IN"),   # Devanagari
@@ -596,11 +616,11 @@ def clean_opening_text(text: str) -> str:
     return t
 
 
-def sarvam_opening_tts(text: str, gender: str, language: str) -> dict:
-    """Same voice settings Eva uses live: gender -> speaker, language en -> en-IN, else hi-IN."""
+def sarvam_opening_tts(text: str, gender: str, language: str, speaker: str = "") -> dict:
+    """Same voice settings Eva uses live: chosen speaker (else gender default), language en -> en-IN, else hi-IN."""
     if not SARVAM_API_KEY:
         return {"success": False, "error": "SARVAM_API_KEY is not set in Pravah's .env"}
-    speaker = IVR_VOICE_MALE if gender == "male" else IVR_VOICE_FEMALE
+    speaker = clean_speaker(speaker) or (IVR_VOICE_MALE if gender == "male" else IVR_VOICE_FEMALE)
     lang = sarvam_lang_code(language, text, default="hi-IN")
     try:
         resp = requests.post(
@@ -634,7 +654,8 @@ def refresh_agent_opening_audio(agent: dict, force: bool = False):
     text = clean_opening_text(agent.get("opening_line") or "")
     gender = agent.get("gender") if agent.get("gender") in ("male", "female") else "female"
     language = agent.get("language") if agent.get("language") in AGENT_LANGUAGE_CHOICES else "auto"
-    key = hashlib.sha1(f"{text}|{gender}|{language}|{OPENING_TTS_PACE}".encode()).hexdigest()
+    speaker = clean_speaker(agent.get("speaker"))
+    key = hashlib.sha1(f"{text}|{gender}|{language}|{speaker}|{OPENING_TTS_PACE}".encode()).hexdigest()
     old_public_id = agent.get("opening_audio_public_id", "")
 
     def _drop(error=""):
@@ -658,7 +679,7 @@ def refresh_agent_opening_audio(agent: dict, force: bool = False):
     if not force and agent.get("opening_audio_key") == key and agent.get("opening_audio_url"):
         return True, ""
 
-    tts = sarvam_opening_tts(text, gender, language)
+    tts = sarvam_opening_tts(text, gender, language, speaker)
     if not tts.get("success"):
         _drop(tts.get("error", "TTS failed"))
         return False, tts.get("error", "TTS failed")
@@ -4790,6 +4811,12 @@ def api_eva_webhook_widget_session_result():
             pass
 
     return jsonify({"received": True, "minutes_used": minutes_used})
+
+
+@app.route("/api/agents/voices", methods=["GET"])
+@login_required
+def api_sarvam_voices():
+    return jsonify({g: [{"id": i, "label": l} for i, l in lst] for g, lst in SARVAM_VOICES.items()})
 
 
 @app.route("/api/plan/status", methods=["GET"])
@@ -13632,7 +13659,7 @@ def init_eva(app, db, users_col, leads_col):
             "system_prompt": (data.get("system_prompt") or "").strip(),
             "gender": data.get("gender") if data.get("gender") in ("male", "female") else "female",
             "language": data.get("language") if data.get("language") in AGENT_LANGUAGE_CHOICES else "auto",
-            "speaker": (data.get("speaker") or "").strip(),
+            "speaker": clean_speaker(data.get("speaker")),
             "opening_line": (data.get("opening_line") or "Hi {{name}}, do you have a quick minute?").strip(),
             "min_duration_secs": int(data.get("min_duration_secs", 20) or 20),
             "max_duration_secs": int(data.get("max_duration_secs", 180) or 180),
@@ -13692,6 +13719,8 @@ def init_eva(app, db, users_col, leads_col):
             else:
                 update["voice_clone_id"] = ""
                 update["cloned_voice_id"] = ""
+        if "speaker" in data:
+            update["speaker"] = clean_speaker(data.get("speaker"))
         if "min_duration_secs" in data:
             update["min_duration_secs"] = int(data["min_duration_secs"] or 20)
         if "max_duration_secs" in data:
@@ -13743,6 +13772,7 @@ def init_eva(app, db, users_col, leads_col):
             or (before.get("gender") or "female") != (after.get("gender") or "female")
             or (before.get("language") or "auto") != (after.get("language") or "auto")
             or (before.get("cloned_voice_id") or "") != (after.get("cloned_voice_id") or "")
+            or (before.get("speaker") or "") != (after.get("speaker") or "")
         )
         if voice_changed:
             try:
@@ -13807,6 +13837,8 @@ def init_eva(app, db, users_col, leads_col):
 
         data = request.get_json(silent=True) or {}
         update = {}
+        if "speaker" in data:
+            update["speaker"] = clean_speaker(data.get("speaker"))
         if "opening_line" in data:
             update["opening_line"] = (data.get("opening_line") or "").strip()
         if data.get("gender") in ("male", "female"):

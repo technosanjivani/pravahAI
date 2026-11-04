@@ -1810,7 +1810,7 @@ body.nav-collapsed .collapse-btn svg { transform: rotate(180deg); }
                 </div>
                 <div class="st-two">
                   <div class="form-row"><label>Voice gender</label>
-                    <select class="form-input" id="ev-a-gender"><option value="female">Female</option><option value="male">Male</option></select></div>
+                    <select class="form-input" id="ev-a-gender" onchange="evOnGenderChange()"><option value="female">Female</option><option value="male">Male</option></select></div>
                   <div class="form-row"><label>Language</label>
                     <select class="form-input" id="ev-a-language">
                       <option value="auto">Auto-detect (mirror the lead)</option>
@@ -1835,8 +1835,11 @@ body.nav-collapsed .collapse-btn svg { transform: rotate(180deg); }
                     </select></div>
                 </div>
                 <div class="st-form">
-                  <div class="form-row"><label>Voice</label>
-                    <select class="form-input" id="ev-a-voice" onchange="evOnVoiceChange()">
+                  <div class="form-row" id="ev-a-speaker-row"><label>AI voice (Sarvam)</label>
+                    <select class="form-input" id="ev-a-speaker"></select>
+                    <div class="ev-hint">Voices change with the gender above. This is the voice Eva speaks in on calls, widget and the greeting.</div></div>
+                </div>
+                <div class="st-form">
                       <option value="">Default voice (current integration)</option>
                     </select>
                     <div class="ev-hint" id="ev-a-voice-hint">Uses the standard voice for the gender selected above. Create your own in Eva → Voice Clone.</div></div>
@@ -8873,7 +8876,7 @@ function evGoToPlan() {
 
 /* ── page enter + sub-nav ── */
 async function evOnEnter() {
-  await Promise.all([evLoadAgents(), evLoadProviderHint(), evLoadTestCallDids(), vcLoad()]);
+    await Promise.all([evLoadAgents(), evLoadProviderHint(), evLoadTestCallDids(), vcLoad(), evLoadSarvamVoices()]);
 }
 function evSwitchTab(tab) {
   document.querySelectorAll('.ev-nav-item[data-tab]').forEach(n => n.classList.toggle('active', n.dataset.tab === tab));
@@ -8953,6 +8956,7 @@ function evFillAgentCard(a) {
   set('ev-a-name', a ? a.name : '');
   set('ev-a-gender', a ? a.gender : 'female');
   set('ev-a-language', a ? a.language : 'auto');
+  evFillSpeakerSelect(a ? a.speaker : '');
   vcFillAgentVoiceSelect(a, '');
   set('ev-a-opening', a ? a.opening_line : '');
   set('ev-a-prompt', a ? a.system_prompt : '');
@@ -9052,6 +9056,7 @@ async function evRegenOpeningAudio() {
       method: 'POST',
       body: JSON.stringify({
         opening_line: opening,
+        speaker: evEl('ev-a-speaker').value || '',
         gender: evEl('ev-a-gender').value,
         language: evEl('ev-a-language').value,
       }),
@@ -9095,6 +9100,7 @@ async function evSaveAgent() {
     opening_line: evEl('ev-a-opening').value.trim(),
     system_prompt: evEl('ev-a-prompt').value.trim(),
     voice_clone_id: evEl('ev-a-voice').value || '',
+    speaker: evEl('ev-a-speaker').value || '',
     min_duration_secs: parseInt(evEl('ev-a-min').value || '20'),
     max_duration_secs: parseInt(evEl('ev-a-max').value || '180'),
     auto_call_new_leads: evEl('ev-a-autocall').checked,
@@ -9633,10 +9639,26 @@ function vcFillAgentVoiceSelect(a, keepValue) {
   evOnVoiceChange();
 }
 
+let EV_VOICES = { male: [], female: [] };
+async function evLoadSarvamVoices() {
+  try { EV_VOICES = await evApi('/api/agents/voices'); } catch (e) { /* keeps default-only */ }
+}
+function evFillSpeakerSelect(selected) {
+  const sel = evEl('ev-a-speaker'); if (!sel) return;
+  const g = evEl('ev-a-gender').value === 'male' ? 'male' : 'female';
+  const list = EV_VOICES[g] || [];
+  sel.innerHTML = `<option value="">Default ${g} voice</option>` +
+    list.map(v => `<option value="${esc(v.id)}">${esc(v.label)}</option>`).join('');
+  sel.value = list.find(v => v.id === selected) ? selected : '';
+}
+function evOnGenderChange() { evFillSpeakerSelect(''); }
+
 function evOnVoiceChange() {
   const sel = evEl('ev-a-voice'), g = evEl('ev-a-gender'), hint = evEl('ev-a-voice-hint');
   if (!sel || !g) return;
   const v = VC_LIST.find(x => x.id === sel.value);
+  const sr = evEl('ev-a-speaker-row');
+  if (sr) sr.style.display = v ? 'none' : '';      // cloned voice replaces the Sarvam voice picker
   if (v) {
     g.value = v.gender; g.disabled = true;
     hint.textContent = `Cloned voice "${v.name}" is used for every call, widget chat and greeting of this agent. Gender is locked to ${v.gender} to match the voice.`;
