@@ -359,6 +359,45 @@ tbody tr:hover { background: var(--bg-hover); }
 .cw.drag { outline:3px dashed var(--accent-1); }
 @media (max-width:900px){ .ib-wrap{grid-template-columns:1fr;} .ib-row{grid-template-columns:120px 1fr auto;} .cw{right:0;} }
 
+/* ── Multi-mailbox inbox ───────────────────── */
+.ib-wrap { grid-template-columns:240px 1fr; }
+.ib-side-label { font-size:10.5px; font-weight:800; letter-spacing:.08em; text-transform:uppercase; color:var(--text-dim); padding:14px 12px 6px; }
+.ib-box { display:flex; align-items:center; gap:10px; padding:8px 10px; border-radius:12px; cursor:pointer; transition:background .15s; }
+.ib-box:hover { background:var(--bg-hover); }
+.ib-box.active { background:var(--accent-grad-soft); box-shadow:inset 3px 0 0 var(--accent-1); }
+.ib-box-av { width:32px; height:32px; border-radius:50%; display:flex; align-items:center; justify-content:center; color:#fff; font-size:13px; font-weight:800; flex-shrink:0; background:var(--accent-grad); }
+.ib-box-av.c1 { background:linear-gradient(135deg,#a78bfa,#4f46e5); }
+.ib-box-av.c2 { background:linear-gradient(135deg,#34d399,#0891b2); }
+.ib-box-av.c3 { background:linear-gradient(135deg,#fbbf24,#ea580c); }
+.ib-box-av.all { background:linear-gradient(135deg,#64748b,#1e293b); }
+.ib-box-txt { min-width:0; flex:1; display:flex; flex-direction:column; line-height:1.25; }
+.ib-box-txt b { font-size:13px; color:var(--text-h); }
+.ib-box-txt small { font-size:10.5px; color:var(--text-dim); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.ib-box-n { min-width:20px; height:20px; padding:0 6px; border-radius:99px; background:var(--accent-1); color:#fff; font-size:11px; font-weight:800; display:flex; align-items:center; justify-content:center; }
+.ib-head { padding:12px 16px; border-bottom:1px solid var(--border); display:flex; align-items:baseline; gap:10px; flex-wrap:wrap; }
+.ib-head b { font-size:15px; color:var(--text-h); }
+.ib-chip { display:inline-block; font-size:10px; font-weight:800; padding:1px 8px; border-radius:99px; margin-right:6px; color:#fff; vertical-align:1px; background:#2563eb; }
+.ib-chip.c1 { background:#4f46e5; } .ib-chip.c2 { background:#0891b2; } .ib-chip.c3 { background:#ea580c; }
+.cw-row select { flex:1; border:none; outline:none; padding:10px 0; font-size:13px; color:var(--text-h); background:transparent; cursor:pointer; }
+
+/* ── Mobile / tablet shell ───────────────────── */
+@media (max-width: 900px) {
+  body { height:auto; overflow:auto; }
+  .app-shell { display:flex; flex-direction:column; height:auto; min-height:100vh; padding:10px; gap:10px; }
+  .logo-panel { padding:12px 16px; }
+  .topbar-panel { flex-wrap:wrap; padding:10px 14px; }
+  .search-box { max-width:none; flex-basis:100%; }
+  .nav-panel { flex-direction:row; flex-wrap:nowrap; overflow-x:auto; overflow-y:hidden; padding:8px; gap:4px; }
+  .nav-section-label { display:none; }
+  .nav-item { white-space:nowrap; margin-bottom:0; flex-shrink:0; }
+  .nav-footer { margin-top:0; padding-top:0; border-top:none; margin-left:auto; flex-shrink:0; }
+  .main-panel { overflow:visible; padding:14px; }
+  .modal { width:96vw; }
+  .ib-list { max-height:none; }
+  .cw { width:100vw; right:0; }
+}
+
+
 ::-webkit-scrollbar { width:8px; height:8px; }
 ::-webkit-scrollbar-thumb { background: rgba(37,99,235,.18); border-radius:8px; }
 </style>
@@ -410,8 +449,8 @@ tbody tr:hover { background: var(--bg-hover); }
       Email Inbox
       <span class="nav-badge" id="ibNavBadge"></span>
     </div>
-    <div class="nav-item" data-section="agents">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="10" rx="2"/>
+      <div class="nav-item" data-section="agents">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="8" width="16" height="12" rx="3"/><path d="M12 8V4"/><circle cx="12" cy="3" r="1"/><circle cx="9" cy="14" r="1.2"/><circle cx="15" cy="14" r="1.2"/></svg>
       Agents
     </div>
     <div class="nav-item" data-section="campaigns">
@@ -615,13 +654,16 @@ tbody tr:hover { background: var(--bg-hover); }
       <div class="section-head">
         <div>
           <h1>Email inbox</h1>
-          <p class="desc" id="ibAddr">Resend mailbox</p>
+          <p class="desc" id="ibAddr">Resend mailboxes</p>
         </div>
       </div>
       <div class="ib-notice" id="ibNotice"></div>
       <div class="ib-wrap">
         <aside class="ib-side">
           <button class="btn btn-primary ib-compose-btn" onclick="ibCompose()">✏️ Compose</button>
+          <div class="ib-side-label">Mailboxes</div>
+          <div id="ibBoxes"></div>
+          <div class="ib-side-label">Folder</div>
           <div class="ib-folder active" id="ibF_inbox" onclick="ibFolder('inbox')"><span>📥 Inbox</span></div>
           <div class="ib-folder" id="ibF_sent" onclick="ibFolder('sent')"><span>📤 Sent</span></div>
         </aside>
@@ -629,9 +671,10 @@ tbody tr:hover { background: var(--bg-hover); }
         <div class="card ib-main">
           <!-- list view -->
           <div id="ibListView">
+            <div class="ib-head" id="ibHead"></div>
             <div class="ib-toolbar">
               <input type="text" id="ibSearch" placeholder="Search loaded emails (sender, subject)…" oninput="ibRender()">
-              <button class="btn btn-ghost btn-sm" onclick="ibLoad(true)">⟳ Refresh</button>
+              <button class="btn btn-ghost btn-sm" onclick="ibLoad(true); ibRefreshBadge()">⟳ Refresh</button>
             </div>
             <div class="ib-list" id="ibList"><div class="empty-state">Loading…</div></div>
             <div class="ib-more" id="ibMore"></div>
@@ -666,7 +709,7 @@ tbody tr:hover { background: var(--bg-hover); }
           </div>
         </div>
       </div>
-    </section>    
+    </section>   
 
     <!-- AGENTS -->
     <section class="section" id="sec-agents">
@@ -870,6 +913,7 @@ tbody tr:hover { background: var(--bg-hover); }
     </span>
   </div>
   <div class="cw-body">
+    <div class="cw-row"><label>From</label><select id="cw_from"></select></div>
     <div class="cw-row">
       <label>To</label>
       <input type="text" id="cw_to" placeholder="name@example.com, another@example.com">
@@ -1030,6 +1074,7 @@ async function loadUsers() {
 }
 
 function renderUsers(users) {
+  USERS_CACHE = users;
   if (!users.length) {
     $('usersBody').innerHTML = `<tr><td colspan="8" class="empty-state">No users found</td></tr>`;
     return;
@@ -1053,7 +1098,7 @@ function renderUsers(users) {
         : `<span class="badge b-red"><span class="badge-dot" style="background:var(--red)"></span>Disabled</span>`}</td>
       <td>
         <div class="row-actions">
-          <button class="btn btn-ghost btn-sm" onclick='openEditUser(${JSON.stringify(u).replace(/'/g, "&#39;")})'>Edit</button>
+          <button class="btn btn-ghost btn-sm" onclick="openEditUser('${u._id}')">Edit</button>
           <button class="btn btn-ghost btn-sm" onclick="toggleUserStatus('${u._id}','${u.status}')">${u.status === 'active' ? 'Disable' : 'Enable'}</button>
           <button class="btn btn-ghost btn-sm" onclick="openAssignPlan('${u._id}','${u.plan ? u.plan._id : ''}')">Plan</button>
           <button class="btn btn-ghost btn-sm" onclick="openAddMinutes('${u._id}')">Minutes</button>
@@ -1163,7 +1208,9 @@ $('submitCreateUser').addEventListener('click', async () => {
   } catch (e) { toast(e.message, true); }
 });
 
-function openEditUser(u) {
+function openEditUser(id) {
+  const u = USERS_CACHE.find(x => x._id === id);
+  if (!u) return;
   $('eu_user_id').value = u._id;
   $('eu_username').value = u.username || '';
   $('eu_email').value = u.email || '';
@@ -1221,7 +1268,7 @@ async function loadPlans() {
         <td style="font-size:11.5px;line-height:1.5;">${limitSummary(p)}</td>
         <td>
           <div class="row-actions">
-            <button class="btn btn-ghost btn-sm" onclick='editPlan(${JSON.stringify(p).replace(/'/g, "&#39;")})'>Edit</button>
+            <button class="btn btn-ghost btn-sm" onclick="editPlan('${p._id}')">Edit</button>
             <button class="btn btn-danger btn-sm" onclick="deletePlan('${p._id}')">Delete</button>
           </div>
         </td>
@@ -1276,7 +1323,9 @@ $('openCreatePlan').addEventListener('click', async () => {
   openModal('planModal');
 });
 
-async function editPlan(p) {
+async function editPlan(id) {
+  const p = allPlansCache.find(x => x._id === id);
+  if (!p) return;
   try { await ensureCatalog(true); } catch (e) { toast(e.message, true); return; }
   $('planModalTitle').textContent = 'Edit plan';
   $('pl_id').value = p._id;
@@ -1542,8 +1591,10 @@ async function setAddonNote(id, note) {
   catch (e) { toast(e.message, true); }
 }
 
-// ---------------- Email inbox (Resend) ----------------
-const IB = { folder: 'inbox', items: [], cursor: '', hasMore: false, current: null, cfg: null, loading: false, unread: 0 };
+
+// ---------------- Email inbox (Resend, multi-mailbox) ----------------
+const IB = { folder: 'inbox', box: 'all', accounts: [], items: [], cursor: '', hasMore: false, current: null,
+             cfg: null, loading: false, seq: 0, unread: 0, unreadBy: {}, other: 0 };
 const CW = { files: [], inReplyTo: '' };
 const IB_MAX_BYTES = 28 * 1024 * 1024;
 
@@ -1573,6 +1624,10 @@ function ibSize(n) {
   if (n < 1048576) return (n / 1024).toFixed(0) + ' KB';
   return (n / 1048576).toFixed(1) + ' MB';
 }
+function ibAccIdx(email) { return Math.max(0, IB.accounts.findIndex(a => a.email === email)) % 4; }
+function ibAccLabel(email) { const a = IB.accounts.find(x => x.email === email); return a ? a.label : (email || ''); }
+
+/* ---- unread badges (sidebar + per mailbox) ---- */
 function ibSetBadge(n) {
   IB.unread = Math.max(0, n);
   const b = $('ibNavBadge');
@@ -1580,20 +1635,69 @@ function ibSetBadge(n) {
   b.style.display = IB.unread ? 'inline-block' : 'none';
 }
 async function ibRefreshBadge() {
-  try { const d = await api('/api/admin/inbox/unread-count'); ibSetBadge(d.count || 0); } catch (e) {}
+  try {
+    const d = await api('/api/admin/inbox/unread-count');
+    IB.unreadBy = d.by_box || {};
+    IB.other = d.other || 0;
+    ibSetBadge(d.count || 0);
+    ibRenderBoxes();
+  } catch (e) {}
+}
+function ibAdjustUnread(item, delta) {
+  ibSetBadge(IB.unread + delta);
+  if (item && item.mailbox && IB.unreadBy[item.mailbox] !== undefined) {
+    IB.unreadBy[item.mailbox] = Math.max(0, IB.unreadBy[item.mailbox] + delta);
+  }
+  ibRenderBoxes();
+}
+
+/* ---- mailbox switcher ---- */
+function ibRenderBoxes() {
+  const el = $('ibBoxes'); if (!el) return;
+  const all = `<div class="ib-box ${IB.box === 'all' ? 'active' : ''}" onclick="ibSelectBox('all')">
+      <span class="ib-box-av all">✉</span>
+      <span class="ib-box-txt"><b>All mail</b><small>Every mailbox together</small></span>
+      ${IB.unread ? `<span class="ib-box-n">${IB.unread}</span>` : ''}</div>`;
+  el.innerHTML = all + IB.accounts.map((a, i) => {
+    const n = IB.unreadBy[a.email] || 0;
+    return `<div class="ib-box ${IB.box === a.email ? 'active' : ''}" onclick="ibSelectBox('${escapeHtml(a.email)}')">
+      <span class="ib-box-av c${i % 4}">${escapeHtml((a.label[0] || '?').toUpperCase())}</span>
+      <span class="ib-box-txt"><b>${escapeHtml(a.label)}</b><small>${escapeHtml(a.email)}</small></span>
+      ${n ? `<span class="ib-box-n">${n}</span>` : ''}</div>`;
+  }).join('');
+}
+function ibRenderHead() {
+  const t = $('ibHead'); if (!t) return;
+  const who = IB.box === 'all' ? 'All mail' : ibAccLabel(IB.box);
+  const addr = IB.box === 'all' ? 'every mailbox' : IB.box;
+  t.innerHTML = `<b>${escapeHtml(who)}</b><span class="ib-sub">${escapeHtml(addr)} · ${IB.folder === 'inbox' ? 'Inbox' : 'Sent'}</span>`;
+}
+function ibSelectBox(box) {
+  if (IB.box === box && $('ibListView').style.display !== 'none') return;
+  IB.box = box;
+  $('ibSearch').value = '';
+  ibRenderBoxes();
+  ibShowList();
+  ibLoad(true);
 }
 
 async function ibInit() {
   try {
     IB.cfg = await api('/api/admin/inbox/config');
-    $('ibAddr').textContent = IB.cfg.address ? 'Mailbox: ' + IB.cfg.address : 'Resend mailbox';
+    IB.accounts = IB.cfg.accounts || [];
+    $('ibAddr').textContent = IB.accounts.length
+      ? IB.accounts.length + ' mailbox' + (IB.accounts.length > 1 ? 'es' : '') + ': ' + IB.accounts.map(a => a.email).join(' · ')
+      : 'Resend mailboxes';
     const n = $('ibNotice');
     if (!IB.cfg.configured) { n.style.display = 'block'; n.textContent = 'RESEND_API_KEY is missing. Add it to your .env and restart the server.'; }
-    else if (!IB.cfg.address) { n.style.display = 'block'; n.textContent = 'Add RESEND_INBOX_EMAIL=you@yourdomain.com to .env (needed to send and to show Sent mail).'; }
+    else if (!IB.accounts.length) { n.style.display = 'block'; n.textContent = 'Add RESEND_INBOX_EMAIL=you@yourdomain.com (and optionally RESEND_INBOX_EMAILS=a@yourdomain.com,b@yourdomain.com) to .env.'; }
     else n.style.display = 'none';
+    if (IB.box !== 'all' && !IB.accounts.find(a => a.email === IB.box)) IB.box = 'all';
   } catch (e) { toast(e.message, true); }
+  ibRenderBoxes();
   ibShowList();
   ibLoad(true);
+  ibRefreshBadge();
 }
 
 function ibFolder(f) {
@@ -1605,40 +1709,45 @@ function ibFolder(f) {
   ibLoad(true);
 }
 
-function ibShowList() { $('ibListView').style.display = 'block'; $('ibReadView').style.display = 'none'; ibRender(); }
+function ibShowList() { $('ibListView').style.display = 'block'; $('ibReadView').style.display = 'none'; ibRenderHead(); ibRender(); }
 
 async function ibLoad(reset) {
-  if (IB.loading) return;
+  if (IB.loading && !reset) return;
+  const my = ++IB.seq;
   IB.loading = true;
   if (reset) { IB.items = []; IB.cursor = ''; IB.hasMore = false; $('ibList').innerHTML = '<div class="empty-state">Loading…</div>'; $('ibMore').innerHTML = ''; }
   try {
-    const p = new URLSearchParams({ folder: IB.folder, limit: 25 });
-    if (IB.cursor) p.set('after', IB.cursor);
+    const p = new URLSearchParams({ folder: IB.folder, limit: 25, box: IB.box });
+    if (!reset && IB.cursor) p.set('after', IB.cursor);
     const d = await api('/api/admin/inbox/list?' + p.toString());
+    if (my !== IB.seq) return;           // user switched mailbox/folder meanwhile
     IB.items = IB.items.concat(d.items || []);
     IB.cursor = d.next_cursor || '';
     IB.hasMore = !!d.has_more;
     ibRender();
-    if (IB.folder === 'inbox' && reset) ibRefreshBadge();
   } catch (e) {
+    if (my !== IB.seq) return;
     if (reset) $('ibList').innerHTML = `<div class="empty-state">${escapeHtml(e.message)}</div>`;
     else toast(e.message, true);
-  } finally { IB.loading = false; }
+  } finally { if (my === IB.seq) IB.loading = false; }
 }
 
 function ibRow(m) {
   const who = IB.folder === 'sent' ? 'To: ' + (m.to || []).map(ibName).join(', ') : ibName(m.from);
+  const chip = (IB.box === 'all' && m.mailbox)
+    ? `<span class="ib-chip c${ibAccIdx(m.mailbox)}">${escapeHtml(ibAccLabel(m.mailbox))}</span>` : '';
   return `<div class="ib-row ${m.read ? '' : 'unread'}" onclick="ibOpen('${m.id}')">
     <div class="ib-from">${escapeHtml(who)}</div>
-    <div class="ib-subj">${escapeHtml(m.subject)}</div>
+    <div class="ib-subj">${chip}${escapeHtml(m.subject)}</div>
     <div class="ib-meta">${m.has_attachments ? '📎 ' : ''}${escapeHtml(ibDate(m.created_at))}</div>
   </div>`;
 }
 function ibRender() {
   const q = ($('ibSearch').value || '').trim().toLowerCase();
   const rows = IB.items.filter(m => !q || ((m.subject || '') + ' ' + (m.from || '') + ' ' + (m.to || []).join(' ')).toLowerCase().includes(q));
+  const scope = IB.box === 'all' ? '' : ' in ' + ibAccLabel(IB.box);
   $('ibList').innerHTML = rows.length ? rows.map(ibRow).join('')
-    : `<div class="empty-state">${IB.folder === 'inbox' ? 'No emails in your inbox yet' : 'No sent emails yet'}</div>`;
+    : `<div class="empty-state">${IB.folder === 'inbox' ? 'No emails in your inbox' + scope + ' yet' : 'No sent emails' + scope + ' yet'}</div>`;
   $('ibMore').innerHTML = IB.hasMore ? '<button class="btn btn-ghost btn-sm" onclick="ibLoad(false)">Load older emails</button>' : '';
 }
 
@@ -1647,7 +1756,7 @@ async function ibOpen(id) {
     const m = await api(`/api/admin/inbox/message/${IB.folder}/${id}`);
     IB.current = m;
     const it = IB.items.find(x => x.id === id);
-    if (it && !it.read) { it.read = true; ibSetBadge(IB.unread - 1); }
+    if (it && !it.read) { it.read = true; ibAdjustUnread(it, -1); }
     ibShowRead(m);
   } catch (e) { toast(e.message, true); }
 }
@@ -1682,13 +1791,18 @@ async function ibMarkUnread() {
   try {
     await api('/api/admin/inbox/read', { method: 'POST', body: JSON.stringify({ id: IB.current.id, read: false }) });
     const it = IB.items.find(x => x.id === IB.current.id);
-    if (it) it.read = false;
-    ibSetBadge(IB.unread + 1);
+    if (it) { it.read = false; ibAdjustUnread(it, +1); }
     ibShowList();
   } catch (e) { toast(e.message, true); }
 }
 
 // ---- reply / forward ----
+function ibMailboxOf(m) {
+  const mine = IB.accounts.map(a => a.email.toLowerCase());
+  if (m.folder === 'sent') { const f = ibEmail(m.from).toLowerCase(); return mine.includes(f) ? f : ''; }
+  const rec = [...(m.to || []), ...(m.cc || [])].map(x => ibEmail(x).toLowerCase());
+  return mine.find(a => rec.includes(a)) || '';
+}
 function ibPlainText(m) {
   if (m.text) return m.text;
   try { return $('ibFrame').contentDocument.body.innerText || ''; } catch (e) { return ''; }
@@ -1702,13 +1816,14 @@ function ibQuoteHtml(m, forward) {
 }
 function ibReply(all) {
   const m = IB.current; if (!m) return;
-  const me = ((IB.cfg && IB.cfg.address) || '').toLowerCase();
+  const mine = IB.accounts.map(a => a.email.toLowerCase());
   let to;
   if (m.folder === 'sent') to = (m.to || []).map(ibEmail);
   else to = [ibEmail((m.reply_to && m.reply_to[0]) || m.from)];
   let cc = [];
-  if (all) cc = [...(m.to || []), ...(m.cc || [])].map(ibEmail).filter(e => e && e.toLowerCase() !== me && !to.includes(e));
+  if (all) cc = [...(m.to || []), ...(m.cc || [])].map(ibEmail).filter(e => e && !mine.includes(e.toLowerCase()) && !to.includes(e));
   ibCompose({
+    from: ibMailboxOf(m),
     to: to.join(', '), cc: cc.join(', '),
     subject: /^re:/i.test(m.subject) ? m.subject : 'Re: ' + m.subject,
     html: ibQuoteHtml(m, false), inReplyTo: m.message_id,
@@ -1716,14 +1831,20 @@ function ibReply(all) {
 }
 function ibForward() {
   const m = IB.current; if (!m) return;
-  ibCompose({ subject: /^fwd?:/i.test(m.subject) ? m.subject : 'Fwd: ' + m.subject, html: ibQuoteHtml(m, true) });
+  ibCompose({ from: ibMailboxOf(m), subject: /^fwd?:/i.test(m.subject) ? m.subject : 'Fwd: ' + m.subject, html: ibQuoteHtml(m, true) });
 }
 
 // ---- compose window ----
+function cwFillFrom(want) {
+  const s = $('cw_from');
+  s.innerHTML = IB.accounts.map(a => `<option value="${escapeHtml(a.email)}">${escapeHtml(a.label)} &lt;${escapeHtml(a.email)}&gt;</option>`).join('');
+  const pick = want || (IB.box !== 'all' ? IB.box : '');
+  if (pick && IB.accounts.find(a => a.email === pick)) s.value = pick;
+}
 function ibCompose(o) {
   o = o || {};
-  if (!IB.cfg) api('/api/admin/inbox/config').then(c => IB.cfg = c).catch(() => {});
   CW.files = []; CW.inReplyTo = o.inReplyTo || '';
+  cwFillFrom(o.from);
   $('cw_to').value = o.to || '';
   $('cw_cc').value = o.cc || '';
   $('cw_bcc').value = '';
@@ -1752,7 +1873,8 @@ function cwClose(force) {
 function cwFmt(cmd, val) { document.execCommand(cmd, false, val || null); $('cw_editor').focus(); }
 function cwLink() {
   const u = prompt('Link URL (https://…)');
-  if (u && !/^\s*javascript:/i.test(u)) cwFmt('createLink', u.trim());
+  if (u && /^\s*(https?:|mailto:)/i.test(u)) cwFmt('createLink', u.trim());
+  else if (u) toast('Only http(s) and mailto links are allowed', true);
 }
 function cwRenderFiles() {
   const box = $('cw_files');
@@ -1771,6 +1893,7 @@ $('cw').addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && e.key
 async function ibSend() {
   const to = $('cw_to').value.trim();
   if (!to) { toast('Add at least one recipient', true); return; }
+  if (!$('cw_from').value) { toast('No sending mailbox configured', true); return; }
   const total = CW.files.reduce((a, f) => a + f.size, 0);
   if (total > IB_MAX_BYTES) { toast('Attachments are too large (max 28 MB in total)', true); return; }
   const ed = $('cw_editor');
@@ -1782,6 +1905,7 @@ async function ibSend() {
   btn.disabled = true; btn.textContent = 'Sending…';
   try {
     const fd = new FormData();
+    fd.append('from', $('cw_from').value);
     fd.append('to', to);
     fd.append('cc', $('cw_cc').value.trim());
     fd.append('bcc', $('cw_bcc').value.trim());
@@ -1793,7 +1917,7 @@ async function ibSend() {
     const res = await fetch('/api/admin/inbox/send', { method: 'POST', body: fd });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(data.error || 'Send failed');
-    toast('Message sent');
+    toast('Message sent from ' + $('cw_from').value);
     cwClose(true);
     if (IB.folder === 'sent') setTimeout(() => ibLoad(true), 1800);
   } catch (e) { toast(e.message, true); }
@@ -1804,6 +1928,8 @@ async function ibSend() {
 ibRefreshBadge();
 setInterval(() => { if (!document.hidden) ibRefreshBadge(); }, 90000);
 
+document.querySelectorAll('.modal-overlay').forEach(o => o.addEventListener('mousedown', e => { if (e.target === o) o.classList.remove('active'); }));
+document.addEventListener('keydown', e => { if (e.key === 'Escape') document.querySelectorAll('.modal-overlay.active').forEach(o => o.classList.remove('active')); });
 // ---------------- init ----------------
 loadOverview();
 </script>

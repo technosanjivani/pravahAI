@@ -343,7 +343,7 @@ svg.ic { width: 18px; height: 18px; flex-shrink: 0; display: block; }
 /* ─── SHEET TABLE ─────────────────────────────────── */
 .sheet-card { background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; box-shadow: var(--shadow-sm); }
 .sheet-scroll { overflow-x: auto; }
-table.sheet { width: 100%; border-collapse: collapse; min-width: 1180px; }
+table.sheet { width: 100%; border-collapse: collapse; min-width: 860px; }
 table.sheet thead th { font-size: 11.5px; color: var(--text-b); text-transform: uppercase; letter-spacing: .06em; font-weight: 700; padding: 10px 4px; background: var(--bg-hover); text-align: left; position: sticky; top: 0; }
 table.sheet thead th.col-num { width: 36px; text-align: center; }
 table.sheet thead th.col-actions { width: 70px; text-align: center; }
@@ -1022,6 +1022,14 @@ body.nav-collapsed .collapse-btn svg { transform: rotate(180deg); }
   .wai-msg{max-width:84%;}
 }
 
+@media (max-width: 560px) {
+  #topbar { padding: 0 12px; gap: 8px; }
+  .refresh-btn { display: none; }
+  .page-header h1, .hero-title { font-size: 22px; }
+  .toolbar .search-box-mini { min-width: 0; width: 100%; }
+  .modal-box { padding: 18px; }
+}
+
 </style>
 </head>
 <body>
@@ -1097,7 +1105,7 @@ body.nav-collapsed .collapse-btn svg { transform: rotate(180deg); }
       <span class="nav-icon"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></span> Settings
     </a>
 
-    <a class="nav-item" href="/leads/scrape" onclick="showPage('settings', this)">
+    <a class="nav-item" href="/leads/scrape">
       <span class="nav-icon"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="10" cy="10" r="7"/><path d="M21 21l-4.35-4.35"/></svg></span> Scrape Emails
     </a>
   </div>
@@ -1840,6 +1848,8 @@ body.nav-collapsed .collapse-btn svg { transform: rotate(180deg); }
                     <div class="ev-hint">Voices change with the gender above. This is the voice Eva speaks in on calls, widget and the greeting.</div></div>
                 </div>
                 <div class="st-form">
+                  <div class="form-row"><label>Voice</label>
+                    <select class="form-input" id="ev-a-voice" onchange="evOnVoiceChange()">
                       <option value="">Default voice (current integration)</option>
                     </select>
                     <div class="ev-hint" id="ev-a-voice-hint">Uses the standard voice for the gender selected above. Create your own in Eva → Voice Clone.</div></div>
@@ -5434,6 +5444,7 @@ async function loadDashboardStats() {
 }
 
 async function loadMeetingsChart(){
+  if (!document.getElementById("chart-meetings")) return;   // chart was removed from the page
   try{
     const res = await fetch("/api/meetings/stats");
     if (!res.ok) throw new Error();
@@ -5874,7 +5885,7 @@ function rowHtml(lead, idx) {
     <td style="padding:10px;">${assignCellHtml(lead)}</td>
     <td class="col-actions"><div class="row-actions">
       <div class="row-act-btn" title="Call" onclick="quickCallLead('${lead._id}')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.13.96.36 1.9.68 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.91.32 1.85.55 2.81.68A2 2 0 0 1 22 16.92z"/></svg></div>
-      <div class="row-act-btn" title="WhatsApp / Conversation" onclick="openLeadChat('${lead._id}','${esc(lead.name)}')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg></div>
+      <div class="row-act-btn" title="WhatsApp / Conversation" onclick="openLeadChat('${lead._id}')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg></div>
       <div class="row-act-btn" title="Edit" onclick="openEditLeadModal('${lead._id}')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.12 2.12 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg></div>
       <div class="row-act-btn danger" title="Delete" onclick="deleteRow(${idx})"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6M14 11v6"/></svg></div>
     </div></td>
@@ -5882,7 +5893,7 @@ function rowHtml(lead, idx) {
 }
 
 function esc(v) {
-  return (v||"").toString().replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;").replaceAll('"',"&quot;");
+  return (v||"").toString().replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;").replaceAll('"',"&quot;").replaceAll("'","&#39;");
 }
 
 async function quickCallLead(leadId) {
@@ -5988,8 +5999,10 @@ function handleSearchInput() {
 }
 
 /* ── Lead conversation / manual send ── */
-async function openLeadChat(leadId, name) {
+async function openLeadChat(leadId, nameOverride) {
   chatLeadId = leadId;
+  const _l = leads.find(l => l._id === leadId) || allLeadsCache.find(l => l._id === leadId) || (ldData && ldData.lead && ldData.lead._id === leadId ? ldData.lead : null);
+  const name = nameOverride || (_l && _l.name) || "Lead";
   document.getElementById("chat-modal-title").textContent = `Conversation — ${name}`;
   document.getElementById("chat-manual-msg").value = "";
   const lead = leads.find(l => l._id === leadId);
@@ -6314,7 +6327,7 @@ function renderCampaigns() {
       ${runLine}
       <div class="camp-actions" onclick="event.stopPropagation()">
         <button class="btn btn-ghost btn-sm" onclick="openFlowBuilder('${c._id}')">✏️ Edit Flow</button>
-        <button class="btn btn-ghost btn-sm" onclick="openCampaignLogs('${c._id}','${esc(c.name)}')">📊 Logs</button>
+        <button class="btn btn-ghost btn-sm" onclick="openCampaignLogs('${c._id}')">📊 Logs</button>
         ${actionBtn}
         <button class="row-act-btn danger" style="margin-left:auto;" title="Delete campaign" onclick="deleteCampaign('${c._id}')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6M14 11v6"/></svg></button>
       </div>
@@ -6391,7 +6404,8 @@ async function deleteCampaign(id) {
 
 
 
-async function openCampaignLogs(id, name) {
+async function openCampaignLogs(id) {
+  const name = (campaigns.find(c => c._id === id) || {}).name || "campaign";
   document.getElementById("logs-modal-sub").textContent = `Execution log for: ${name}`;
   document.getElementById("logs-tbody").innerHTML = `<tr><td colspan="6" style="text-align:center;color:var(--text-dim);padding:20px;">Loading…</td></tr>`;
   document.getElementById("logs-modal").classList.add("open");
@@ -8439,8 +8453,8 @@ function ldRender() {
 
   // email tab
   ldSet("ld-emails", d.emails.length ? d.emails.map(e => `
-    <div class="ld-item"><div class="ld-item-ic">${e.channel === "email_resend" ? "Resend" : (e.channel === "email_smtp" ? "SMTP" : "Gmail")}</div><div style="flex:1;">
-      <div class="ld-item-title">${e.channel === "email_resend" ? "Resend" : "Gmail"} <span class="log-status log-${e.status}">${e.status}</span></div>
+    <div class="ld-item"><div class="ld-item-ic">📧</div><div style="flex:1;">
+      <div class="ld-item-title">${e.channel === "email_resend" ? "Resend" : (e.channel === "email_smtp" ? "SMTP" : "Gmail")} <span class="log-status log-${e.status}">${e.status}</span></div>
       <div class="ld-item-sub">${ldFmt(e.executed_at)}${e.error ? ` · <span style="color:var(--red);">${esc(e.error)}</span>` : ""}</div></div></div>`).join("") : ldEmpty("No emails sent to this lead yet."));
 
   // followups
@@ -10868,8 +10882,17 @@ async function mesSendTest(asTemplate) {
   } catch (e) { showToast(e.message, "error"); }
 }
 
+
+
+
+
 document.querySelectorAll('.modal-overlay').forEach(overlay => {
   overlay.addEventListener('click', e => { if (e.target === overlay) overlay.classList.remove('open'); });
+});
+document.addEventListener('keydown', e => {
+  if (e.key !== 'Escape') return;
+  document.querySelectorAll('.modal-overlay.open').forEach(o => o.classList.remove('open'));
+  closeNotifPanel();
 });
 {% endraw %}
 </script>

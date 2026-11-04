@@ -9577,6 +9577,57 @@ INBOX_MAX_ATTACH_BYTES = 28 * 1024 * 1024      # Resend allows 40 MB after base6
 _IB_ID_RE    = re.compile(r"^[A-Za-z0-9_\-]{6,80}$")
 _IB_EMAIL_RE = re.compile(r"^[^@\s<>,;]+@[^@\s<>,;]+\.[^@\s<>,;]+$")
 
+def _ib_build_accounts():
+    """Primary mailbox + extra mailboxes from .env (RESEND_INBOX_EMAILS = comma separated)."""
+    emails = []
+    if RESEND_INBOX_EMAIL:
+        emails.append(RESEND_INBOX_EMAIL)
+    for e in re.split(r"[,;\s]+", os.getenv("RESEND_INBOX_EMAILS", "")):
+        e = e.strip().lower()
+        if e and _IB_EMAIL_RE.match(e) and e not in emails:
+            emails.append(e)
+    names = [re.sub(r'[<>",]', "", n).strip() for n in os.getenv("RESEND_INBOX_NAMES", "").split(",")]
+    out = []
+    for i, e in enumerate(emails):
+        label = (names[i] if i < len(names) and names[i] else e.split("@")[0].replace(".", " ").replace("_", " ").title())
+        from_name = (RESEND_INBOX_NAME or label) if i == 0 and not (i < len(names) and names[i]) else label
+        out.append({"email": e, "label": label, "from_name": from_name})
+    return out
+
+
+INBOX_ACCOUNTS = _ib_build_accounts()
+INBOX_EMAILS = [a["email"] for a in INBOX_ACCOUNTS]
+
+
+def _ib_addr_set(*vals):
+    out = set()
+    for v in vals:
+        for a in _ib_addr_list(v):
+            out.add(_ib_extract_email(a).lower())
+    return out
+
+
+def _ib_mailbox_of(e, folder):
+    """Which of OUR mailboxes this email belongs to ('' = none of them)."""
+    if folder == "sent":
+        s = _ib_extract_email(e.get("from") or "").lower()
+        return s if s in INBOX_EMAILS else ""
+    rec = _ib_addr_set(e.get("to"), e.get("cc"), e.get("bcc"))
+    for a in INBOX_EMAILS:
+        if a in rec:
+            return a
+    return ""
+
+
+def _ib_belongs(e, folder, box):
+    if box and box != "all":
+        if folder == "sent":
+            return _ib_extract_email(e.get("from") or "").lower() == box
+        return box in _ib_addr_set(e.get("to"), e.get("cc"), e.get("bcc"))
+    if folder == "sent":      # Sent list of the Resend account also contains OTP mails etc. -> only ours
+        return (_ib_mailbox_of(e, "sent") != "") if INBOX_EMAILS else True
+    return True
+
 admin_inbox_state_col = db["pravah-admin-inbox-state"]     # read / unread flags
 try:
     admin_inbox_state_col.create_index("email_id", unique=True)
@@ -9657,10 +9708,104 @@ def _ib_base(folder):
 def api_admin_inbox_config():
     return jsonify({
         "configured": bool(RESEND_API_KEY),
-        "address": RESEND_INBOX_EMAIL,
+        "address": INBOX_EMAILS[0] if INBOX_EMAILS else "",
         "name": RESEND_INBOX_NAME,
-        "can_send": bool(RESEND_API_KEY and RESEND_INBOX_EMAIL),
+        "accounts": [{"email": a["email"], "label": a["label"]} for a in INBOX_ACCOUNTS],
+        "can_send": bool(RESEND_API_KEY and INBOX_EMAILS),
     })
+
+
+@app.route("/api/admin/inbox/list", methods=["GET"])
+@login_required
+@admin_required
+def api_admin_inbox_list():
+    """?folder=inbox|sent  &box=all|<mailbox email>  &limit=25  &after=<cursor>"""
+    folder = request.args.get("folder", "inbox")
+    if folder not in ("inbox", "sent"):
+        return jsonify({"error": "folder must be inbox or sent"}), 400
+    box = (request.args.get("box") or "all").strip().lower()
+    if box != "all" and box not in INBOX_EMAILS:
+        return jsonify({"error": "Unknown mailbox"}), 400
+    try:
+        limit = max(1, min(int(request.args.get("limit", 25)), 100))
+    except ValueError:
+        limit = 25
+    cursor = (request.args.get("after") or "").strip()
+    if cursor and not _IB_ID_RE.match(cursor):
+        return jsonify({"error": "Invalid cursor"}), 400
+
+    path = "/emails/receiving" if folder == "inbox" else "/emails"
+    need_filter = folder == "sent" or box != "all"
+    items, has_more, cursor_out = [], False, cursor
+    for _ in range(4 if need_filter else 1):
+        params = {"limit": 100 if need_filter else limit}
+        if cursor_out:
+            params["after"] = cursor_out
+        body, err, code = _ib_call("GET", path, params=params)
+        if err:
+            return jsonify({"error": err}), code
+        raw = body.get("data") or []
+        upstream_more = bool(body.get("has_more"))
+        full = False
+        for idx, e in enumerate(raw):
+            cursor_out = e.get("id") or cursor_out
+            if _ib_belongs(e, folder, box):
+                items.append(e)
+                if len(items) >= limit:
+                    full = True
+                    has_more = upstream_more or idx < len(raw) - 1
+                    break
+        if full:
+            break
+        has_more = upstream_more
+        if not upstream_more or not raw:
+            break
+        time.sleep(0.5)     # stay under Resend's 2 requests/second
+
+    ids = [e.get("id") for e in items if e.get("id")]
+    read_ids = {d["email_id"] for d in admin_inbox_state_col.find({"email_id": {"$in": ids}, "read": True})} if ids else set()
+    out = []
+    for e in items:
+        atts = e.get("attachments") or []
+        out.append({
+            "id": e.get("id", ""),
+            "from": e.get("from") or "",
+            "to": _ib_addr_list(e.get("to")),
+            "mailbox": _ib_mailbox_of(e, folder),
+            "subject": e.get("subject") or "(no subject)",
+            "created_at": _ib_iso(e.get("created_at")),
+            "has_attachments": bool(atts),
+            "read": True if folder == "sent" else (e.get("id") in read_ids),
+            "status": e.get("last_event", "") if folder == "sent" else "",
+        })
+    return jsonify({"items": out, "has_more": has_more, "next_cursor": cursor_out if has_more else ""})
+
+
+@app.route("/api/admin/inbox/unread-count", methods=["GET"])
+@login_required
+@admin_required
+def api_admin_inbox_unread_count():
+    empty = {"count": 0, "by_box": {a: 0 for a in INBOX_EMAILS}, "other": 0}
+    if not RESEND_API_KEY:
+        return jsonify(empty)
+    body, err, code = _ib_call("GET", "/emails/receiving", params={"limit": 100})
+    if err:
+        return jsonify({**empty, "error": err})
+    rows = [e for e in (body.get("data") or []) if e.get("id")]
+    ids = [e["id"] for e in rows]
+    read_ids = {d["email_id"] for d in admin_inbox_state_col.find({"email_id": {"$in": ids}, "read": True})} if ids else set()
+    by_box, other, total = {a: 0 for a in INBOX_EMAILS}, 0, 0
+    for e in rows:
+        if e["id"] in read_ids:
+            continue
+        total += 1
+        rec = _ib_addr_set(e.get("to"), e.get("cc"), e.get("bcc"))
+        hit = [a for a in INBOX_EMAILS if a in rec]
+        for a in hit:
+            by_box[a] += 1
+        if not hit:
+            other += 1
+    return jsonify({"count": total, "by_box": by_box, "other": other})
 
 
 @app.route("/api/admin/inbox/list", methods=["GET"])
@@ -9811,14 +9956,20 @@ def api_admin_inbox_attachment(folder, email_id, att_id):
     )
 
 
+
 @app.route("/api/admin/inbox/send", methods=["POST"])
 @login_required
 @admin_required
 @limiter.limit(os.getenv("RATELIMIT_ADMIN_MAIL", "60 per hour"))
 def api_admin_inbox_send():
-    """multipart/form-data: to, cc, bcc, subject, html, text, in_reply_to, files[]"""
-    if not (RESEND_API_KEY and RESEND_INBOX_EMAIL):
+    """multipart/form-data: from, to, cc, bcc, subject, html, text, in_reply_to, files[]"""
+    if not (RESEND_API_KEY and INBOX_ACCOUNTS):
         return jsonify({"error": "Set RESEND_API_KEY and RESEND_INBOX_EMAIL in .env first"}), 500
+
+    from_email = (request.form.get("from") or INBOX_ACCOUNTS[0]["email"]).strip().lower()
+    acc = next((a for a in INBOX_ACCOUNTS if a["email"] == from_email), None)
+    if not acc:
+        return jsonify({"error": "You can only send from one of your configured mailboxes"}), 400
 
     to  = _ib_split(request.form.get("to"))
     cc  = _ib_split(request.form.get("cc"))
@@ -9833,8 +9984,7 @@ def api_admin_inbox_send():
     html = request.form.get("html") or ""
     text = (request.form.get("text") or "").strip() or re.sub(r"<[^>]+>", " ", html).strip()
     if not html.strip() and not text:
-        files_probe = request.files.getlist("files")
-        if not files_probe:
+        if not request.files.getlist("files"):
             return jsonify({"error": "Write a message first"}), 400
         html = "<p></p>"
 
@@ -9852,12 +10002,12 @@ def api_admin_inbox_send():
             "content_type": f.mimetype or "application/octet-stream",
         })
 
-    from_hdr = f"{RESEND_INBOX_NAME} <{RESEND_INBOX_EMAIL}>" if RESEND_INBOX_NAME else RESEND_INBOX_EMAIL
+    from_hdr = f"{acc['from_name']} <{acc['email']}>" if acc.get("from_name") else acc["email"]
     payload = {
         "from": from_hdr, "to": to, "subject": subject,
         "html": f'<div style="font-family:Arial,Helvetica,sans-serif;font-size:14px;color:#222;">{html}</div>',
         "text": text,
-        "reply_to": RESEND_INBOX_EMAIL,
+        "reply_to": acc["email"],
     }
     if cc:  payload["cc"] = cc
     if bcc: payload["bcc"] = bcc
