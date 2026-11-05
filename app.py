@@ -3601,7 +3601,7 @@ def _find_next_node(edges_by_source, node_id, handle=None):
     return None
 
 
-def execute_campaign_for_lead(campaign, lead, user, owner_id):
+def execute_campaign_for_lead(campaign, lead, user, owner_id, resume_node_id=None):
     """Walks the campaign's node graph (built in the canvas flow builder)
     for a single lead — starting at the 'start' node and following edges
     until a branch has no further connection."""
@@ -3625,7 +3625,10 @@ def execute_campaign_for_lead(campaign, lead, user, owner_id):
     ai_wa_prompt    = _agent_prompt(owner_id, "whatsapp")
     ai_email_prompt = _agent_prompt(owner_id, "email")
 
-    current_id = _find_next_node(edges_by_source, start_node["id"])
+    if resume_node_id and resume_node_id in nodes and resume_node_id != start_node["id"]:
+        current_id = resume_node_id          # continuing after a restart
+    else:
+        current_id = _find_next_node(edges_by_source, start_node["id"])
     hops = 0
     window = get_send_window(campaign)   # campaign's own window, or default 09:00–22:00 IST
 
@@ -3637,6 +3640,12 @@ def execute_campaign_for_lead(campaign, lead, user, owner_id):
         node = nodes.get(current_id)
         if not node:
             break
+        if not campaign.get("trigger_enabled"):
+            try:   # checkpoint: which lead + which step we are on (used to resume after a restart)
+                campaigns_col.update_one({"_id": campaign["_id"]},
+                                         {"$set": {"inflight": {"lead_id": lead_id, "node_id": current_id}}})
+            except Exception:
+                pass
         node_type = node.get("type", "")
         data = node.get("data", {}) or {}
 
@@ -3912,6 +3921,108 @@ def campaign_lead_query(campaign, owner_id):
     return {"owner_id": owner_id, "_id": {"$in": ids}}
 
 
+CAMPAIGN_HEARTBEAT_SECS = int(os.getenv("CAMPAIGN_HEARTBEAT_SECS", "30"))
+CAMPAIGN_STALE_SECS     = int(os.getenv("CAMPAIGN_STALE_SECS", "120"))   # no heartbeat for this long = runner is dead -> resume
+_local_campaign_runs = set()
+_local_campaign_runs_lock = threading.Lock()
+
+
+def _heartbeat_loop(col, oid, stop_evt):
+    """Keeps 'heartbeat_at' fresh while a campaign runner thread is alive (also while paused / resting)."""
+    while not stop_evt.wait(CAMPAIGN_HEARTBEAT_SECS):
+        try:
+            col.update_one({"_id": oid}, {"$set": {"heartbeat_at": datetime.utcnow()}})
+        except Exception:
+            pass
+
+
+def _finish_campaign(campaign_oid):
+    campaigns_col.update_one(
+        {"_id": campaign_oid},
+        {"$set": {"status": "completed"}, "$unset": {"waiting_until": "", "inflight": "", "heartbeat_at": ""}},
+    )
+
+
+def _campaign_worker(campaign_oid, owner_id, resume=False):
+    """Runs (or resumes) a broadcast campaign. Progress is checkpointed in MongoDB after every lead and step."""
+    campaign_id = str(campaign_oid)
+    with _local_campaign_runs_lock:
+        if campaign_id in _local_campaign_runs:
+            return
+        _local_campaign_runs.add(campaign_id)
+    stop_evt = threading.Event()
+    threading.Thread(target=_heartbeat_loop, args=(campaigns_col, campaign_oid, stop_evt),
+                     daemon=True, name=f"CampaignHB-{campaign_id}").start()
+    try:
+        campaign = campaigns_col.find_one({"_id": campaign_oid, "owner_id": owner_id})
+        user = users_col.find_one({"_id": ObjectId(owner_id)})
+        if not campaign or not user:
+            return
+        query = campaign_lead_query(campaign, owner_id)
+        if not query:
+            _finish_campaign(campaign_oid)
+            return
+
+        last_id = campaign.get("resume_after_id") if resume else None
+        inflight = (campaign.get("inflight") or {}) if resume else {}
+
+        def _mark_done(lead_oid):
+            campaigns_col.update_one(
+                {"_id": campaign_oid},
+                {"$inc": {"stats.pending": -1}, "$set": {"resume_after_id": lead_oid}, "$unset": {"inflight": ""}},
+            )
+
+        # 1) finish the lead that was in the middle of its flow when the server stopped
+        if inflight.get("lead_id") and ObjectId.is_valid(inflight["lead_id"]):
+            lead = leads_col.find_one({"_id": ObjectId(inflight["lead_id"]), "owner_id": owner_id})
+            if lead:
+                try:
+                    execute_campaign_for_lead(campaign, lead, user, owner_id, resume_node_id=inflight.get("node_id"))
+                except CampaignStopped:
+                    return
+                except Exception as e:
+                    log("CAMPAIGN", f"{campaign_id}: resumed lead {lead.get('_id')} crashed — {e}")
+                    _bump_campaign_stat(campaign_oid, "failed")
+                _mark_done(lead["_id"])
+                last_id = lead["_id"]
+
+        # 2) continue with the remaining leads (streamed in small chunks, ordered by _id)
+        while True:
+            page_q = dict(query)
+            if last_id is not None:
+                id_cond = dict(page_q.get("_id") or {})
+                id_cond["$gt"] = last_id
+                page_q["_id"] = id_cond
+            chunk = list(leads_col.find(page_q).sort("_id", 1).limit(LAUNCH_CHUNK_SIZE))
+            if not chunk:
+                break
+            for lead in chunk:
+                if not campaign_pause_gate(campaign_oid):     # blocks while paused; False = campaign deleted
+                    return
+                if resume and executions_col.find_one(
+                        {"campaign_id": campaign_id, "lead_id": str(lead["_id"])}, {"_id": 1}):
+                    continue            # already got its messages before the restart -> never send twice
+                try:
+                    execute_campaign_for_lead(campaign, lead, user, owner_id)
+                except CampaignStopped:
+                    return
+                except Exception as e:
+                    log("CAMPAIGN", f"{campaign_id}: lead {lead.get('_id')} crashed — {e}")
+                    _bump_campaign_stat(campaign_oid, "failed")
+                _mark_done(lead["_id"])
+            last_id = chunk[-1]["_id"]
+
+        _finish_campaign(campaign_oid)
+    except CampaignStopped:
+        return
+    except Exception as e:
+        log("CAMPAIGN", f"{campaign_id}: runner crashed — {e}")   # heartbeat stops -> watchdog resumes it
+    finally:
+        stop_evt.set()
+        with _local_campaign_runs_lock:
+            _local_campaign_runs.discard(campaign_id)
+
+
 def launch_campaign(campaign_id: str, owner_id: str):
     campaign = campaigns_col.find_one({"_id": ObjectId(campaign_id), "owner_id": owner_id})
     if not campaign:
@@ -3938,42 +4049,36 @@ def launch_campaign(campaign_id: str, owner_id: str):
         {"$set": {
             "status": "running",
             "last_run_at": datetime.utcnow(),
+            "heartbeat_at": datetime.utcnow(),
             "stats": {"sent": 0, "failed": 0, "pending": total},
-        }}
+        }, "$unset": {"resume_after_id": "", "inflight": ""}}
     )
-
-    def run():
-        # Leads are streamed in small chunks (ordered by _id), so memory stays tiny even for 50k+ leads.
-        last_id = None
-        try:
-            while True:
-                page_q = dict(query)
-                if last_id is not None:
-                    id_cond = dict(page_q.get("_id") or {})
-                    id_cond["$gt"] = last_id
-                    page_q["_id"] = id_cond
-                chunk = list(leads_col.find(page_q).sort("_id", 1).limit(LAUNCH_CHUNK_SIZE))
-                if not chunk:
-                    break
-                for lead in chunk:
-                    if not campaign_pause_gate(campaign["_id"]):   # blocks while paused
-                        return                                      # campaign deleted
-                    try:
-                        execute_campaign_for_lead(campaign, lead, user, owner_id)
-                    except CampaignStopped:
-                        return
-                    except Exception as e:
-                        log("CAMPAIGN", f"{campaign_id}: lead {lead.get('_id')} crashed — {e}")
-                        _bump_campaign_stat(campaign["_id"], "failed")
-                    campaigns_col.update_one({"_id": campaign["_id"]}, {"$inc": {"stats.pending": -1}})
-                last_id = chunk[-1]["_id"]
-        except CampaignStopped:
-            return
-        campaigns_col.update_one({"_id": campaign["_id"]}, {"$set": {"status": "completed"}, "$unset": {"waiting_until": ""}})
-
-    t = threading.Thread(target=run, daemon=True)
-    t.start()
+    threading.Thread(target=_campaign_worker, args=(campaign["_id"], owner_id, False),
+                     daemon=True, name=f"Campaign-{campaign_id}").start()
     return True
+
+
+def _campaigns_watchdog():
+    """Every 30s: any running/paused broadcast campaign whose runner died (restart, rebuild, crash)
+    is claimed atomically and resumed exactly where it stopped."""
+    while True:
+        time.sleep(30)
+        try:
+            stale = datetime.utcnow() - timedelta(seconds=CAMPAIGN_STALE_SECS)
+            while True:
+                c = campaigns_col.find_one_and_update(
+                    {"status": {"$in": ["running", "paused"]}, "trigger_enabled": {"$ne": True},
+                     "$or": [{"heartbeat_at": {"$exists": False}}, {"heartbeat_at": None},
+                             {"heartbeat_at": {"$lt": stale}}]},
+                    {"$set": {"heartbeat_at": datetime.utcnow()}},
+                )
+                if not c:
+                    break
+                log("CAMPAIGN", f"{c['_id']}: runner was down — resuming where it stopped")
+                threading.Thread(target=_campaign_worker, args=(c["_id"], c["owner_id"], True),
+                                 daemon=True, name=f"CampaignResume-{c['_id']}").start()
+        except Exception as e:
+            log("CAMPAIGN", f"watchdog error: {e}")
 
 
 # ----------------------------------
@@ -9808,75 +9913,8 @@ def api_admin_inbox_unread_count():
     return jsonify({"count": total, "by_box": by_box, "other": other})
 
 
-@app.route("/api/admin/inbox/list", methods=["GET"])
-@login_required
-@admin_required
-def api_admin_inbox_list():
-    """?folder=inbox|sent  &limit=25  &after=<cursor>"""
-    folder = request.args.get("folder", "inbox")
-    if folder not in ("inbox", "sent"):
-        return jsonify({"error": "folder must be inbox or sent"}), 400
-    try:
-        limit = max(1, min(int(request.args.get("limit", 25)), 100))
-    except ValueError:
-        limit = 25
-    cursor = (request.args.get("after") or "").strip()
-    if cursor and not _IB_ID_RE.match(cursor):
-        return jsonify({"error": "Invalid cursor"}), 400
-
-    path = "/emails/receiving" if folder == "inbox" else "/emails"
-    # Sent list shows everything sent by this Resend account (OTPs etc). Keep only mails from the inbox address.
-    only_mine = folder == "sent" and bool(RESEND_INBOX_EMAIL)
-    items, has_more = [], False
-    for _ in range(3 if only_mine else 1):
-        params = {"limit": limit}
-        if cursor:
-            params["after"] = cursor
-        body, err, code = _ib_call("GET", path, params=params)
-        if err:
-            return jsonify({"error": err}), code
-        raw = body.get("data") or []
-        has_more = bool(body.get("has_more"))
-        if raw:
-            cursor = raw[-1].get("id") or cursor
-        for e in raw:
-            if only_mine and RESEND_INBOX_EMAIL not in (e.get("from") or "").lower():
-                continue
-            items.append(e)
-        if len(items) >= limit or not has_more or not raw:
-            break
-        time.sleep(0.5)     # stay under Resend's 2 requests/second
-
-    ids = [e.get("id") for e in items if e.get("id")]
-    read_ids = {d["email_id"] for d in admin_inbox_state_col.find({"email_id": {"$in": ids}, "read": True})} if ids else set()
-    out = []
-    for e in items:
-        atts = e.get("attachments") or []
-        out.append({
-            "id": e.get("id", ""),
-            "from": e.get("from") or "",
-            "to": _ib_addr_list(e.get("to")),
-            "subject": e.get("subject") or "(no subject)",
-            "created_at": _ib_iso(e.get("created_at")),
-            "has_attachments": bool(atts),
-            "read": True if folder == "sent" else (e.get("id") in read_ids),
-            "status": e.get("last_event", "") if folder == "sent" else "",
-        })
-    return jsonify({"items": out, "has_more": has_more, "next_cursor": cursor if has_more else ""})
 
 
-@app.route("/api/admin/inbox/unread-count", methods=["GET"])
-@login_required
-@admin_required
-def api_admin_inbox_unread_count():
-    if not RESEND_API_KEY:
-        return jsonify({"count": 0})
-    body, err, code = _ib_call("GET", "/emails/receiving", params={"limit": 50})
-    if err:
-        return jsonify({"count": 0, "error": err})
-    ids = [e.get("id") for e in (body.get("data") or []) if e.get("id")]
-    read_ids = {d["email_id"] for d in admin_inbox_state_col.find({"email_id": {"$in": ids}, "read": True})} if ids else set()
-    return jsonify({"count": len([i for i in ids if i not in read_ids])})
 
 
 @app.route("/api/admin/inbox/message/<folder>/<email_id>", methods=["GET"])
@@ -11497,6 +11535,42 @@ META_ES_APP_SECRET   = os.getenv("META_APP_SECRET", "").strip()
 META_ES_CONFIG_ID    = os.getenv("META_ES_CONFIG_ID", "").strip()
 META_ES_VERIFY_TOKEN = os.getenv("META_ES_VERIFY_TOKEN", "").strip()
 meta_deletions_col   = db["pravah-meta-deletions"]
+
+# ============================================================
+# DMVORA EVENT FORWARDING
+# ============================================================
+DMVORA_WEBHOOK_URL = os.getenv(
+    "DMVORA_WEBHOOK_URL",
+    "https://dmvora.sanjivanitechno.com/internal/meta/events"
+).strip()
+DMVORA_WEBHOOK_SECRET = os.getenv("DMVORA_WEBHOOK_SECRET", "").strip()
+
+
+def forward_meta_event_to_dmvora(payload):
+    """Forwards the original (already signature-verified) Meta event to DMvora. Runs in a background thread."""
+    if not DMVORA_WEBHOOK_URL or not DMVORA_WEBHOOK_SECRET:
+        return
+    raw = json.dumps(payload, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+    timestamp = str(int(time.time()))
+    signature = hmac.new(
+        DMVORA_WEBHOOK_SECRET.encode(),
+        timestamp.encode() + b"." + raw,
+        hashlib.sha256,
+    ).hexdigest()
+    headers = {
+        "Content-Type": "application/json",
+        "X-Pravah-Timestamp": timestamp,
+        "X-Pravah-Signature": signature,
+    }
+    for attempt in range(3):
+        try:
+            r = requests.post(DMVORA_WEBHOOK_URL, data=raw, headers=headers, timeout=10)
+            if 200 <= r.status_code < 300:
+                return
+            print(f"[DMVORA-FWD] attempt {attempt + 1}: HTTP {r.status_code}", flush=True)
+        except Exception as e:
+            print(f"[DMVORA-FWD] attempt {attempt + 1} failed: {e}", flush=True)
+        time.sleep(1 + attempt * 2)
 
 
 def _es_digits(v):
@@ -14400,10 +14474,9 @@ def init_eva(app, db, users_col, leads_col):
         calls = list(calls_col.find({"campaign_id": campaign_id, "owner_id": current_user_id()}).sort("created_at", -1))
         return jsonify({"calls": [serialize_call(c) for c in calls]})
  
-    def launch_call_campaign_now(campaign_id, owner_id, lead_ids_target=None):
-        """Core launch logic, callable from the launch endpoint, from
-        'run now' on creation, and from the scheduler thread alike.
-        Returns (ok: bool, payload: dict)."""
+    def launch_call_campaign_now(campaign_id, owner_id, lead_ids_target=None, resume=False):
+        """Core launch logic (launch endpoint, 'run now', scheduler, and the restart watchdog).
+        resume=True continues a campaign after a restart: leads that already have a call are skipped."""
         try:
             oid = ObjectId(campaign_id)
         except InvalidId:
@@ -14433,6 +14506,15 @@ def init_eva(app, db, users_col, leads_col):
             "owner_id": owner_id,
         }))
         leads = [l for l in leads if l.get("phone")]
+
+        if resume:
+            done_ids = set(calls_col.distinct("lead_id", {"campaign_id": str(campaign["_id"])}))
+            leads = [l for l in leads if str(l["_id"]) not in done_ids]
+            if not leads:      # everything was already called before the restart
+                campaigns_col.update_one({"_id": campaign["_id"]},
+                                         {"$set": {"status": "completed"}, "$unset": {"waiting_until": "", "heartbeat_at": ""}})
+                return True, {"launched": False, "leads_queued": 0}
+
         if not leads:
             return False, {"error": "No leads with phone numbers to call"}
 
@@ -14440,84 +14522,101 @@ def init_eva(app, db, users_col, leads_col):
         if get_remaining_minutes(user) <= 0:
             return False, {"error": "You are out of Eva minutes. Top up to launch calls."}
 
-        campaigns_col.update_one({"_id": campaign["_id"]}, {"$set": {
-            "status": "running", "last_run_at": datetime.utcnow(),
-            "stats": {"total": len(leads), "completed": 0, "failed": 0, "pending": len(leads)},
-        }})
+        if resume:
+            campaigns_col.update_one({"_id": campaign["_id"]}, {"$set": {
+                "status": "running", "heartbeat_at": datetime.utcnow()}})
+        else:
+            campaigns_col.update_one({"_id": campaign["_id"]}, {"$set": {
+                "status": "running", "last_run_at": datetime.utcnow(), "heartbeat_at": datetime.utcnow(),
+                "stats": {"total": len(leads), "completed": 0, "failed": 0, "pending": len(leads)},
+            }})
 
         def run():
-            window = get_send_window(campaign)
-            in_batch = 0
-            out_of_minutes = False
-            for lead in leads:
-                # 1) wait for the send window AND for today's daily cap (70-150) to have room
-                while True:
-                    wait_for_send_window(window, campaigns_col, campaign["_id"])
-                    st = _campaign_call_state(owner_id)
-                    if int(st.get("placed", 0)) < int(st.get("cap", CAMPAIGN_CALL_DAILY_MIN)):
-                        break
-                    # daily cap reached -> sleep until after IST midnight, then the window logic resumes it
-                    now_ist = _now_ist()
-                    midnight = datetime.combine(now_ist.date() + timedelta(days=1), datetime.min.time())
-                    secs = (midnight - now_ist).total_seconds() + 60
-                    try:
-                        campaigns_col.update_one({"_id": campaign["_id"]},
-                                                 {"$set": {"waiting_until": midnight - IST_OFFSET}})
-                    except Exception:
-                        pass
-                    log("CAMPAIGN", f"{campaign_id}: daily cap {st.get('cap')} reached, resuming tomorrow")
-                    time.sleep(min(max(secs, 5), 300))
-
-                # 2) Eva minutes guard
-                _min_ok, _min_why, _ = eva_minutes_available(owner_id)
-                if not _min_ok:
-                    log("CAMPAIGN", f"{campaign_id}: out of minutes, stopping")
-                    out_of_minutes = True
-                    break
-
-                # 3) place the call; only successful calls count toward the daily cap.
-                # If the plan's daily IVR limit is hit, wait (until tomorrow / a top-up) instead of burning leads.
-                result = None
-                while True:
-                    wait_for_send_window(window, campaigns_col, campaign["_id"])
-                    result = place_outbound_call(owner_id, lead, agent, voip, campaigns_col, calls_col,
-                                                 campaign_id=str(campaign["_id"]), send_window=window,
-                                                 did_id=(campaign.get("did_id") or None))
-                    if result.get("ivr_limit") == "daily":
+            run_key = "call:" + campaign_id
+            with _local_campaign_runs_lock:
+                if run_key in _local_campaign_runs:
+                    return
+                _local_campaign_runs.add(run_key)
+            stop_evt = threading.Event()
+            threading.Thread(target=_heartbeat_loop, args=(campaigns_col, campaign["_id"], stop_evt),
+                             daemon=True, name=f"CallCampaignHB-{campaign_id}").start()
+            try:
+                window = get_send_window(campaign)
+                in_batch = 0
+                out_of_minutes = False
+                for lead in leads:
+                    # 1) wait for the send window AND for today's daily cap (70-150) to have room
+                    while True:
+                        wait_for_send_window(window, campaigns_col, campaign["_id"])
+                        st = _campaign_call_state(owner_id)
+                        if int(st.get("placed", 0)) < int(st.get("cap", CAMPAIGN_CALL_DAILY_MIN)):
+                            break
                         now_ist = _now_ist()
                         midnight = datetime.combine(now_ist.date() + timedelta(days=1), datetime.min.time())
+                        secs = (midnight - now_ist).total_seconds() + 60
                         try:
-                            campaigns_col.update_one({"_id": campaign["_id"]}, {"$set": {"waiting_until": midnight - IST_OFFSET}})
+                            campaigns_col.update_one({"_id": campaign["_id"]},
+                                                     {"$set": {"waiting_until": midnight - IST_OFFSET}})
                         except Exception:
                             pass
-                        log("CAMPAIGN", f"{campaign_id}: daily IVR limit reached, waiting")
-                        time.sleep(min(max((midnight - now_ist).total_seconds() + 60, 5), 300))
-                        continue
-                    break
-                if result.get("ivr_limit") == "period":
-                    out_of_minutes = True   # plan's total IVR allowance is used up -> stop campaign
-                    break
-                if result.get("success"):
-                    campaign_call_state_col.update_one(
-                        {"owner_id": owner_id, "day": _campaign_call_state(owner_id)["day"]},
-                        {"$inc": {"placed": 1}},
-                    )
-                    in_batch += 1
+                        log("CAMPAIGN", f"{campaign_id}: daily cap {st.get('cap')} reached, resuming tomorrow")
+                        time.sleep(min(max(secs, 5), 300))
 
-                # 4) pacing: short gap between calls, longer rest after every batch of 25
-                if in_batch >= CAMPAIGN_CALL_BATCH_SIZE:
-                    in_batch = 0
-                    time.sleep(random.uniform(CAMPAIGN_CALL_BATCH_GAP_MIN, CAMPAIGN_CALL_BATCH_GAP_MAX) * 60)
-                else:
-                    time.sleep(random.uniform(CAMPAIGN_CALL_GAP_SECS_MIN, CAMPAIGN_CALL_GAP_SECS_MAX))
+                    # 2) Eva minutes guard
+                    _min_ok, _min_why, _ = eva_minutes_available(owner_id)
+                    if not _min_ok:
+                        log("CAMPAIGN", f"{campaign_id}: out of minutes, stopping")
+                        out_of_minutes = True
+                        break
 
-            remaining_running = calls_col.count_documents({
-                "campaign_id": str(campaign["_id"]),
-                "status": {"$in": ["queued", "initiating", "in-progress", "ringing"]},
-            })
-            if remaining_running == 0 or out_of_minutes:
-                campaigns_col.update_one({"_id": campaign["_id"]},
-                                         {"$set": {"status": "completed"}, "$unset": {"waiting_until": ""}})
+                    # 3) place the call; only successful calls count toward the daily cap.
+                    result = None
+                    while True:
+                        wait_for_send_window(window, campaigns_col, campaign["_id"])
+                        result = place_outbound_call(owner_id, lead, agent, voip, campaigns_col, calls_col,
+                                                     campaign_id=str(campaign["_id"]), send_window=window,
+                                                     did_id=(campaign.get("did_id") or None))
+                        if result.get("ivr_limit") == "daily":
+                            now_ist = _now_ist()
+                            midnight = datetime.combine(now_ist.date() + timedelta(days=1), datetime.min.time())
+                            try:
+                                campaigns_col.update_one({"_id": campaign["_id"]}, {"$set": {"waiting_until": midnight - IST_OFFSET}})
+                            except Exception:
+                                pass
+                            log("CAMPAIGN", f"{campaign_id}: daily IVR limit reached, waiting")
+                            time.sleep(min(max((midnight - now_ist).total_seconds() + 60, 5), 300))
+                            continue
+                        break
+                    if result.get("ivr_limit") == "period":
+                        out_of_minutes = True
+                        break
+                    if result.get("success"):
+                        campaign_call_state_col.update_one(
+                            {"owner_id": owner_id, "day": _campaign_call_state(owner_id)["day"]},
+                            {"$inc": {"placed": 1}},
+                        )
+                        in_batch += 1
+
+                    # 4) pacing: short gap between calls, longer rest after every batch of 25
+                    if in_batch >= CAMPAIGN_CALL_BATCH_SIZE:
+                        in_batch = 0
+                        time.sleep(random.uniform(CAMPAIGN_CALL_BATCH_GAP_MIN, CAMPAIGN_CALL_BATCH_GAP_MAX) * 60)
+                    else:
+                        time.sleep(random.uniform(CAMPAIGN_CALL_GAP_SECS_MIN, CAMPAIGN_CALL_GAP_SECS_MAX))
+
+                remaining_running = calls_col.count_documents({
+                    "campaign_id": str(campaign["_id"]),
+                    "status": {"$in": ["queued", "initiating", "in-progress", "ringing"]},
+                })
+                if remaining_running == 0 or out_of_minutes:
+                    campaigns_col.update_one({"_id": campaign["_id"]},
+                                             {"$set": {"status": "completed"}, "$unset": {"waiting_until": "", "heartbeat_at": ""}})
+            except Exception as e:
+                log("CAMPAIGN", f"{campaign_id}: runner crashed — {e}")    # heartbeat stops -> watchdog resumes it
+            finally:
+                stop_evt.set()
+                with _local_campaign_runs_lock:
+                    _local_campaign_runs.discard(run_key)
 
         threading.Thread(target=run, daemon=True, name=f"Campaign-{campaign_id}").start()
         return True, {"launched": True, "leads_queued": len(leads)}
@@ -14899,6 +14998,31 @@ def init_eva(app, db, users_col, leads_col):
     if RUN_WORKERS:
         threading.Thread(target=_campaign_scheduler, daemon=True, name="PravaahEvaCampaignScheduler").start()
 
+    def _call_campaigns_watchdog():
+        """Resumes Eva call campaigns whose runner died (restart / rebuild / crash)."""
+        while True:
+            time.sleep(30)
+            try:
+                stale = datetime.utcnow() - timedelta(seconds=CAMPAIGN_STALE_SECS)
+                while True:
+                    c = campaigns_col.find_one_and_update(
+                        {"status": "running",
+                         "$or": [{"heartbeat_at": {"$exists": False}}, {"heartbeat_at": None},
+                                 {"heartbeat_at": {"$lt": stale}}]},
+                        {"$set": {"heartbeat_at": datetime.utcnow()}},
+                    )
+                    if not c:
+                        break
+                    log("CAMPAIGN", f"call campaign {c['_id']}: runner was down — resuming")
+                    ok, payload = launch_call_campaign_now(str(c["_id"]), c["owner_id"], None, resume=True)
+                    if not ok:
+                        log("CAMPAIGN", f"call campaign {c['_id']} could not resume: {payload.get('error')}")
+            except Exception as e:
+                log("CAMPAIGN", f"call watchdog error: {e}")
+
+    if RUN_WORKERS:
+        threading.Thread(target=_call_campaigns_watchdog, daemon=True, name="PravaahEvaCallCampaignWatchdog").start()
+
     log("INIT", "PravaahAI Eva-dashboard routes registered.")
 
 def _wa_campaign_scheduler():
@@ -15113,6 +15237,7 @@ if RUN_WORKERS:
     threading.Thread(target=_scheduled_calls_scanner, daemon=True, name="PravaahScheduledCallScanner").start()
     threading.Thread(target=_outbound_webhook_scanner, daemon=True, name="PravaahOutboundWebhookScanner").start()
     threading.Thread(target=_callbacks_scanner, daemon=True, name="PravaahCallbackScanner").start()
+    threading.Thread(target=_campaigns_watchdog, daemon=True, name="PravaahCampaignWatchdog").start()
 
 init_eva(app, db, users_col, leads_col)
 if RUN_WORKERS:
