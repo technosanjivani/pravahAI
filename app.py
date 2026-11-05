@@ -11834,7 +11834,17 @@ def meta_app_webhook():
         payload = _json.loads(raw.decode("utf-8", "replace") or "{}")
     except ValueError:
         return Response("EVENT_RECEIVED", status=200, mimetype="text/plain")
-
+     
+    # Forward the ORIGINAL Meta webhook to DMvora.
+# Do this BEFORE filtering events against Pravah's registered numbers.
+    if isinstance(payload, dict):
+     threading.Thread(
+        target=forward_meta_event_to_dmvora,
+        args=(payload,),
+        daemon=True,
+        name="DMvoraMetaForward"
+     ).start() 
+     
     per_owner, owners = {}, {}
     for entry in (payload.get("entry") or []):
         waba = str(entry.get("id") or "")
