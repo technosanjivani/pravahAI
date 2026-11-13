@@ -1292,6 +1292,7 @@ body.nav-collapsed .collapse-btn svg { transform: rotate(180deg); }
         </div>
       </div>
     </div>
+    <aside class="cal-card reveal">
           <div class="cal-head">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
             <h3>Today's Activity</h3>
@@ -7951,7 +7952,7 @@ function metaTplBlockHtml(node) {
         <select class="step-select" onchange="metaTplSet('${id}','header_type',this.value);renderInspector()">
           ${["", "text", "image", "video", "document"].map(h => `<option value="${h}" ${hType === h ? "selected" : ""}>${h || "none"}</option>`).join("")}
         </select></div>` : ""}
-      ${(t.name || cur) && ["i      ${(t.name || cur) && ["image", "video", "document"].includes(hType) ? (
+      ${(t.name || cur) && ["image", "video", "document"].includes(hType) ? (
         (cur && cur.header_media_url) ? `
       <div class="step-field"><label>Header ${hType}</label>
         <div class="vars-hint" style="color:var(--green);font-weight:700;">✓ Using the ${hType} saved with this template — nothing to add.</div>
