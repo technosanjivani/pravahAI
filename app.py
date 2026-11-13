@@ -11102,6 +11102,16 @@ def meta_send_template(creds, phone, tpl, lead=None):
     if not to:
         return {"success": False, "error": "Invalid phone number"}
     lang = (tpl.get("language") or "en_US").strip()
+
+    # 🖼 use the header image/video/pdf that was saved with this template (unless a URL was typed on purpose)
+    stored = next((t for t in (creds.get("meta_templates") or [])
+                   if t.get("name") == name and t.get("language") == lang), None) or {}
+    tpl = dict(tpl)
+    if not (tpl.get("header_url") or "").strip() and stored.get("header_media_url"):
+        tpl["header_url"] = stored["header_media_url"]
+    if not (tpl.get("header_type") or "").strip() and stored.get("header_format") in ("image", "video", "document"):
+        tpl["header_type"] = stored["header_format"]
+
     comps, body_vars = meta_build_template(tpl, lead)
     payload = {"messaging_product": "whatsapp", "recipient_type": "individual", "to": to,
                "type": "template", "template": {"name": name, "language": {"code": lang}}}
@@ -11133,6 +11143,7 @@ def send_whatsapp_node(user, phone, lead, node_data, message):
 def _meta_parse_template(t):
     out = {"name": t.get("name", ""), "language": t.get("language", ""), "status": t.get("status", ""),
            "category": t.get("category", ""), "header_format": "", "header_has_var": False,
+           "header_media_url": "",       # public copy of the header image/video/pdf saved with the template
            "body_text": "", "body_var_count": 0, "button_var": False,
            "rejected_reason": (t.get("rejected_reason") or "") if (t.get("rejected_reason") or "") != "NONE" else ""}
     for c in (t.get("components") or []):
@@ -11149,6 +11160,16 @@ def _meta_parse_template(t):
                 if (b.get("type") or "").upper() == "URL" and "{{" in (b.get("url") or ""):
                     out["button_var"] = True
     return out
+
+
+def _merge_tpl_media(new_list, old_list):
+    """After a sync from Meta, keep the header media that was saved with each template."""
+    old = {(o.get("name"), o.get("language")): o.get("header_media_url", "")
+           for o in (old_list or []) if o.get("header_media_url")}
+    for t in new_list:
+        if not t.get("header_media_url"):
+            t["header_media_url"] = old.get((t.get("name"), t.get("language")), "")
+    return new_list
 
 
 def _meta_message_text(m):
@@ -11305,6 +11326,7 @@ def api_meta_api_sync_templates():
             break
         params["after"] = after
     templates = sorted((_meta_parse_template(t) for t in items), key=lambda x: (x["status"] != "APPROVED", x["name"]))
+    templates = _merge_tpl_media(templates, c.get("meta_templates"))
     users_col.update_one({"_id": u["_id"]}, {"$set": {
         "integrations.meta_templates": templates, "integrations.meta_templates_at": datetime.utcnow()}})
     return jsonify({"count": len(templates), "approved": sum(1 for t in templates if t["status"] == "APPROVED")})
@@ -11341,7 +11363,8 @@ def _tpl_vars_ok(text, limit=None):
 @owner_required
 @limiter.limit("30 per hour")
 def api_meta_upload_sample():
-    """Uploads a sample header file to Meta (Resumable Upload API) and returns the handle."""
+    """Uploads a sample header file to Meta (Resumable Upload API) -> handle,
+    AND saves a public copy on Cloudinary so the template can reuse it when it is sent."""
     u = users_col.find_one({"_id": ObjectId(current_user_id())}) or {}
     c = _meta_src_creds(u, request.form.get("source"))
     app_id, token = c.get("meta_app_id", ""), c.get("meta_access_token", "")
@@ -11371,7 +11394,22 @@ def api_meta_upload_sample():
             return jsonify({"error": _meta_err(b2, r2.status_code)}), 400
     except requests.exceptions.RequestException as e:
         return jsonify({"error": f"Could not reach Meta: {e}"}), 502
-    return jsonify({"handle": b2["h"], "kind": META_SAMPLE_TYPES[ftype]})
+
+    kind = META_SAMPLE_TYPES[ftype]
+    media_url = ""
+    if _ensure_cloudinary_ready():
+        try:
+            bio = io.BytesIO(data)
+            bio.name = os.path.basename(f.filename or "template-media")
+            kw = {"folder": "pravah-template-media",
+                  "resource_type": {"image": "image", "video": "video", "document": "raw"}[kind]}
+            if kind == "document":
+                kw.update(use_filename=True, unique_filename=True)
+            up = cloudinary.uploader.upload(bio, **kw)
+            media_url = up.get("secure_url", "")
+        except Exception as e:
+            log("META-TPL", f"could not store template media on Cloudinary: {e}")
+    return jsonify({"handle": b2["h"], "kind": kind, "url": media_url, "stored": bool(media_url)})
 
 
 @app.route("/api/meta-api/templates/create", methods=["POST"])
@@ -11467,6 +11505,11 @@ def api_meta_create_template():
         btns.sort(key=lambda x: 0 if x["type"] == "QUICK_REPLY" else 1)   # Meta wants quick replies grouped first
         comps.append({"type": "BUTTONS", "buttons": btns})
 
+        # header media saved with this template (public https copy uploaded earlier)
+    media_url = (d.get("header_media_url") or "").strip() if ht in ("image", "video", "document") else ""
+    if media_url and not media_url.startswith("https://"):
+        media_url = ""
+
     payload = {"name": name, "language": lang, "category": category,
                "allow_category_change": True, "components": comps}
     res = meta_call(c, "POST", f"{waba}/message_templates", json=payload)
@@ -11475,9 +11518,12 @@ def api_meta_create_template():
     r = res["data"]
     entry = _meta_parse_template({"name": name, "language": lang, "status": r.get("status", "PENDING"),
                                   "category": r.get("category", category), "components": comps})
-    users_col.update_one({"_id": u["_id"]}, {"$pull": {"integrations.meta_templates": {"name": name, "language": lang}}})
-    users_col.update_one({"_id": u["_id"]}, {"$push": {"integrations.meta_templates": entry}})
-    return jsonify({"created": True, "status": entry["status"], "category": entry["category"]}), 201
+    entry["header_media_url"] = media_url
+    _pfx = "meta_es" if d.get("source") == "es" else "integrations"      # store in the SAME place the list is read from
+    users_col.update_one({"_id": u["_id"]}, {"$pull": {f"{_pfx}.meta_templates": {"name": name, "language": lang}}})
+    users_col.update_one({"_id": u["_id"]}, {"$push": {f"{_pfx}.meta_templates": entry}})
+    return jsonify({"created": True, "status": entry["status"], "category": entry["category"],
+                    "media_saved": bool(media_url)}), 201
 
 
 @app.route("/api/meta-api/templates/delete", methods=["POST"])
@@ -11614,7 +11660,7 @@ def _es_discover(token):
     return waba, pid
 
 
-def _es_fetch_templates(creds, waba):
+def _es_fetch_templates(creds, waba, old=None):
     items, params = [], {"limit": 200, "fields": "name,language,status,category,components,rejected_reason"}
     for _ in range(5):
         res = meta_call(creds, "GET", f"{waba}/message_templates", params=params)
@@ -11626,7 +11672,8 @@ def _es_fetch_templates(creds, waba):
         if not paging.get("next") or not after:
             break
         params["after"] = after
-    return sorted((_meta_parse_template(t) for t in items), key=lambda x: (x["status"] != "APPROVED", x["name"])), ""
+    out = sorted((_meta_parse_template(t) for t in items), key=lambda x: (x["status"] != "APPROVED", x["name"]))
+    return _merge_tpl_media(out, old), ""
 
 
 def _es_public(u):
@@ -11721,7 +11768,8 @@ def api_meta_es_complete():
 
     info = meta_call(creds, "GET", pid, params={"fields": "display_phone_number,verified_name,quality_rating"})
     d = info["data"] if info["success"] else {}
-    templates, _terr = _es_fetch_templates(creds, waba_id)
+    _old_es = ((users_col.find_one({"_id": owner_oid}, {"meta_es.meta_templates": 1}) or {}).get("meta_es") or {}).get("meta_templates")
+    templates, _terr = _es_fetch_templates(creds, waba_id, _old_es)
 
     doc = {
         "meta_access_token": token, "meta_api_version": META_DEFAULT_VERSION,
@@ -11781,7 +11829,7 @@ def api_meta_es_sync_templates():
     es = u.get("meta_es") or {}
     if not es.get("meta_access_token"):
         return jsonify({"error": "Connect WhatsApp with Embedded Signup first"}), 400
-    templates, err = _es_fetch_templates(meta_es_creds(u), es["meta_waba_id"])
+    templates, err = _es_fetch_templates(meta_es_creds(u), es["meta_waba_id"], es.get("meta_templates"))
     if templates is None:
         return jsonify({"error": err}), 400
     users_col.update_one({"_id": u["_id"]}, {"$set": {"meta_es.meta_templates": templates, "meta_es.meta_templates_at": datetime.utcnow()}})

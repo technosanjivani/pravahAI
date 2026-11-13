@@ -1030,6 +1030,94 @@ body.nav-collapsed .collapse-btn svg { transform: rotate(180deg); }
   .modal-box { padding: 18px; }
 }
 
+/* ═══ PREMIUM LAYER ═══ */
+:root{--hot:#16a34a;--warm:#eab308;--cold:#2563eb;--pending:#93a3c2;--hot-bg:rgba(22,163,74,.12);--warm-bg:rgba(234,179,8,.18);--cold-bg:rgba(37,99,235,.12);--pending-bg:rgba(147,163,194,.18)}
+.ico{width:18px;height:18px;flex-shrink:0;display:block;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+/* lead quality colors (rows, pills, stages) */
+.status-select.hot,.ld-pill.hot{color:#15803d;background:var(--hot-bg)}
+.status-select.warm,.ld-pill.warm{color:#a16207;background:var(--warm-bg)}
+.status-select.cold,.ld-pill.cold{color:#1d4ed8;background:var(--cold-bg)}
+.status-select.pending,.ld-pill.pending{color:var(--text-b);background:var(--pending-bg)}
+.ld-pill{display:inline-flex;align-items:center;gap:5px}.ld-pill .ico{width:12px;height:12px;stroke-width:2.2}
+/* dashboard */
+.kpi-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:14px;margin-bottom:18px}
+.kpi{position:relative;overflow:hidden;background:var(--bg-card);border:1px solid var(--border);border-radius:var(--radius);padding:18px;box-shadow:var(--shadow-sm);transition:transform .25s cubic-bezier(.16,1,.3,1),box-shadow .25s}
+.kpi:hover{transform:translateY(-3px);box-shadow:var(--shadow-glow)}
+.kpi::after{content:'';position:absolute;right:-30px;top:-30px;width:110px;height:110px;border-radius:50%;background:var(--k,var(--accent-1));opacity:.07}
+.kpi-top{display:flex;align-items:center;gap:10px;margin-bottom:12px}
+.kpi-ic{width:36px;height:36px;border-radius:11px;display:grid;place-items:center;color:var(--k,var(--accent-1));background:color-mix(in srgb,var(--k,var(--accent-1)) 12%,#fff)}
+.kpi-l{font-size:12px;font-weight:600;color:var(--text-b)}
+.kpi-v{font-family:'Space Grotesk',sans-serif;font-size:30px;font-weight:700;letter-spacing:-.6px;color:var(--text-h);line-height:1}
+.kpi-s{font-size:11.5px;color:var(--text-dim);font-weight:600;margin-top:7px}
+.kpi-bar{height:5px;border-radius:9px;background:var(--bg-hover);margin-top:12px;overflow:hidden}
+.kpi-bar i{display:block;height:100%;border-radius:9px;background:var(--k,var(--accent-1))}
+.kpi.t-hot{--k:var(--hot)}.kpi.t-warm{--k:#ca8a04}.kpi.t-cold{--k:var(--cold)}.kpi.t-bad{--k:var(--red)}
+.dx-card{background:var(--bg-card);border:1px solid var(--border);border-radius:var(--radius);padding:20px;box-shadow:var(--shadow-sm);margin-bottom:16px}
+.dx-card h3{font-family:'Space Grotesk',sans-serif;font-size:14.5px;font-weight:700;display:flex;align-items:center;gap:9px;margin-bottom:4px;color:var(--text-h)}
+.dx-card h3 .ico{width:17px;height:17px;color:var(--accent-1)}
+.dx-sub{font-size:11.5px;color:var(--text-b);margin-bottom:16px}
+.dx-two{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.q-bar{display:flex;height:12px;border-radius:99px;overflow:hidden;background:var(--bg-hover);margin:4px 0 18px}
+.q-bar i{display:block;height:100%;transition:width .8s}
+.q-wrap{display:grid;grid-template-columns:150px 1fr;gap:22px;align-items:center}
+.temp-legend{display:flex;flex-direction:column;gap:8px}
+.q-row{display:flex;align-items:center;gap:10px;padding:9px 12px;border:1px solid var(--border);border-radius:var(--radius-sm);cursor:pointer;transition:background .2s,transform .2s;font-size:13px;font-weight:600;color:var(--text-h)}
+.q-row:hover{background:var(--bg-hover);transform:translateX(3px)}
+.q-row .ico{width:16px;height:16px}.q-row b{margin-left:auto;font-family:'Space Grotesk',sans-serif}
+.q-row small{color:var(--text-dim);font-weight:600;width:40px;text-align:right}
+.channel-perf-icon .ico{width:15px;height:15px}
+/* my plan */
+.plan-hero{position:relative;overflow:hidden;border-radius:18px;padding:26px;color:#fff;background:var(--accent-grad);box-shadow:var(--shadow-glow);margin-bottom:18px}
+.plan-hero::before{content:'';position:absolute;inset:-40% -10% auto auto;width:420px;height:420px;border-radius:50%;background:radial-gradient(circle,rgba(255,255,255,.22),transparent 65%)}
+.ph-top{position:relative;display:flex;gap:18px;align-items:center;flex-wrap:wrap}
+.ph-crown{width:54px;height:54px;border-radius:16px;background:rgba(255,255,255,.18);display:grid;place-items:center}.ph-crown .ico{width:26px;height:26px}
+.ph-name{font-family:'Space Grotesk',sans-serif;font-size:26px;font-weight:700;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.ph-sub{opacity:.85;font-size:13px;margin-top:3px}
+.ph-pill{font-size:11px;font-weight:700;padding:4px 11px;border-radius:99px;background:rgba(255,255,255,.2)}
+.ph-ring{margin-left:auto;position:relative;text-align:center}
+.ph-ring b{position:absolute;top:0;left:0;width:104px;height:104px;display:grid;place-items:center;font-family:'Space Grotesk',sans-serif;font-size:21px}
+.ph-ring small{display:block;font-size:11px;opacity:.85;margin-top:2px}
+.ph-facts{position:relative;display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin-top:20px}
+.ph-fact{background:rgba(255,255,255,.13);border-radius:12px;padding:11px 14px;font-size:11.5px}.ph-fact b{display:block;font-size:15px;margin-top:2px}
+.meter-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px;margin-bottom:18px}
+.meter{background:var(--bg-card);border:1px solid var(--border);border-radius:var(--radius);padding:14px 16px;box-shadow:var(--shadow-sm)}
+.meter-top{display:flex;justify-content:space-between;gap:8px;font-size:12px;font-weight:600;color:var(--text-b)}.meter-top b{color:var(--text-h)}
+.meter-track{height:7px;border-radius:9px;background:var(--bg-hover);margin-top:9px;overflow:hidden}
+.meter-track i{display:block;height:100%;border-radius:9px;background:var(--accent-grad)}
+.meter.warn .meter-track i{background:var(--warm)}.meter.bad .meter-track i{background:var(--red)}
+.rc-strip{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.plans-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:16px}
+.plan-card{position:relative;display:flex;flex-direction:column;background:var(--bg-card);border:1px solid var(--border);border-radius:16px;padding:22px;box-shadow:var(--shadow-sm);transition:transform .25s,box-shadow .25s}
+.plan-card:hover{transform:translateY(-4px);box-shadow:var(--shadow-glow)}
+.plan-card.current{border:2px solid var(--accent-1)}
+.plan-tag{position:absolute;top:14px;right:14px;font-size:10.5px;font-weight:700;padding:3px 10px;border-radius:99px;background:var(--accent-grad);color:#fff}
+.plan-price{font-family:'Space Grotesk',sans-serif;font-size:32px;font-weight:700;color:var(--text-h)}
+.plan-feats{list-style:none;margin:14px 0 18px;display:grid;gap:9px;font-size:12.5px;color:var(--text-b)}
+.plan-feats li{display:flex;gap:9px;align-items:flex-start}.plan-feats .ico{width:16px;height:16px;color:var(--hot);margin-top:1px}
+/* lead workspace */
+.ld-card{border-radius:16px;transition:box-shadow .25s}.ld-card:hover{box-shadow:var(--shadow-md)}
+.ld-avatar-lg{border-radius:20px;width:68px;height:68px}
+.ld-tabs{background:var(--bg-hover);padding:5px;border-radius:14px;border:1px solid var(--border);gap:4px}
+.ld-tab{display:flex;align-items:center;gap:7px;padding:9px 14px;border-radius:10px;border-bottom:none}
+.ld-tab .ico{width:15px;height:15px}
+.ld-tab.active{background:#fff;box-shadow:var(--shadow-sm)}
+.ld-stat-ic{color:var(--k,var(--accent-1));background:color-mix(in srgb,var(--k,var(--accent-1)) 12%,#fff)}
+.ld-stat-ic .ico,.ld-item-ic .ico{width:16px;height:16px}
+.ld-item-ic{color:var(--accent-1)}
+.ld-stages{--q:var(--accent-1)}
+.ld-stages[data-q=hot]{--q:var(--hot)}.ld-stages[data-q=warm]{--q:var(--warm)}.ld-stages[data-q=cold]{--q:var(--cold)}.ld-stages[data-q=pending]{--q:var(--pending)}
+.ld-stage.done .ld-dot,.ld-stage.current .ld-dot{background:var(--q)}
+.ld-stage.done::before,.ld-stage.current::before{background:var(--q)}
+.ld-stage.current .ld-dot{box-shadow:0 0 0 5px color-mix(in srgb,var(--q) 22%,transparent)}
+/* responsive */
+@media(max-width:1000px){.dx-two,.q-wrap{grid-template-columns:1fr}.q-wrap .temp-donut-box{margin:0 auto}}
+@media(max-width:700px){
+  .ld-tab{padding:9px 11px}.ld-head{flex-direction:column;align-items:flex-start}
+  .ld-actions{margin-left:0;width:100%}.ld-actions .btn{flex:1;justify-content:center}
+  .kpi-v{font-size:26px}.ph-ring{margin-left:0}.ph-name{font-size:22px}
+  .btn,.form-input,.status-select{min-height:40px}
+}
+
 </style>
 </head>
 <body>
@@ -1163,41 +1251,47 @@ body.nav-collapsed .collapse-btn svg { transform: rotate(180deg); }
   <main id="content">
 
     <!-- ═══ PAGE: DASHBOARD ═══ -->
-    <div class="page active" id="page-dashboard">
-      <div class="page-header reveal" style="display:flex;align-items:flex-end;justify-content:space-between;gap:14px;flex-wrap:wrap;">
-        <div>
-          <span class="eyebrow"><span class="dot"></span> Live Overview</span>
-          <h1 class="hero-title">Outreach <span class="grad-text">Performance</span></h1>
-        </div>
-        <div class="segmented" id="dash-range-segmented">
-          <div class="segmented-opt active" data-val="today" onclick="setDashRange('today')">Today</div>
-          <div class="segmented-opt" data-val="week" onclick="setDashRange('week')">This Week</div>
-          <div class="segmented-opt" data-val="month" onclick="setDashRange('month')">This Month</div>
-          <div class="segmented-opt" data-val="all" onclick="setDashRange('all')">All Time</div>
+<div class="page active" id="page-dashboard">
+  <div class="page-header reveal" style="display:flex;align-items:flex-end;justify-content:space-between;gap:14px;flex-wrap:wrap;">
+    <div>
+      <span class="eyebrow"><span class="dot"></span> Live Overview</span>
+      <h1 class="hero-title">Outreach <span class="grad-text">Performance</span></h1>
+    </div>
+    <div class="segmented" id="dash-range-segmented">
+      <div class="segmented-opt active" data-val="today" onclick="setDashRange('today')">Today</div>
+      <div class="segmented-opt" data-val="week" onclick="setDashRange('week')">This Week</div>
+      <div class="segmented-opt" data-val="month" onclick="setDashRange('month')">This Month</div>
+      <div class="segmented-opt" data-val="all" onclick="setDashRange('all')">All Time</div>
+    </div>
+  </div>
+
+  <div class="dashboard-layout">
+    <div class="dashboard-main">
+      <div class="kpi-grid" id="dash-stats-row"></div>
+
+      <div class="dx-card reveal">
+        <h3><i data-ico="flame"></i> Lead quality</h3>
+        <div class="dx-sub" id="lead-temp-sub">—</div>
+        <div class="q-bar" id="q-bar"></div>
+        <div class="q-wrap">
+          <div class="temp-donut-box"><canvas id="chart-status"></canvas></div>
+          <div class="temp-legend" id="temp-legend"></div>
         </div>
       </div>
 
-      <div class="dashboard-layout">
-        <div class="dashboard-main">
-          <div class="stats-row stats-row-6" id="dash-stats-row"></div>
-          <div class="chart-grid dash-summary-grid">
-            <div class="chart-card reveal">
-              <h3><span class="chart-icon"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 6l-9.5 9.5-5-5L1 18"/><path d="M17 6h6v6"/></svg></span> Channel Performance</h3>
-              <div class="chart-card-sub" id="channel-perf-sub">Messages &amp; calls sent today, by channel</div>
-              <div id="channel-perf-list"></div>
-            </div>
-            <div class="chart-card reveal">
-              <h3><span class="chart-icon"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4v10.54a4 4 0 1 1-4 0V4a2 2 0 0 1 4 0z"/></svg></span> Lead Temperature</h3>
-              <div class="chart-card-sub" id="lead-temp-sub">—</div>
-              <div class="temp-chart-wrap">
-                <div class="temp-donut-box"><canvas id="chart-status"></canvas></div>
-                <div class="temp-legend" id="temp-legend"></div>
-              </div>
-            </div>
-          </div>
+      <div class="dx-two">
+        <div class="dx-card reveal">
+          <h3><i data-ico="trend"></i> Channel performance</h3>
+          <div class="dx-sub" id="channel-perf-sub"></div>
+          <div id="channel-perf-list"></div>
         </div>
-
-        <aside class="cal-card reveal">
+        <div class="dx-card reveal">
+          <h3><i data-ico="phone"></i> Call outcomes</h3>
+          <div class="dx-sub">Pickup rate for the selected range</div>
+          <div id="dx-calls"></div>
+        </div>
+      </div>
+    </div>
           <div class="cal-head">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
             <h3>Today's Activity</h3>
@@ -1360,10 +1454,10 @@ body.nav-collapsed .collapse-btn svg { transform: rotate(180deg); }
            <div class="ld-contact" id="ld-contact"></div>
          </div>
          <div class="ld-actions">
-           <button class="btn btn-primary" onclick="ldCall()">📞 Call</button>
-           <button class="btn btn-wa" onclick="ldOpenWhatsApp()">💬 WhatsApp</button>
-           <button class="btn btn-ghost" onclick="document.getElementById('ld-status-select').focus()">⟳ Update Status</button>
-         </div>
+  <button class="btn btn-primary" onclick="ldCall()"><i data-ico="phone"></i> Call</button>
+  <button class="btn btn-wa" onclick="ldOpenWhatsApp()"><i data-ico="msg"></i> WhatsApp</button>
+  <button class="btn btn-ghost" onclick="document.getElementById('ld-status-select').focus()"><i data-ico="refresh"></i> Update status</button>
+</div>
        </div>
      </div>
 
@@ -1513,8 +1607,8 @@ body.nav-collapsed .collapse-btn svg { transform: rotate(180deg); }
      <div class="ld-card">
        <h4>Quick Actions</h4>
        <div style="display:flex;gap:8px;">
-         <button class="btn btn-primary btn-sm" style="flex:1;justify-content:center;" onclick="ldCall()">📞 Make Call</button>
-         <button class="btn btn-wa btn-sm" style="flex:1;justify-content:center;" onclick="ldOpenWhatsApp()">💬 Send WhatsApp</button>
+         <button class="btn btn-primary btn-sm" style="flex:1;justify-content:center;" onclick="ldCall()"><i data-ico="phone"></i> Make call</button>
+         <button class="btn btn-wa btn-sm" style="flex:1;justify-content:center;" onclick="ldOpenWhatsApp()"><i data-ico="msg"></i> Send WhatsApp</button>
        </div>
      </div>
 
@@ -2229,39 +2323,38 @@ body.nav-collapsed .collapse-btn svg { transform: rotate(180deg); }
     </div>
 
 
-        <!-- ═══ PAGE: MY PLAN ═══ -->
-    <div class="page" id="page-plan">
-      <div class="page-header reveal">
-        <div class="page-header-top">
-          <span class="page-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20"/></svg></span>
-          <div><h1>My Plan</h1><p>Your subscription, Eva minutes usage, and renewal status.</p></div>
-        </div>
-      </div>
-      <div class="settings-grid">
-        <div class="settings-card" id="plan-card">Loading…</div>
-        <div class="settings-card">
-          <div class="settings-card-title">🔄 Recharge / Reactivate</div>
-          <div class="settings-card-sub">Pay online instantly — you'll see the full price breakdown before paying. Or contact us to renew manually.</div>
-          <div class="settings-actions" style="margin-bottom:14px;flex-wrap:wrap;">
-            <button class="btn btn-primary btn-sm" id="plan-minutes-btn" onclick="openRechargeMinutesModal()">⚡ Buy Eva Minutes</button>
-            <button class="btn btn-primary btn-sm" id="plan-ivr-btn" onclick="openRechargeIvrModal()">📞 Buy IVR Calls</button>
-          </div>
-          <div id="plan-recharge-contact" style="font-size:16px;font-weight:700;margin-bottom:14px;">—</div>
-          <div class="settings-actions">
-            <a class="btn btn-primary btn-sm" id="plan-recharge-call" href="tel:">📞 Call to Recharge</a>
-            <a class="btn btn-ghost btn-sm" id="plan-recharge-wa" href="#" target="_blank">💬 WhatsApp</a>
-          </div>
-        </div>
-      </div>
-
-      <div class="page-header" style="margin:26px 0 12px;">
-        <h1 style="font-size:18px;">Available Plans</h1>
-        <p>Upgrade or switch plans — payment is processed securely via Razorpay.</p>
-      </div>
-      <div class="campaigns-grid" id="public-plans-grid">
-        <div class="empty-state">Loading plans…</div>
-      </div>
+<!-- ═══ PAGE: MY PLAN ═══ -->
+<div class="page" id="page-plan">
+  <div class="page-header reveal">
+    <div class="page-header-top">
+      <span class="page-icon"><i data-ico="crown"></i></span>
+      <div><h1>My Plan</h1><p>Your subscription, usage and renewal — all in one view.</p></div>
     </div>
+  </div>
+
+  <div class="plan-hero" id="plan-card">Loading…</div>
+  <div class="meter-grid" id="plan-meters"></div>
+
+  <div class="dx-card rc-strip reveal">
+    <div style="flex:1;min-width:220px;">
+      <h3><i data-ico="bolt"></i> Top-ups & renewal</h3>
+      <div class="dx-sub" style="margin:0;">Pay online instantly with a full price breakdown, or contact us to renew manually.</div>
+    </div>
+    <button class="btn btn-primary" id="plan-minutes-btn" onclick="openRechargeMinutesModal()"><i data-ico="bolt"></i> Buy Eva minutes</button>
+    <button class="btn btn-primary" id="plan-ivr-btn" onclick="openRechargeIvrModal()"><i data-ico="phone"></i> Buy IVR calls</button>
+    <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+      <b id="plan-recharge-contact">—</b>
+      <a class="btn btn-ghost btn-sm" id="plan-recharge-call" href="tel:"><i data-ico="phone"></i> Call</a>
+      <a class="btn btn-ghost btn-sm" id="plan-recharge-wa" href="#" target="_blank"><i data-ico="msg"></i> WhatsApp</a>
+    </div>
+  </div>
+
+  <div class="page-header" style="margin:26px 0 14px;">
+    <h1 style="font-size:18px;">Available plans</h1>
+    <p>Upgrade or switch any time — payments are processed securely by Razorpay.</p>
+  </div>
+  <div class="plans-grid" id="public-plans-grid"><div class="empty-state">Loading plans…</div></div>
+</div>
 
     <!-- Recharge Eva Minutes modal -->
 <!-- Checkout modal (plans, Eva minutes, IVR top-up) -->
@@ -3618,7 +3711,7 @@ body.nav-collapsed .collapse-btn svg { transform: rotate(180deg); }
     <div id="mtpl-h-media" style="display:none;">
       <div class="form-row"><label id="mtpl-hmedia-label">Sample file</label>
         <input type="file" id="mtpl-hfile" onchange="mtplUploadSample(event)" style="font-size:12.5px;">
-        <div class="ev-hint" id="mtpl-hmedia-status">Meta needs a sample for review. The real file is chosen later in each campaign step. Requires your App ID in settings.</div></div>
+        <div class="ev-hint" id="mtpl-hmedia-status">Upload the real image / video / PDF here. Meta reviews it, and it is saved with this template, so you never have to add a link again when you pick this template. Requires your App ID in settings.</div></div>
     </div>
 
     <div class="form-row"><label>Body <span style="color:var(--text-dim);font-size:11px;">(max 1024 — use {{1}}, {{2}} for variables)</span></label>
@@ -3659,6 +3752,46 @@ body.nav-collapsed .collapse-btn svg { transform: rotate(180deg); }
 
 <script>
 {% raw %}
+
+const IC = {
+  users:'<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>',
+  trend:'<path d="M23 6l-9.5 9.5-5-5L1 18"/><path d="M17 6h6v6"/>',
+  check:'<path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><path d="M22 4L12 14.01l-3-3"/>',
+  x:'<circle cx="12" cy="12" r="10"/><path d="M15 9l-6 6M9 9l6 6"/>',
+  bot:'<rect x="3" y="8" width="18" height="12" rx="2"/><path d="M12 8V4"/><circle cx="12" cy="3" r="1.2"/><path d="M8 13.5h.01M16 13.5h.01M9 17h6"/>',
+  phone:'<path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.13.96.36 1.9.68 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.91.32 1.85.55 2.81.68A2 2 0 0 1 22 16.92z"/>',
+  msg:'<path d="M21 11.5a8.4 8.4 0 0 1-12.4 7.4L3 21l1.9-5.7A8.5 8.5 0 1 1 21 11.5z"/>',
+  mail:'<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/>',
+  flame:'<path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.07-2.14-.22-4.05 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.15.43-2.29 1-3a2.5 2.5 0 0 0 2.5 2.5z"/>',
+  sun:'<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/>',
+  snow:'<path d="M12 2v20M4.93 7l14.14 10M4.93 17L19.07 7"/>',
+  clock:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/>',
+  bolt:'<path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/>',
+  cal:'<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/>',
+  pin:'<path d="M20 10c0 6-8 12-8 12S4 16 4 10a8 8 0 0 1 16 0z"/><circle cx="12" cy="10" r="3"/>',
+  crown:'<path d="M2 20h20M4 17L3 7l5 4 4-7 4 7 5-4-1 10z"/>',
+  doc:'<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h8"/>',
+  grid:'<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>',
+  list:'<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>',
+  mic:'<path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2M12 19v4"/>',
+  globe:'<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>',
+  building:'<rect x="4" y="3" width="16" height="18" rx="1"/><path d="M9 21v-4h6v4M9 7h.01M9 11h.01M15 7h.01M15 11h.01"/>',
+  refresh:'<path d="M23 4v6h-6M1 20v-6h6"/><path d="M3.5 9a9 9 0 0 1 14.85-3.4L23 10M1 14l4.65 4.4A9 9 0 0 0 20.5 15"/>',
+};
+const ico = n => `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true">${IC[n] || ''}</svg>`;
+const Q_ICON = {hot:'flame', warm:'sun', cold:'snow', pending:'clock'};
+const Q_COLOR = {hot:'#16a34a', warm:'#eab308', cold:'#2563eb', pending:'#93a3c2'};
+const pct = (a, b) => b ? Math.round(a / b * 100) : 0;
+// Use <i data-ico="phone"></i> anywhere in static HTML instead of an emoji
+function hydrateIcons(root) { (root || document).querySelectorAll('[data-ico]').forEach(e => e.outerHTML = ico(e.dataset.ico)); }
+const LD_TAB_ICO = {overview:'grid', transcription:'doc', calls:'phone', requirements:'list', recordings:'mic', whatsapp:'msg', email:'mail', followups:'clock', leads:'users'};
+function ldDecorateTabs() {
+  document.querySelectorAll('#ld-tabs .ld-tab').forEach(t => {
+    if (t.querySelector('.ico')) return;
+    t.innerHTML = ico(LD_TAB_ICO[t.dataset.tab] || 'grid') + t.textContent.replace(/^[^\w]+/, '').trim();
+  });
+}
+
 /* ════════════════════════════════════════════════
    STATE
 ════════════════════════════════════════════════ */
@@ -4799,6 +4932,7 @@ function confirmLeadSelection() {
 ════════════════════════════════════════════════ */
 
 document.addEventListener("DOMContentLoaded", async () => {
+  hydrateIcons(); ldDecorateTabs();
   loadTodayActivity();
   registerServiceWorkerAndPush();
   evLoadMinutes(); setInterval(evLoadMinutes, 20000);
@@ -4830,7 +4964,7 @@ async function loadTodayActivity() {
     const data = await res.json();
     const items = data.items || [];
     empty.style.display = items.length ? "none" : "block";
-    const ICONS = { meeting: "📅", site_visit: "📍" };
+    const ICONS = { meeting: ico("cal"), site_visit: ico("pin") };
     list.innerHTML = items.map(i => `
       <div class="activity-item">
         <div class="activity-icon">${ICONS[i.type] || "•"}</div>
@@ -5049,13 +5183,13 @@ function planLimitLines(p) {
   return L;
 }
 
-function usageBar(label, used, limit, extraNote) {
-  const pct = limit ? Math.min(100, (used / limit) * 100) : 0;
-  return `<div style="margin:10px 0;">
-    <div style="display:flex;justify-content:space-between;font-size:12px;color:var(--text-b);margin-bottom:4px;">
-      <span>${label}</span><span>${Number(used).toLocaleString()} / ${limit ? Number(limit).toLocaleString() : "Unlimited"}${extraNote || ""}</span>
-    </div>
-    ${limit ? `<div style="background:var(--bg-hover);border-radius:99px;height:7px;overflow:hidden;"><div style="background:${pct >= 90 ? "var(--red)" : "var(--accent-grad)"};height:100%;width:${pct}%;"></div></div>` : ""}
+function usageBar(label, used, limit, note) {
+  const p = limit ? Math.min(100, used / limit * 100) : 0;
+  const cls = p >= 90 ? "bad" : (p >= 70 ? "warn" : "");
+  return `<div class="meter ${cls}">
+    <div class="meter-top"><span>${label}</span><b>${Number(used).toLocaleString()} / ${limit ? Number(limit).toLocaleString() : "Unlimited"}</b></div>
+    ${limit ? `<div class="meter-track"><i style="width:${p}%"></i></div>` : ""}
+    ${note ? `<div class="kpi-s" style="margin-top:6px">${note}</div>` : ""}
   </div>`;
 }
 
@@ -5063,76 +5197,73 @@ function renderPlanCard(d) {
   const card = document.getElementById("plan-card");
   if (!card) return;
   const lim = d.limits || {}, use = d.usage || {}, ivr = use.ivr || {};
-  const pct = d.eva_minutes_total > 0 ? Math.min(100, (d.eva_minutes_used / d.eva_minutes_total) * 100) : 0;
-  const statusPill = d.active
-    ? `<span class="badge badge-active">Active</span>`
-    : d.has_plan
-      ? `<span class="badge" style="background:rgba(220,38,38,.12);color:var(--red);">Expired</span>`
-      : `<span class="badge" style="background:rgba(92,107,138,.14);color:var(--text-b);">No Plan</span>`;
-
-  let usageHtml = usageBar("Eva minutes used", d.eva_minutes_used, d.eva_minutes_total);
-  if (d.plan) {
-    usageHtml += usageBar("Leads", use.leads_used || 0, lim.lead_limit);
-    usageHtml += usageBar("Automation flows", use.flows_used || 0, lim.flow_limit);
-    usageHtml += usageBar("AI agents", use.agents_used || 0, lim.agent_limit);
-    if (d.feature_flags && d.feature_flags.team_members) usageHtml += usageBar("Team members", use.team_used || 0, lim.team_limit);
-    if (d.feature_flags && d.feature_flags.voice_clone) usageHtml += usageBar("Cloned voices", use.voice_clones_used || 0, lim.voice_clone_limit);
-    if (lim.ai_chat_limit) usageHtml += usageBar("AI WhatsApp chats", use.ai_chats_used || 0, lim.ai_chat_limit);
-    if (ivr.daily_capped) {
-      usageHtml += usageBar("IVR calls today", ivr.used_today || 0, ivr.allowed_today,
-        ` <span style="color:var(--text-dim);">(${ivr.included} included${ivr.extra_today ? " + " + ivr.extra_today + " bought" : ""}, max ${ivr.daily_max}/day)</span>`);
-    } else if (ivr.monthly_limit) {
-      usageHtml += usageBar("IVR calls (this plan)", ivr.used_period || 0, ivr.monthly_limit);
-    }
-  }
+  const rem = Math.max(0, (d.eva_minutes_total || 0) - (d.eva_minutes_used || 0));
+  const rp = d.eva_minutes_total ? Math.round(rem / d.eva_minutes_total * 100) : 0;
+  const C = 2 * Math.PI * 40;
+  const status = d.active ? "Active" : (d.has_plan ? "Expired" : "No plan");
+  const fmt = v => v ? new Date(v).toLocaleDateString(undefined, {day:"2-digit", month:"short", year:"numeric"}) : "—";
 
   card.innerHTML = `
-    <div class="settings-card-title">📦 ${d.plan ? esc(d.plan.name) : "No Plan Assigned"} &nbsp;${statusPill}</div>
-    <div class="settings-card-sub">${d.plan ? `${d.plan.currency||''} ${d.plan.price||0} · valid for ${d.plan.duration_days||30} days` : "Contact us to get started with a plan."}</div>
-    <div style="margin:14px 0;">${usageHtml}</div>
-    <div style="font-size:12.5px;color:var(--text-b);line-height:2;">
-      <div>Assigned: <b>${d.assigned_at ? new Date(d.assigned_at).toLocaleDateString() : "—"}</b></div>
-      <div>Expires: <b>${d.expires_at ? new Date(d.expires_at).toLocaleDateString() : "—"}</b></div>
-      ${d.expires_at ? `<div>Days remaining: <b>${d.days_remaining}</b></div>` : ""}
+    <div class="ph-top">
+      <div class="ph-crown">${ico("crown")}</div>
+      <div>
+        <div class="ph-name">${d.plan ? esc(d.plan.name) : "No plan assigned"} <span class="ph-pill">${status}</span></div>
+        <div class="ph-sub">${d.plan ? `${esc(d.plan.currency || "")} ${d.plan.price || 0} · ${d.plan.duration_days || 30}-day plan` : "Choose a plan below or contact us to get started."}</div>
+      </div>
+      <div class="ph-ring">
+        <svg viewBox="0 0 100 100" width="104" height="104"><circle cx="50" cy="50" r="40" fill="none" stroke="rgba(255,255,255,.25)" stroke-width="9"/><circle cx="50" cy="50" r="40" fill="none" stroke="#fff" stroke-width="9" stroke-linecap="round" stroke-dasharray="${C * rp / 100} ${C}" transform="rotate(-90 50 50)"/></svg>
+        <b>${rem}</b><small>Eva min left</small>
+      </div>
     </div>
-    ${d.plan && d.plan.features && d.plan.features.length ? `
-      <div style="margin-top:12px;">
-        <div style="font-size:12px;font-weight:700;color:var(--text-h);margin-bottom:6px;">Includes:</div>
-        <ul style="margin:0;padding-left:18px;font-size:12.5px;color:var(--text-b);line-height:1.8;">
-          ${d.plan.features.map(f=>`<li>${esc(f)}</li>`).join("")}
-        </ul>
-      </div>` : ""}
-  `;
+    <div class="ph-facts">
+      <div class="ph-fact">Started<b>${fmt(d.assigned_at)}</b></div>
+      <div class="ph-fact">Renews / expires<b>${fmt(d.expires_at)}</b></div>
+      <div class="ph-fact">Days remaining<b>${d.expires_at ? d.days_remaining : "—"}</b></div>
+      <div class="ph-fact">Eva minutes used<b>${d.eva_minutes_used || 0} / ${d.eva_minutes_total || 0}</b></div>
+    </div>`;
+
+  let m = usageBar("Eva minutes used", d.eva_minutes_used, d.eva_minutes_total);
+  if (d.plan) {
+    m += usageBar("Leads", use.leads_used || 0, lim.lead_limit);
+    m += usageBar("Automation flows", use.flows_used || 0, lim.flow_limit);
+    m += usageBar("AI agents", use.agents_used || 0, lim.agent_limit);
+    if (d.feature_flags && d.feature_flags.team_members) m += usageBar("Team members", use.team_used || 0, lim.team_limit);
+    if (d.feature_flags && d.feature_flags.voice_clone) m += usageBar("Cloned voices", use.voice_clones_used || 0, lim.voice_clone_limit);
+    if (lim.ai_chat_limit) m += usageBar("AI WhatsApp chats", use.ai_chats_used || 0, lim.ai_chat_limit);
+    if (ivr.daily_capped) m += usageBar("IVR calls today", ivr.used_today || 0, ivr.allowed_today, `${ivr.included} included${ivr.extra_today ? " + " + ivr.extra_today + " bought" : ""} · max ${ivr.daily_max}/day`);
+    else if (ivr.monthly_limit) m += usageBar("IVR calls (this plan)", ivr.used_period || 0, ivr.monthly_limit);
+  }
+  document.getElementById("plan-meters").innerHTML = m;
+
   const ivrBtn = document.getElementById("plan-ivr-btn");
-  if (ivrBtn) ivrBtn.style.display = "inline-flex";   // always visible — separate from Eva minutes
+  if (ivrBtn) ivrBtn.style.display = "inline-flex";
   const num = d.recharge_contact_number || "";
   document.getElementById("plan-recharge-contact").textContent = num || "Contact support";
   document.getElementById("plan-recharge-call").href = num ? `tel:${num}` : "#";
-  document.getElementById("plan-recharge-wa").href = num ? `https://wa.me/${num.replace(/[^0-9]/g,'')}` : "#";
+  document.getElementById("plan-recharge-wa").href = num ? `https://wa.me/${num.replace(/[^0-9]/g, "")}` : "#";
 }
 
 function renderPublicPlans() {
   const grid = document.getElementById("public-plans-grid");
   if (!publicPlansCache.length) { grid.innerHTML = `<div class="empty-state">No plans available yet — contact support.</div>`; return; }
-  const currentPlanId = lastPlanStatus && lastPlanStatus.plan ? lastPlanStatus.plan._id : null;
-  grid.innerHTML = publicPlansCache.map(p => `
-    <div class="campaign-card">
-      <div class="camp-header">
-        <div class="camp-name">${esc(p.name)} ${p._id===currentPlanId?'<span class="badge badge-active">Current</span>':''}</div>
+  const cur = lastPlanStatus && lastPlanStatus.plan ? lastPlanStatus.plan._id : null;
+  grid.innerHTML = publicPlansCache.map(p => {
+    const isCur = p._id === cur;
+    return `<div class="plan-card ${isCur ? "current" : ""}">
+      ${isCur ? `<span class="plan-tag">Current plan</span>` : ""}
+      <div class="camp-name">${esc(p.name)}</div>
+      <div style="margin-top:10px;">
+        ${p.list_price > p.price ? `<s style="font-size:13px;color:var(--text-dim);">${esc(p.currency)} ${p.list_price}</s> ` : ""}
+        <span class="plan-price">${esc(p.currency)} ${p.price}</span><span class="kpi-s"> / ${p.duration_days} days</span>
       </div>
-      <div class="camp-desc" style="font-size:20px;font-weight:800;color:var(--text-h);">
-        ${p.list_price > p.price ? `<span style="font-size:13px;color:var(--text-dim);text-decoration:line-through;font-weight:600;">${esc(p.currency)} ${p.list_price}</span> ` : ""}${esc(p.currency)} ${p.price}
-        <span style="font-size:12px;color:var(--text-b);font-weight:600;">/ ${p.duration_days}d</span>
-        <div style="font-size:11px;font-weight:600;color:var(--text-dim);">+ taxes &amp; gateway fee at checkout</div>
-      </div>
-      <div class="camp-desc">⚡ ${p.eva_minutes_included} Eva minutes included</div>
-      <ul style="margin:8px 0 0 18px;font-size:12.5px;color:var(--text-b);line-height:1.8;">
-        ${planLimitLines(p).map(f=>`<li>${esc(f)}</li>`).join("")}
+      <div class="kpi-s">+ taxes & gateway fee at checkout</div>
+      <ul class="plan-feats">
+        <li>${ico("bolt")}${p.eva_minutes_included} Eva minutes included</li>
+        ${planLimitLines(p).map(f => `<li>${ico("check")}${esc(f)}</li>`).join("")}
       </ul>
-      <div class="camp-actions">
-        <button class="btn btn-primary btn-sm" onclick="startPlanCheckout('${p._id}','${esc(p.name)}')" ${p._id===currentPlanId?'disabled':''}>${p._id===currentPlanId?'Active':'💳 Buy / Upgrade'}</button>
-      </div>
-    </div>`).join("");
+      <button class="btn btn-primary" style="margin-top:auto;justify-content:center;" onclick="startPlanCheckout('${p._id}','${esc(p.name)}')" ${isCur ? "disabled" : ""}>${isCur ? "Your active plan" : "Buy / upgrade"}</button>
+    </div>`;
+  }).join("");
 }
 
 /* ── Checkout (price breakdown → Razorpay) ── */
@@ -5350,96 +5481,60 @@ async function loadDashboardStats() {
     if (!res.ok) throw new Error();
     const d = await res.json();
     const lbl = DASH_RANGE_LABEL[dashRange] || "Today";
-
-    const ICON_USERS = "<svg viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'><path d='M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2'/><circle cx='9' cy='7' r='4'/><path d='M22 21v-2a4 4 0 0 0-3-3.87'/><path d='M16 3.13a4 4 0 0 1 0 7.75'/></svg>";
-    const ICON_TREND = "<svg viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='M23 6l-9.5 9.5-5-5L1 18'/><path d='M17 6h6v6'/></svg>";
-    const ICON_CHECK = "<svg viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='M22 11.08V12a10 10 0 1 1-5.93-9.14'/><polyline points='22 4 12 14.01 9 11.01'/></svg>";
-    const ICON_X = "<svg viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><circle cx='12' cy='12' r='10'/><line x1='15' y1='9' x2='9' y2='15'/><line x1='9' y1='9' x2='15' y2='15'/></svg>";
-    const ICON_BOT   = "<svg viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'><rect x='3' y='8' width='18' height='12' rx='2'/><path d='M12 8V4'/><circle cx='12' cy='3' r='1.2'/><path d='M8 13.5h.01M16 13.5h.01'/><path d='M9 17h6'/></svg>";
-    const ICON_PHONE = "<svg viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.13.96.36 1.9.68 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.91.32 1.85.55 2.81.68A2 2 0 0 1 22 16.92z'/></svg>";
-
-    const names = d.active_agent_names || [];
-    const agentSub = names.length
-      ? names.slice(0, 3).join(", ") + (names.length > 3 ? ` +${names.length - 3} more` : "")
-      : `${d.agents_total ?? 0} agent(s) · no channel is ON`;
-    const failed = d.messages_failed ?? 0;
-
-    const stats = [
-      { icon: ICON_USERS, label: "Total Leads", value: d.total_leads ?? 0, sub: "Across all channels" },
-      { icon: ICON_TREND, label: dashRange === "all" ? "All Leads" : `New Leads · ${lbl}`, value: d.new_in_range ?? 0, sub: dashRange === "all" ? "Since you started" : `added ${lbl.toLowerCase()}` },
-      { icon: ICON_CHECK, label: `Messages Sent · ${lbl}`, value: d.messages_sent ?? 0, sub: "WhatsApp & Email (calls not included)", cls: "green" },
-      { icon: ICON_X,     label: `Failed Sends · ${lbl}`, value: failed, sub: failed ? "Check Integrations →" : "No failures", cls: failed ? "red" : "", subClass: failed ? "is-red" : "" },
-      { icon: ICON_BOT,   label: "Active Agents", value: d.active_agents_count ?? 0, sub: agentSub },
-      { icon: ICON_PHONE, label: `Calls Made · ${lbl}`, value: d.calls_total ?? 0, sub: `${d.calls_answered ?? 0} answered · ${d.calls_all_time ?? 0} all time` },
-    ];
-    document.getElementById("dash-stats-row").innerHTML = stats.map((s,i) => `
-      <div class="stat-card reveal" style="transition-delay:${i*70}ms;">
-        <div class="stat-header"><span class="stat-icon-wrap">${s.icon}</span><span class="stat-label">${s.label}</span></div>
-        <div class="stat-value ${s.cls||""}">${s.value}</div>
-        ${s.sub ? `<div class="stat-sub ${s.subClass||""}">${esc(s.sub)}</div>` : ""}
-      </div>`).join("");
-    initRevealAnimations();
-
-    // ── Channel Performance ──
-    const subEl = document.getElementById("channel-perf-sub");
-    if (subEl) subEl.textContent = `Messages & calls sent · ${lbl}`;
-    const ch = d.channel_breakdown || { whatsapp: 0, email: 0, voice: 0 };
-    const maxCh = Math.max(ch.whatsapp||0, ch.email||0, ch.voice||0, 1);
-    const CHANNELS = [
-      { key:"whatsapp", label:"WhatsApp", icon:"💬" },
-      { key:"email",    label:"Email",    icon:"📧" },
-      { key:"voice",    label:"Voice",    icon:"📞" },
-    ];
-    document.getElementById("channel-perf-list").innerHTML = CHANNELS.map(c => {
-      const val = ch[c.key] || 0;
-      const pct = Math.round((val / maxCh) * 100);
-      return `
-      <div class="channel-perf-row">
-        <div class="channel-perf-top">
-          <span class="channel-perf-icon">${c.icon}</span>
-          <span class="channel-perf-label">${c.label}</span>
-          <span class="channel-perf-value">${val}</span>
-        </div>
-        <div class="channel-bar-track"><div class="channel-bar-fill" style="width:${pct}%;"></div></div>
-      </div>`;
-    }).join("");
-
-    // ── Lead Temperature (leads whose status changed in the selected range) ──
     const sc = d.status_counts || {};
-    const total = (sc.pending||0)+(sc.cold||0)+(sc.warm||0)+(sc.hot||0);
-    document.getElementById("lead-temp-sub").textContent = dashRange === "all"
-      ? `${total} total lead${total===1?"":"s"}`
-      : `${total} lead${total===1?"":"s"} updated · ${lbl}`;
-    const ctx2 = document.getElementById("chart-status").getContext("2d");
-    if (statusChart) statusChart.destroy();
-    statusChart = new Chart(ctx2, {
-      type: "doughnut",
-      data: {
-        labels: ["Hot", "Warm", "Cold", "Pending"],
-        datasets: [{
-          data: [sc.hot||0, sc.warm||0, sc.cold||0, sc.pending||0],
-          backgroundColor: ["#1e3a8a", "#3b82f6", "#38bdf8", "#93a3c2"],
-          borderWidth: 0,
-        }]
-      },
-      options: {
-        responsive: true, maintainAspectRatio: false, cutout: "70%",
-        animation: { duration: 900, easing: 'easeOutQuart' },
-        plugins: { legend: { display: false } }
-      }
-    });
-    const TEMP_LEGEND = [
-      { key:"hot",     label:"Hot",     color:"#1e3a8a", value: sc.hot||0 },
-      { key:"warm",    label:"Warm",    color:"#3b82f6", value: sc.warm||0 },
-      { key:"cold",    label:"Cold",    color:"#38bdf8", value: sc.cold||0 },
-      { key:"pending", label:"Pending", color:"#93a3c2", value: sc.pending||0 },
-    ];
-    document.getElementById("temp-legend").innerHTML = TEMP_LEGEND.map(t => `
-      <div class="temp-legend-item" style="cursor:pointer;" title="Click to view these leads" onclick="openLeadsByStatus('${t.key}')">
-        <span class="dot" style="background:${t.color};"></span>
-        <span class="tl-label">${t.label}</span>
-        <span class="tl-value">${t.value}</span>
+    const Qs = [["hot","Hot",sc.hot||0],["warm","Warm",sc.warm||0],["cold","Cold",sc.cold||0],["pending","Pending",sc.pending||0]];
+    const tot = Qs.reduce((a, q) => a + q[2], 0);
+    const sent = d.messages_sent ?? 0, failed = d.messages_failed ?? 0, calls = d.calls_total ?? 0, ans = d.calls_answered ?? 0;
+    const names = d.active_agent_names || [];
+
+    const kpi = (ic, label, val, sub, tone, bar) => `
+      <div class="kpi reveal ${tone || ""}">
+        <div class="kpi-top"><span class="kpi-ic">${ico(ic)}</span><span class="kpi-l">${label}</span></div>
+        <div class="kpi-v">${val}</div><div class="kpi-s">${sub}</div>
+        ${bar != null ? `<div class="kpi-bar"><i style="width:${bar}%"></i></div>` : ""}
+      </div>`;
+    document.getElementById("dash-stats-row").innerHTML = [
+      kpi("users", "Total Leads", d.total_leads ?? 0, "Across all channels"),
+      kpi("trend", dashRange === "all" ? "All Leads" : `New Leads · ${lbl}`, d.new_in_range ?? 0, dashRange === "all" ? "Since you started" : `added ${lbl.toLowerCase()}`),
+      kpi("flame", "Hot Leads", sc.hot||0, `${pct(sc.hot||0, tot)}% of ${tot} updated`, "t-hot", pct(sc.hot||0, tot)),
+      kpi("sun", "Warm Leads", sc.warm||0, `${pct(sc.warm||0, tot)}% of ${tot} updated`, "t-warm", pct(sc.warm||0, tot)),
+      kpi("msg", "Messages Sent", sent, `${pct(sent, sent + failed)}% delivered · WhatsApp & Email`, "", pct(sent, sent + failed)),
+      kpi("x", "Failed Sends", failed, failed ? "Check your integrations in Settings" : "No failures", failed ? "t-bad" : ""),
+      kpi("phone", "Calls Made", calls, `${ans} answered · ${d.calls_all_time ?? 0} all time`, "", pct(ans, calls)),
+      kpi("bot", "Active Agents", d.active_agents_count ?? 0, names.length ? names.slice(0,2).map(esc).join(", ") + (names.length > 2 ? ` +${names.length-2}` : "") : `${d.agents_total ?? 0} agent(s) · no channel ON`),
+    ].join("");
+
+    // lead quality
+    document.getElementById("lead-temp-sub").textContent = dashRange === "all" ? `${tot} total leads` : `${tot} leads updated · ${lbl}`;
+    document.getElementById("q-bar").innerHTML = Qs.map(q => `<i style="width:${pct(q[2], tot)}%;background:${Q_COLOR[q[0]]}" title="${q[1]}"></i>`).join("");
+    document.getElementById("temp-legend").innerHTML = Qs.map(q => `
+      <div class="q-row" title="View these leads" onclick="openLeadsByStatus('${q[0]}')">
+        <span style="color:${q[0]==='warm'?'#ca8a04':Q_COLOR[q[0]]};display:flex">${ico(Q_ICON[q[0]])}</span>${q[1]}
+        <b>${q[2]}</b><small>${pct(q[2], tot)}%</small>
       </div>`).join("");
+    if (statusChart) statusChart.destroy();
+    statusChart = new Chart(document.getElementById("chart-status").getContext("2d"), {
+      type: "doughnut",
+      data: { labels: Qs.map(q => q[1]), datasets: [{ data: Qs.map(q => q[2]), backgroundColor: Qs.map(q => Q_COLOR[q[0]]), borderWidth: 3, borderColor: "#fff" }] },
+      options: { responsive: true, maintainAspectRatio: false, cutout: "68%", animation: { duration: 900, easing: "easeOutQuart" }, plugins: { legend: { display: false } } }
+    });
+
+    // channels
+    document.getElementById("channel-perf-sub").textContent = `Messages & calls sent · ${lbl}`;
+    const ch = d.channel_breakdown || {};
+    const maxCh = Math.max(ch.whatsapp||0, ch.email||0, ch.voice||0, 1);
+    document.getElementById("channel-perf-list").innerHTML = [["whatsapp","WhatsApp","msg"],["email","Email","mail"],["voice","Voice","phone"]].map(c => `
+      <div class="channel-perf-row">
+        <div class="channel-perf-top"><span class="channel-perf-icon">${ico(c[2])}</span><span class="channel-perf-label">${c[1]}</span><span class="channel-perf-value">${ch[c[0]]||0}</span></div>
+        <div class="channel-bar-track"><div class="channel-bar-fill" style="width:${pct(ch[c[0]]||0, maxCh)}%"></div></div>
+      </div>`).join("");
+
+    // call outcomes
+    const row = (label, v, color) => `<div class="channel-perf-row"><div class="channel-perf-top"><span class="channel-perf-label">${label}</span><span class="channel-perf-value">${v} <span style="color:var(--text-dim);font-weight:600">· ${pct(v, calls)}%</span></span></div><div class="channel-bar-track"><div class="channel-bar-fill" style="width:${pct(v, calls)}%;background:${color}"></div></div></div>`;
+    document.getElementById("dx-calls").innerHTML = calls
+      ? row("Answered", ans, "#16a34a") + row("Not answered", Math.max(0, calls - ans), "#93a3c2")
+      : `<div class="empty-state" style="padding:24px 8px">No calls in this range yet.</div>`;
+    initRevealAnimations();
   } catch { /* silent */ }
 }
 
@@ -7856,10 +7951,21 @@ function metaTplBlockHtml(node) {
         <select class="step-select" onchange="metaTplSet('${id}','header_type',this.value);renderInspector()">
           ${["", "text", "image", "video", "document"].map(h => `<option value="${h}" ${hType === h ? "selected" : ""}>${h || "none"}</option>`).join("")}
         </select></div>` : ""}
-      ${(t.name || cur) && ["image", "video", "document"].includes(hType) ? `
+      ${(t.name || cur) && ["i      ${(t.name || cur) && ["image", "video", "document"].includes(hType) ? (
+        (cur && cur.header_media_url) ? `
+      <div class="step-field"><label>Header ${hType}</label>
+        <div class="vars-hint" style="color:var(--green);font-weight:700;">✓ Using the ${hType} saved with this template — nothing to add.</div>
+        ${hType === "image" ? `<img src="${esc(cur.header_media_url)}" style="max-width:100%;max-height:120px;border-radius:8px;margin-top:6px;">`
+          : (hType === "video" ? `<video src="${esc(cur.header_media_url)}" controls style="max-width:100%;max-height:120px;border-radius:8px;margin-top:6px;"></video>`
+          : `<a href="${esc(cur.header_media_url)}" target="_blank" style="display:inline-block;margin-top:6px;font-size:12px;color:var(--accent-1);font-weight:600;">📄 Open saved document</a>`)}
+        <details style="margin-top:8px;"><summary style="font-size:11.5px;color:var(--text-b);cursor:pointer;">Use a different ${hType} for this step (optional)</summary>
+          <input class="step-input" style="margin-top:6px;" value="${esc(t.header_url || "")}" placeholder="https://…" oninput="metaTplSet('${id}','header_url',this.value)">
+        </details></div>`
+        : `
       <div class="step-field"><label>Header ${hType} URL (public https link)</label>
         <input class="step-input" value="${esc(t.header_url || "")}" placeholder="https://…/offer.jpg" oninput="metaTplSet('${id}','header_url',this.value)">
-        <div class="vars-hint">Merge tags work here too, e.g. a per-lead image stored in the lead's website field.</div></div>` : ""}
+        <div class="vars-hint">This template has no saved media (it was created before this feature), so add a link here. Merge tags work too.</div></div>`
+      ) : ""}
       ${(t.name || cur) && hType === "text" ? `
       <div class="step-field"><label>Header text variable</label>
         <input class="step-input" value="${esc(t.header_var || "")}" placeholder="{{name}}" oninput="metaTplSet('${id}','header_var',this.value)"></div>` : ""}
@@ -7918,7 +8024,7 @@ function metaPickTpl(nodeId, val) {
 /* ════════════════════════════════════════════════
    CREATE / DELETE META TEMPLATES
 ════════════════════════════════════════════════ */
-const MT = { handle: "", btns: [], source: "" };
+const MT = { handle: "", mediaUrl: "", btns: [], source: "" };
 const mtEl = id => document.getElementById(id);
 
 function mtplOpen(source) {
@@ -7928,7 +8034,7 @@ function mtplOpen(source) {
   } else if (!(META.cfg && META.cfg.waba_id && META.cfg.has_token)) { showToast("Save your WABA ID and Access Token first, then try again.", "error"); return; }
   ["mtpl-name","mtpl-htext","mtpl-hex","mtpl-body","mtpl-footer"].forEach(id => mtEl(id).value = "");
   mtEl("mtpl-htype").value = "none"; mtEl("mtpl-lang").value = "en_US"; mtEl("mtpl-cat").value = "MARKETING";
-  mtEl("mtpl-hfile").value = ""; MT.handle = ""; MT.btns = [];
+  mtEl("mtpl-hfile").value = ""; MT.handle = ""; MT.mediaUrl = ""; MT.btns = [];
   mtplHeaderChanged(); mtplBodyChanged(); mtplRenderBtns();
   mtEl("mtpl-modal").classList.add("open");
 }
@@ -7940,13 +8046,13 @@ function mtplHeaderChanged() {
   mtEl("mtpl-hex-row").style.display = (t === "text" && /\{\{1\}\}/.test(mtEl("mtpl-htext").value)) ? "block" : "none";
   const acc = { image: "image/jpeg,image/png", video: "video/mp4", document: "application/pdf" }[t];
   if (acc) { mtEl("mtpl-hfile").accept = acc; mtEl("mtpl-hmedia-label").textContent = `Sample ${t} (${acc.replace(/image\/|video\/|application\//g, "").toUpperCase()})`; }
-  if (!["image","video","document"].includes(t)) MT.handle = "";
+  if (!["image","video","document"].includes(t)) { MT.handle = ""; MT.mediaUrl = ""; }
 }
 
 async function mtplUploadSample(e) {
   const f = e.target.files[0]; if (!f) return;
   const st = mtEl("mtpl-hmedia-status");
-  st.textContent = "Uploading sample to Meta…"; MT.handle = "";
+  st.textContent = "Uploading sample to Meta…"; MT.handle = ""; MT.mediaUrl = "";
   const fd = new FormData(); fd.append("file", f);
   try {
     fd.append("source", MT.source || "");
@@ -7954,7 +8060,10 @@ async function mtplUploadSample(e) {
     const d = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(d.error || "Upload failed");
     MT.handle = d.handle;
-    st.textContent = "✓ Sample uploaded — " + f.name;
+    MT.mediaUrl = d.url || "";
+    st.textContent = MT.mediaUrl
+      ? "✓ " + f.name + " uploaded — it is saved with this template and will be sent automatically in campaigns, chats and the lead workspace."
+      : "✓ Sample uploaded to Meta, but it could NOT be saved on Cloudinary (not configured) — you will have to add a header URL when sending.";
   } catch (err) { st.textContent = ""; showToast(err.message, "error"); e.target.value = ""; }
 }
 
@@ -7993,7 +8102,7 @@ async function mtplSubmit() {
   const payload = {
     name: mtEl("mtpl-name").value.trim(), language: mtEl("mtpl-lang").value, category: mtEl("mtpl-cat").value,
     header_type: ht, header_text: mtEl("mtpl-htext").value.trim(), header_example: mtEl("mtpl-hex").value.trim(),
-    header_handle: MT.handle, body: mtEl("mtpl-body").value.trim(),
+    header_handle: MT.handle, header_media_url: MT.mediaUrl || "", body: mtEl("mtpl-body").value.trim(),
     body_examples: [...document.querySelectorAll(".mtpl-bex")].map(i => i.value.trim()),
     footer: mtEl("mtpl-footer").value.trim(), buttons: MT.btns, source: MT.source || "",
   };
@@ -8287,7 +8396,7 @@ function toggleNav() {
 let ldLeadId = null, ldData = null;
 const LD_STAGES = [["new_lead","New Lead"],["contacted","Contacted"],["interested","Interested"],["qualified","Qualified"],["proposal","Proposal"],["follow_up","Follow Up"],["closed","Closed"]];
 const LD_STATUS_LABEL = {pending:"Pending", cold:"Cold", warm:"Warm", hot:"Hot"};
-const LD_FU_ICON = {call:"📞", whatsapp:"💬", email:"📧", meeting:"📅"};
+const LD_FU_ICON = {call: ico("phone"), whatsapp: ico("msg"), email: ico("mail"), meeting: ico("cal")};
 
 function ldSet(id, html) { const el = document.getElementById(id); if (el) el.innerHTML = html; }
 function ldEmpty(t) { return `<div class="empty-state" style="padding:24px 10px;font-size:12.5px;">${t}</div>`; }
@@ -8302,7 +8411,7 @@ function ldStageLabel(key, status) {
   if (key === "interested" && status && status !== "pending") return LD_STATUS_LABEL[status];
   return (LD_STAGES.find(s => s[0] === key) || [key, key])[1];
 }
-function ldStatusPill(s) { return `<span class="ld-pill ${s}">${LD_STATUS_LABEL[s] || s}</span>`; }
+function ldStatusPill(s) { return `<span class="ld-pill ${s}">${ico(Q_ICON[s] || "clock")}${LD_STATUS_LABEL[s] || s}</span>`; }
 
 function ldOnEnter() {
   document.getElementById("ld-wrap").classList.toggle("ld-noLead", !ldLeadId);
@@ -8370,22 +8479,23 @@ function ldRender() {
   ldSet("ld-avatar", esc(((L.name || "?").trim()[0] || "?").toUpperCase()));
   ldSet("ld-name", esc(L.name || "Untitled"));
   ldSet("ld-status-pill", ldStatusPill(L.status));
-  ldSet("ld-contact", [
-    L.phone ? `<span>📞 ${esc(L.phone)}</span>` : "",
-    L.email ? `<span>✉️ ${esc(L.email)}</span>` : "",
-    L.business_name ? `<span>🏢 ${esc(L.business_name)}</span>` : "",
-    L.website ? `<span>🌐 ${esc(L.website)}</span>` : "",
+    ldSet("ld-contact", [
+    L.phone ? `<span style="display:inline-flex;gap:6px;align-items:center">${ico("phone")}${esc(L.phone)}</span>` : "",
+    L.email ? `<span style="display:inline-flex;gap:6px;align-items:center">${ico("mail")}${esc(L.email)}</span>` : "",
+    L.business_name ? `<span style="display:inline-flex;gap:6px;align-items:center">${ico("building")}${esc(L.business_name)}</span>` : "",
+    L.website ? `<span style="display:inline-flex;gap:6px;align-items:center">${ico("globe")}${esc(L.website)}</span>` : "",
   ].join(""));
 
   // stats
+    const tone = {hot:"var(--hot)", warm:"#ca8a04", cold:"var(--cold)", pending:"var(--pending)"}[L.status] || "var(--accent-1)";
   const stats = [
-    ["📞", "Total Calls", s.total_calls, `${s.calls_answered || 0} answered · ${s.calls_missed || 0} missed`],
-    ["⏱", "Total Call Duration", ldDur(s.total_duration_secs), `avg ${ldDur(s.avg_duration_secs)}`],
-    ["💬", "WhatsApp Messages", s.whatsapp_total, `${s.whatsapp_7d} in last 7 days`],
-    ["📧", "Emails Sent", s.emails_total, `${s.emails_7d} in last 7 days`],
-    ["🎯", "Current Stage", ldStageLabel(d.stage, L.status), ldStatusPill(L.status)],
+    ["phone", "Total calls", s.total_calls, `${s.calls_answered || 0} answered · ${s.calls_missed || 0} missed`],
+    ["clock", "Call duration", ldDur(s.total_duration_secs), `avg ${ldDur(s.avg_duration_secs)}`],
+    ["msg", "WhatsApp", s.whatsapp_total, `${s.whatsapp_7d} in last 7 days`],
+    ["mail", "Emails", s.emails_total, `${s.emails_7d} in last 7 days`],
+    [Q_ICON[L.status] || "grid", "Current stage", ldStageLabel(d.stage, L.status), ldStatusPill(L.status)],
   ];
-  ldSet("ld-stats", stats.map(x => `<div class="ld-stat"><div class="ld-stat-ic">${x[0]}</div><div><div class="ld-stat-l">${x[1]}</div><div class="ld-stat-v">${x[2]}</div><div class="ld-stat-s">${x[3]}</div></div></div>`).join(""));
+  ldSet("ld-stats", stats.map((x, i) => `<div class="ld-stat" ${i === 4 ? `style="--k:${tone}"` : ""}><div class="ld-stat-ic">${ico(x[0])}</div><div><div class="ld-stat-l">${x[1]}</div><div class="ld-stat-v">${x[2]}</div><div class="ld-stat-s">${x[3]}</div></div></div>`).join(""));
 
   // summary
   const rows = [
@@ -8401,6 +8511,8 @@ function ldRender() {
     const cls = i < idx ? "done" : (i === idx ? "current" : "");
     return `<div class="ld-stage ${cls}"><div class="ld-dot">${i < idx ? "✓" : (i === idx ? "●" : "")}</div>${ldStageLabel(st[0], L.status)}</div>`;
   }).join(""));
+
+    document.getElementById("ld-stages").dataset.q = L.status || "pending";
 
   // next follow-up card
   const upcoming = d.followups.filter(f => !f.done && ldDt(f.at) && ldDt(f.at) >= new Date(Date.now() - 3600000));
@@ -8615,7 +8727,9 @@ function ldTplChanged() {
   b.disabled = false;
   let h = t.body_text ? `<div class="vars-hint" style="white-space:pre-wrap;background:#fff;padding:8px;border-radius:8px;margin-bottom:10px;">${esc(t.body_text)}</div>` : "";
   if (["image", "video", "document"].includes(t.header_format)) {
-    h += `<div class="form-row"><label>Header ${esc(t.header_format)} URL (public https link)</label><input class="form-input" id="ld-tpl-hurl" placeholder="https://…"></div>`;
+        h += t.header_media_url
+      ? `<div class="vars-hint" style="color:var(--green);font-weight:700;margin-bottom:10px;">✓ The ${esc(t.header_format)} saved with this template will be sent automatically.</div>`
+      : `<div class="form-row"><label>Header ${esc(t.header_format)} URL (public https link)</label><input class="form-input" id="ld-tpl-hurl" placeholder="https://…"></div>`;
   } else if (t.header_format === "text" && t.header_has_var) {
     h += `<div class="form-row"><label>Header text variable</label><input class="form-input" id="ld-tpl-hvar"></div>`;
   }
@@ -8637,7 +8751,7 @@ async function ldSendTemplate() {
     button_var: val("ld-tpl-btn"),
   };
   if (tpl.body_vars.some(x => !x)) { showToast("Fill in all template variables", "error"); return; }
-  if (["image", "video", "document"].includes(t.header_format) && !tpl.header_url) { showToast("Header media URL is required for this template", "error"); return; }
+  if (["image", "video", "document"].includes(t.header_format) && !tpl.header_url && !t.header_media_url) { showToast("Header media URL is required for this template", "error"); return; }
   if (t.header_format === "text" && t.header_has_var && !tpl.header_var) { showToast("Header variable is required", "error"); return; }
   if (t.button_var && !tpl.button_var) { showToast("URL button variable is required", "error"); return; }
   const btn = document.getElementById("ld-tpl-send-btn");
@@ -10482,7 +10596,9 @@ function waiTplChanged() {
   if (!t) { f.innerHTML = ""; return; }
   let h = t.body_text ? `<div class="vars-hint" style="white-space:pre-wrap;background:var(--bg-hover);padding:8px;border-radius:8px;margin-bottom:10px;">${esc(t.body_text)}</div>` : "";
   if (["image", "video", "document"].includes(t.header_format)) {
-    h += `<div class="form-row"><label>Header ${esc(t.header_format)} URL (public https link)</label><input class="form-input" id="wai-tpl-hurl" placeholder="https://…"></div>`;
+        h += t.header_media_url
+      ? `<div class="vars-hint" style="color:var(--green);font-weight:700;margin-bottom:10px;">✓ The ${esc(t.header_format)} saved with this template will be sent automatically.</div>`
+      : `<div class="form-row"><label>Header ${esc(t.header_format)} URL (public https link)</label><input class="form-input" id="wai-tpl-hurl" placeholder="https://…"></div>`;
   } else if (t.header_format === "text" && t.header_has_var) {
     h += `<div class="form-row"><label>Header text variable</label><input class="form-input" id="wai-tpl-hvar"></div>`;
   }
@@ -10503,7 +10619,7 @@ async function waiSendTemplate() {
     button_var: val("wai-tpl-btnvar"),
   };
   if (tpl.body_vars.some(x => !x)) { showToast("Fill in all template variables", "error"); return; }
-  if (["image", "video", "document"].includes(t.header_format) && !tpl.header_url) { showToast("Header media URL is required", "error"); return; }
+  if (["image", "video", "document"].includes(t.header_format) && !tpl.header_url && !t.header_media_url) { showToast("Header media URL is required", "error"); return; }
   if (t.header_format === "text" && t.header_has_var && !tpl.header_var) { showToast("Header variable is required", "error"); return; }
   if (t.button_var && !tpl.button_var) { showToast("URL button variable is required", "error"); return; }
   const id = WAI.active, btn = waiEl("wai-tpl-send");
@@ -10743,7 +10859,7 @@ function mesRenderTemplates() {
       <td><b>${esc(t.name)}</b>${t.rejected_reason ? `<div style="font-size:11px;color:var(--red);">Reason: ${esc(t.rejected_reason)}</div>` : ""}</td>
       <td>${esc(t.language)}</td><td>${esc(t.category)}</td>
       <td><span class="log-status ${t.status === "APPROVED" ? "log-sent" : (["REJECTED","DISABLED","PAUSED"].includes(t.status) ? "log-failed" : "log-pending")}">${esc(t.status)}</span></td>
-      <td>${t.header_format ? esc(t.header_format) : "—"}</td>
+      <td>${t.header_format ? esc(t.header_format) + (t.header_media_url ? " ✓ saved" : "") : "—"}</td>
       <td>${t.body_var_count || 0}${t.button_var ? " + button" : ""}</td>
       <td><button class="btn btn-danger btn-sm" onclick="mesDeleteTpl('${esc(t.name)}','${esc(t.language)}')">🗑</button></td></tr>`).join("")
     : `<tr><td colspan="7" style="text-align:center;color:var(--text-dim);padding:16px;">No templates yet.</td></tr>`;
