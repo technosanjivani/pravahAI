@@ -12963,10 +12963,6 @@ def build_call_context_block(agent, lead, scenario, mem):
                      "as they requested, and ask if it is a good time to talk. If yes, continue from where the last "
                      "conversation ended without re-asking anything already known. If they are busy again, ask for the new "
                      "time, repeat it once, and end the call politely.")
-                 "as promised. " + (agent.get("_callback_note") or "") + " Greet them by name, say you are calling back "
-                 "as they requested, and ask if it is a good time to talk. If yes, continue from where the last "
-                 "conversation ended without re-asking anything already known. If they are busy again, ask for the new "
-                 "time, repeat it once, and end the call politely.")
     else:
         L.append("This is an INCOMING call: the person phoned the business. Never say you are calling them. "
                  + ("You already know this person - welcome them back and use the past context below." if mem["has_history"] else ""))
