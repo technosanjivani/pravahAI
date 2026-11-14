@@ -8608,7 +8608,7 @@ function ldResultBadge(r) {
 function ldCallsTable(calls, full) {
   const phone = (ldData && ldData.lead && ldData.lead.phone) || "—";
   return `<table class="ld-mini-table"><thead><tr><th>Date &amp; Time</th>${full ? "<th>Number</th>" : ""}<th>Duration</th><th>Result</th>${full ? "<th>Status after</th><th>Summary</th>" : ""}<th>Rec</th><th></th></tr></thead><tbody>` +
-    calls.map(c => `<tr class="ld-call-row" onclick="ldOpenCall('${c._id}')"><td>${ldFmt(c.created_at)}</td>
+    calls.map(c => `<tr class="ld-call-row" onclick="ldOpenCall('${c._id}')"><td>${c.direction === "inbound" ? "↙ " : ""}${ldFmt(c.created_at)}</td>
       ${full ? `<td>${esc(phone)}</td>` : ""}
       <td>${ldDur(c.duration_secs)}</td>
       <td>${ldResultBadge(c.call_result)}</td>
@@ -8631,7 +8631,7 @@ function ldOpenCall(callId) {
   ldSet("ld-call-body", `
     <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:12px;">
       ${ldResultBadge(c.call_result)}
-      <span style="font-size:12.5px;color:var(--text-b);">${ldFmt(c.created_at)} · ${ldDur(c.duration_secs)} · ${esc(L.phone || "")} · ${c.call_mode === "ivr" ? "IVR call" : (c.call_mode === "manual" ? "Manual call" : "AI call")}</span>
+      <span style="font-size:12.5px;color:var(--text-b);">${ldFmt(c.created_at)} · ${ldDur(c.duration_secs)} · ${esc(L.phone || "")} · ${c.direction === "inbound" ? "Incoming · " : ""}${c.call_mode === "ivr" ? "IVR call" : (c.call_mode === "manual" ? "Manual call" : "AI call")}</span>
       ${c.lead_status_after ? `<span style="font-size:12px;color:var(--text-b);">Lead status after: ${ldStatusPill(c.lead_status_after)}</span>` : ""}
     </div>
     <div class="ld-card" style="margin-bottom:12px;"><h4>Summary</h4>
@@ -10684,7 +10684,7 @@ function msgMediaHtml(m) {
    NOTIFICATIONS  (bell + red number + popup)
 ════════════════════════════════════════════════ */
 const NOTIF = { items: [], unread: 0, timer: null, ready: false };
-const NOTIF_ICON = { status_hot: "🔥", status_warm: "🌤", status_cold: "❄️", new_lead: "🆕", reply: "💬", stage: "🎯" };
+const NOTIF_ICON = { status_hot: "🔥", status_warm: "🌤", status_cold: "❄️", new_lead: "🆕", reply: "💬", stage: "🎯", missed_call: "📵" };
 
 function notifAgo(iso) {
   const d = ldDt(iso); if (!d) return "";

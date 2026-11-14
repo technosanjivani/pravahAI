@@ -6813,6 +6813,7 @@ def api_lead_detail(lead_id):
         "call_result": derive_call_result(c),
         "hangup_reason": c.get("hangup_reason", ""),
         "call_mode": c.get("call_mode", "ai"),
+        "direction": c.get("direction", "outbound"),
         "lead_status_after": c.get("lead_status_after", ""),
         "requirements": c.get("requirements", "") or "",
         "summary_pending": bool(c.get("summary_pending")),
@@ -6852,7 +6853,8 @@ def api_lead_detail(lead_id):
                           "note": m.get("description") or "Scheduled meeting", "done": False, "source": "meeting"})
     for cbk in callbacks_col.find({"owner_id": owner_id, "lead_id": lead_id, "status": "pending"}):
         followups.append({"id": "callback:" + str(cbk["_id"]), "at": _iso(cbk.get("scheduled_at")), "type": "call",
-                          "note": "Callback requested by the lead", "done": False, "source": "callback"})
+                          "note": ("Missed incoming call - auto callback" if cbk.get("kind") == "missed_inbound"
+                                   else "Callback requested by the lead"), "done": False, "source": "callback"})
     followups.sort(key=lambda x: x["at"] or "")
 
     notes = list(lead_notes_col.find({"owner_id": owner_id, "lead_id": lead_id}).sort("created_at", -1).limit(30))
@@ -7485,11 +7487,41 @@ def _find_did_row(number, provider=None):
     return None
 
 
+INBOUND_HONOR_IVR = os.getenv("INBOUND_HONOR_IVR", "0") == "1"   # 1 = agent with IVR ON plays its recording for INCOMING calls too
+
+
+def default_incoming_greeting(agent: dict) -> str:
+    """Opening line for a person who PHONED us (the agent's normal opening line is written for outbound calls)."""
+    male = (agent or {}).get("gender") == "male"
+    lang = (agent or {}).get("language") or "auto"
+    if lang in ("auto", "hi", "hr", "raj", "bho"):
+        return "नमस्ते जी, कॉल करने के लिए धन्यवाद। बताइए, मैं आपकी क्या मदद कर " + ("सकता" if male else "सकती") + " हूँ?"
+    return "Hello, thank you for calling. How can I help you today?"
+
+
+def inbound_get_or_create_lead(owner_id, from_number):
+    """Finds the caller's lead (format tolerant) or creates one. Never fires triggers / auto-call."""
+    digits = re.sub(r"\D", "", from_number or "")
+    if len(digits) < 6:
+        return None
+    lead = _find_lead_by_phone_fast(owner_id, from_number)
+    if lead:
+        return lead
+    now = datetime.utcnow()
+    ins = leads_col.insert_one({
+        "owner_id": owner_id, "name": from_number, "business_name": "", "email": "",
+        "phone": from_number, "website": "", "description": "", "source": "inbound_call",
+        "status": "pending", "assigned_to": None, "ai_task_prompt": "", "segment_id": "",
+        "created_at": now, "updated_at": now,
+    })
+    return leads_col.find_one({"_id": ins.inserted_id})
+
+
 @app.route("/api/eva-webhook/inbound-call", methods=["POST"])
+@limiter.exempt
 def api_eva_webhook_inbound_call():
     """Eva calls this the moment VoiceLink opens the websocket for an inbound call.
-    We find which agent owns the dialed DID, find/create the lead for the caller,
-    create the call record, and return everything Eva needs to answer the call."""
+    The agent mapped to the dialed DID (Settings → Call Settings → Caller IDs) answers the call."""
     if not EVA_API_SECRET or request.headers.get("X-Eva-Secret") != EVA_API_SECRET:
         return jsonify({"error": "Invalid or missing X-Eva-Secret"}), 401
 
@@ -7497,49 +7529,51 @@ def api_eva_webhook_inbound_call():
     did_number   = (data.get("did_number") or "").strip()
     from_number  = (data.get("from_number") or "").strip()
     provider_ref = (data.get("provider_call_ref") or "").strip()
+    log("INBOUND", f"call to DID {did_number!r} from {from_number!r} ref={provider_ref!r}")
     if not did_number:
         return jsonify({"error": "did_number is required"}), 400
 
     row = _find_did_row(did_number, "voicelink")
-    if not row or row.get("direction") not in ("inbound", "both"):
+    if not row:
+        log("INBOUND", f"REJECTED: no ACTIVE VoiceLink caller ID matches DID {did_number!r}")
+        return jsonify({"error": "No inbound agent configured for this number"}), 404
+    if row.get("direction") not in ("inbound", "both"):
+        log("INBOUND", f"REJECTED: caller ID {row.get('number')} direction is {row.get('direction')!r} (needs inbound or both)")
         return jsonify({"error": "No inbound agent configured for this number"}), 404
     owner_id = row["owner_id"]
 
     try:
         agent = db["pravah-agents"].find_one({"_id": ObjectId(row["agent_id"]), "owner_id": owner_id})
-    except InvalidId:
+    except (InvalidId, TypeError):
         agent = None
     if not agent:
+        log("INBOUND", "REJECTED: the agent mapped to this number no longer exists")
         return jsonify({"error": "Configured agent no longer exists"}), 404
 
     owner = users_col.find_one({"_id": ObjectId(owner_id)})
-    if not owner or owner.get("status") != "active":
+    if not owner or owner.get("status", "active") != "active":
+        log("INBOUND", "REJECTED: account inactive")
         return jsonify({"error": "Account inactive"}), 403
     if not get_plan_status(owner)["active"]:
+        log("INBOUND", "REJECTED: plan inactive or expired")
         return jsonify({"error": "Plan is inactive or expired"}), 402
 
-    # IVR toggle on the agent applies to inbound exactly like outbound
-    call_mode = "ivr" if (agent.get("ivr_enabled") and agent.get("ivr_audio_url")) else "ai"
-    if call_mode == "ai":
-        remaining = float(owner.get("eva_minutes", 0) or 0) - float(owner.get("eva_minutes_used", 0) or 0)
-        if remaining <= 0:
-            return jsonify({"error": "Owner is out of Eva minutes"}), 402
+    # Incoming calls are a live AI conversation. (Set INBOUND_HONOR_IVR=1 to let an IVR-enabled agent play its recording instead.)
+    call_mode = "ivr" if (INBOUND_HONOR_IVR and agent.get("ivr_enabled") and agent.get("ivr_audio_url")) else "ai"
+    avail = 0.0
+    if call_mode == "ivr":
+        ok_q, why_q, _k = ivr_quota_check(owner_id)
+        if not ok_q:
+            log("INBOUND", f"REJECTED: {why_q}")
+            return jsonify({"error": why_q}), 402
+    else:
+        ok_m, why_m, avail = eva_minutes_available(owner_id)
+        if not ok_m:
+            log("INBOUND", f"REJECTED: {why_m}")
+            return jsonify({"error": why_m or "Owner is out of Eva minutes"}), 402
 
-    # find (fast regex on indexed owner+phone) or create the lead for this caller
-    digits = normalize_phone(from_number)
-    lead = None
-    if digits:
-        lead = leads_col.find_one({"owner_id": owner_id, "phone": {"$regex": re.escape(digits[-9:])}})
-        if not lead:
-            now = datetime.utcnow()
-            ins = leads_col.insert_one({
-                "owner_id": owner_id, "name": from_number, "business_name": "", "email": "",
-                "phone": from_number, "website": "", "description": "", "source": "inbound_call",
-                "status": "pending", "assigned_to": None, "ai_task_prompt": "", "segment_id": "",
-                "created_at": now, "updated_at": now,
-            })
-            lead = leads_col.find_one({"_id": ins.inserted_id})
-    lead = lead or {"name": "", "phone": "", "business_name": "", "email": "", "website": "", "description": ""}
+    lead = inbound_get_or_create_lead(owner_id, from_number) or {
+        "name": "", "phone": "", "business_name": "", "email": "", "website": "", "description": ""}
     lead_id = str(lead.get("_id") or "")
 
     inserted = db["pravah-calls"].insert_one({
@@ -7548,14 +7582,21 @@ def api_eva_webhook_inbound_call():
         "agent_id": str(agent["_id"]), "agent_name": agent.get("name", ""),
         "call_mode": call_mode, "direction": "inbound",
         "lead_phone": lead.get("phone", "") or from_number, "did_number": did_number,
+        "provider": "voicelink",
         "status": "in-progress", "call_sid": provider_ref or None,
         "created_at": datetime.utcnow(),
     })
     call_id = str(inserted.inserted_id)
 
     if call_mode == "ai":
-        # 🧠 incoming steps + past context (requirements, summaries...). The call row was just inserted, so exclude it.
+        agent = dict(agent)
+        _agent_max = int(agent.get("max_duration_secs", 180) or 180)
+        agent["max_duration_secs"] = max(30, min(_agent_max, int(avail * 60)))   # never longer than the minutes left
         agent = apply_call_context(owner_id, lead, agent, direction="inbound", exclude_oid=inserted.inserted_id)
+        # the outbound opening line ("do you have a minute?") makes no sense for someone who phoned us
+        agent["opening_line"] = default_incoming_greeting(agent)
+        agent["opening_audio_url"] = ""
+        agent["opening_audio_text"] = ""
     meeting_ctx = get_meeting_context(owner_id) if call_mode == "ai" else None
     agent_system_prompt = agent.get("system_prompt", "")
     if meeting_ctx:
@@ -7573,6 +7614,7 @@ def api_eva_webhook_inbound_call():
         owner_id, "📞 Incoming Call",
         f"{lead.get('name') or from_number or 'Unknown caller'} is calling {agent.get('name', 'your agent')}",
     )
+    log("INBOUND", f"ACCEPTED: call_id={call_id} agent={agent.get('name')!r} mode={call_mode}")
 
     return jsonify({
         "call_id": call_id,
@@ -7607,7 +7649,70 @@ def api_eva_webhook_inbound_call():
             "owner_id": owner_id, "lead_id": lead_id, "agent_id": str(agent["_id"]),
             **meeting_ctx,
         } if meeting_ctx else None),
-    }) 
+    })
+
+
+@app.route("/api/eva-webhook/missed-inbound-call", methods=["POST"])
+@limiter.exempt
+def api_eva_webhook_missed_inbound_call():
+    """Eva calls this when someone dialed our DID but the call never reached the agent
+    (caller hung up while ringing, VoiceLink failed it, or Pravah rejected it). We record it,
+    notify the owner and schedule an outbound callback from the same number/agent."""
+    if not EVA_API_SECRET or request.headers.get("X-Eva-Secret") != EVA_API_SECRET:
+        return jsonify({"error": "Invalid or missing X-Eva-Secret"}), 401
+
+    data = request.get_json(silent=True) or {}
+    did_number  = (data.get("did_number") or "").strip()
+    from_number = (data.get("from_number") or "").strip()
+    ref         = (data.get("provider_call_ref") or "").strip()
+    reason      = (data.get("reason") or "").strip() or "The call ended before it was answered"
+
+    row = _find_did_row(did_number, "voicelink") if did_number else None
+    if not row or row.get("direction") not in ("inbound", "both"):
+        return jsonify({"ignored": True, "reason": "number is not set up for incoming calls"})
+    owner_id = row["owner_id"]
+    owner = users_col.find_one({"_id": ObjectId(owner_id)})
+    if not owner or owner.get("status", "active") != "active":
+        return jsonify({"ignored": True, "reason": "account inactive"})
+
+    calls = db["pravah-calls"]
+    if ref and calls.find_one({"owner_id": owner_id, "call_sid": ref}, {"_id": 1}):
+        return jsonify({"ignored": True, "reason": "already recorded"})
+
+    lead = inbound_get_or_create_lead(owner_id, from_number)
+    if not lead:
+        return jsonify({"ignored": True, "reason": "caller number hidden"})
+
+    now = datetime.utcnow()
+    # a call that Eva DID handle (still open, or just ended) must never be reported as missed
+    if calls.find_one({
+        "owner_id": owner_id, "lead_id": str(lead["_id"]), "direction": "inbound",
+        "created_at": {"$gte": now - timedelta(minutes=30)},
+        "$or": [{"ended_at": None}, {"ended_at": {"$gte": now - timedelta(seconds=120)}}],
+    }, {"_id": 1}):
+        return jsonify({"ignored": True, "reason": "call was handled"})
+
+    agent = None
+    try:
+        agent = db["pravah-agents"].find_one({"_id": ObjectId(row["agent_id"]), "owner_id": owner_id})
+    except (InvalidId, TypeError):
+        pass
+
+    inserted = calls.insert_one({
+        "owner_id": owner_id, "campaign_id": None,
+        "lead_id": str(lead["_id"]), "lead_name": lead.get("name", ""),
+        "agent_id": str(agent["_id"]) if agent else "", "agent_name": (agent or {}).get("name", ""),
+        "call_mode": "ai", "direction": "inbound", "provider": "voicelink",
+        "lead_phone": lead.get("phone", "") or from_number, "did_number": did_number,
+        "status": "no_response", "call_result": "not_answered", "answered": False,
+        "call_sid": ref or None, "duration_secs": 0, "minutes_used": 0, "transcript": [],
+        "summary": f"Missed incoming call: {reason}.", "outcome": "missed", "summary_pending": False,
+        "hangup_reason": reason, "created_at": now, "ended_at": now,
+    })
+    when = schedule_missed_inbound_callback(
+        owner_id, lead, row.get("agent_id", ""), did_number, str(inserted.inserted_id), reason)
+    log("MISSED-CALL", f"owner {owner_id}: missed call from {from_number} on {did_number} -> callback {when}")
+    return jsonify({"recorded": True, "callback_at": when.isoformat() if when else None}) 
 
 # ==================================================================
 # MEETING TEMPLATES API  (owner only)
@@ -12323,6 +12428,7 @@ def api_meta_webhook_logs_clear():
 # ==================================================================
 
 @app.route("/api/eva-webhook/book-meeting", methods=["POST"])
+@limiter.exempt
 def api_eva_webhook_book_meeting():
     """Eva's calling service calls this the moment a lead agrees on a date/time
     during a live (or test) call. We check the owner's availability template +
@@ -12846,7 +12952,17 @@ def build_call_context_block(agent, lead, scenario, mem):
                  "re-ask what they already told you. Open by briefly referring to the last conversation, then continue "
                  "from where it ended.")
     elif scenario == "callback":
-        L.append("This is a CALLBACK: the person earlier asked you to call them back at this time, so you are calling "
+        if agent.get("_callback_kind") == "missed_inbound":
+            L.append("This is a CALLBACK FOR A MISSED INCOMING CALL: this person phoned the business earlier but nobody "
+                     "could take the call, and you are now calling them back. " + (agent.get("_callback_note") or "") +
+                     " Greet them by name, say sorry for missing their call, say you are calling back, and ask how you "
+                     "can help. Never say they asked to be called at a particular time.")
+        else:
+            L.append("This is a CALLBACK: the person earlier asked you to call them back at this time, so you are calling "
+                     "as promised. " + (agent.get("_callback_note") or "") + " Greet them by name, say you are calling back "
+                     "as they requested, and ask if it is a good time to talk. If yes, continue from where the last "
+                     "conversation ended without re-asking anything already known. If they are busy again, ask for the new "
+                     "time, repeat it once, and end the call politely.")
                  "as promised. " + (agent.get("_callback_note") or "") + " Greet them by name, say you are calling back "
                  "as they requested, and ask if it is a good time to talk. If yes, continue from where the last "
                  "conversation ended without re-asking anything already known. If they are busy again, ask for the new "
@@ -13079,6 +13195,48 @@ def schedule_lead_callback(owner_id, lead, agent, call_doc, summary):
     log("CALLBACK", f"owner {owner_id}: lead {lead_id} -> callback at {when_txt} (chain {chain})")
     return when
 
+MISSED_CALL_CALLBACK_ENABLED = os.getenv("MISSED_CALL_CALLBACK_ENABLED", "1") == "1"
+MISSED_CALL_CALLBACK_MINUTES = int(os.getenv("MISSED_CALL_CALLBACK_MINUTES", "5"))
+MISSED_INBOUND_RESULTS = ("not_answered", "cut_by_user", "failed", "answered_no_reply")
+
+
+def schedule_missed_inbound_callback(owner_id, lead, agent_id="", did_number="", source_call_id="", reason=""):
+    """A person phoned our DID and the call was missed -> notify the owner and queue an AI callback
+    (same agent, same VoiceLink number, inside the callback window). Returns the scheduled UTC time or None."""
+    if not MISSED_CALL_CALLBACK_ENABLED or not lead or not lead.get("_id"):
+        return None
+    if len(re.sub(r"\D", "", lead.get("phone", "") or "")) < 10 or lead.get("status") == "abusive":
+        return None
+    lead_id = str(lead["_id"])
+    now = datetime.utcnow()
+    name = lead.get("name") or lead.get("phone") or "a caller"
+
+    when = None
+    already = callbacks_col.find_one({"owner_id": owner_id, "lead_id": lead_id, "$or": [
+        {"status": {"$in": ["pending", "calling"]}},
+        {"status": "called", "called_at": {"$gte": now - timedelta(minutes=30)}},
+    ]}, {"_id": 1})
+    if not already:
+        when = shift_into_send_window(now + timedelta(minutes=MISSED_CALL_CALLBACK_MINUTES), _callback_window())
+        callbacks_col.insert_one({
+            "owner_id": owner_id, "lead_id": lead_id, "lead_name": lead.get("name", ""), "phone": lead.get("phone", ""),
+            "agent_id": str(agent_id or ""), "did_number": did_number or "",
+            "source_call_id": source_call_id, "reason": (reason or "Missed incoming call")[:240],
+            "kind": "missed_inbound", "scheduled_at": when, "status": "pending",
+            "attempts": 0, "chain": 1, "created_at": now,
+        })
+        try:
+            lead_notes_col.insert_one({"owner_id": owner_id, "lead_id": lead_id, "kind": "note", "by": "Eva",
+                                       "text": f"Missed incoming call - Eva will call back at {format_ist(when)}",
+                                       "created_at": now})
+        except Exception:
+            pass
+
+    body = (f"Eva will call back at {format_ist(when, '%d %b, %I:%M %p')}" if when
+            else "A callback is already scheduled for this lead")
+    notify_lead_event(owner_id, lead, "missed_call", "Missed incoming call", body)
+    send_push_notification(owner_id, "📵 Missed incoming call", f"{name}: {body}", url="/dashboard", tag="pravaah-missed-call")
+    return when
 
 def finish_callback_attempt(call_doc, call_result):
     """Called when a callback call has ended: answered -> done, otherwise retry (or give up)."""
@@ -13150,8 +13308,13 @@ def _process_due_callback(cb):
     if not agent:
         return _set(status="failed", note="No agent available", finished_at=now)
     agent = dict(agent)
-    agent["_callback_note"] = ("They asked you to call them back at about this time"
-                               + (f" (what happened last time: {cb['reason']})" if cb.get("reason") else "") + ".")
+    if cb.get("kind") == "missed_inbound":
+        agent["_callback_kind"] = "missed_inbound"
+        agent["_callback_note"] = ("They phoned the business earlier and the call could not be taken"
+                                   + (f" ({cb['reason']})" if cb.get("reason") else "") + ".")
+    else:
+        agent["_callback_note"] = ("They asked you to call them back at about this time"
+                                   + (f" (what happened last time: {cb['reason']})" if cb.get("reason") else "") + ".")
 
     voip = db["pravah-voip"].find_one({"owner_id": owner_id})
     result = place_outbound_call(
@@ -14812,6 +14975,7 @@ def init_eva(app, db, users_col, leads_col):
     
     # ---------------- webhook FROM Eva ----------------
     @app.route("/api/eva-webhook/call-result", methods=["POST"])
+    @limiter.exempt
     def api_eva_webhook_call_result():
         if not EVA_API_SECRET or request.headers.get("X-Eva-Secret") != EVA_API_SECRET:
             return jsonify({"error": "Invalid or missing X-Eva-Secret"}), 401
@@ -14901,6 +15065,14 @@ def init_eva(app, db, users_col, leads_col):
                 finish_callback_attempt(call_doc, call_result)
             except Exception as e:
                 log("CALLBACK", f"could not update callback state: {e}")
+        # 📵 incoming call that was not really handled (caller left / said nothing) -> callback
+        if call_doc.get("direction") == "inbound" and call_result in MISSED_INBOUND_RESULTS and lead.get("_id"):
+            try:
+                schedule_missed_inbound_callback(
+                    call_doc["owner_id"], lead, call_doc.get("agent_id", ""), call_doc.get("did_number", ""),
+                    source_call_id=str(oid), reason=CALL_RESULT_TEXT.get(call_result, "Missed incoming call"))
+            except Exception as e:
+                log("MISSED-CALL", f"could not schedule callback: {e}")
         if defer_ai_summary:
             enqueue_groq_job(run_deferred_call_summary, str(oid))
         else:
