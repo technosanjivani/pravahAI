@@ -1910,6 +1910,14 @@ body.nav-collapsed .collapse-btn svg { transform: rotate(180deg); }
               <div class="sub-pane active" id="ev-atab-profile">
                 <div class="st-form">
                   <div class="form-row"><label>Name</label><input class="form-input" id="ev-a-name" placeholder="e.g. Riya — Outbound Sales" oninput="evOnAgentNameInput()"></div>
+                  <div class="form-row" id="ev-a-id-row" style="display:none;">
+                    <label>Agent ID</label>
+                    <div class="copy-row">
+                      <input class="form-input" id="ev-a-id" readonly>
+                      <button type="button" class="btn btn-primary btn-sm" onclick="devCopyEl('ev-a-id')">Copy</button>
+                    </div>
+                    <div class="ev-hint">Use this value as agent_id in the Developer API when you place an outbound call with this agent.</div>
+                  </div>
                 </div>
                 <div class="st-two">
                   <div class="form-row"><label>Voice gender</label>
@@ -2872,8 +2880,13 @@ body.nav-collapsed .collapse-btn svg { transform: rotate(180deg); }
                 <div class="ev-hint">If the phone number already exists you get <code>200</code> with <code>"duplicate": true</code> and the existing <code>lead_id</code> — nothing is created twice. Errors: <code>401</code> bad key · <code>402</code> plan/limit · <code>400</code> bad data.</div>
 
                 <div class="st-section">
-                  <div class="st-subtitle">📞 Place a call (AI or IVR) — we push the full result to you</div>
-                  <div class="st-sub">Send a phone number. If it isn't one of your leads yet, it is <b>added as a lead first</b>, then called. When the call is over <b>and</b> the AI summary, transcript and recording are all ready, the complete result is POSTed to your <code>callback_url</code> (one time). Calls only go out between <b>09:00–22:00 IST</b> (otherwise <code>409</code>). AI calls use Eva minutes; IVR calls count against your IVR limit; new leads count against your lead limit (<code>402</code> when exceeded).</div>
+                  <div class="st-subtitle">Place an outbound call (AI or IVR)</div>
+                  <div class="st-sub">Use this endpoint to start an outbound call from your own system. Send the phone number and the agent that should make the call. If the number is not yet one of your leads, it is added as a lead first and then called. When the call has finished and the AI summary, transcript and recording are all ready, the complete result is sent once to your <code>callback_url</code>. You can also fetch it by polling the <code>result_url</code>.</div>
+                  <div class="ev-box" style="margin-bottom:14px;">
+                    <div style="font-size:12.5px;font-weight:700;color:var(--text-h);margin-bottom:4px;">Choosing the agent</div>
+                    <div style="font-size:12.5px;color:var(--text-h);line-height:1.7;">Every outbound call is made by one of your agents. To get the Agent ID, open Eva, then Agents, select the agent and copy the value shown under Agent ID on the Profile tab. Send it as <code>agent_id</code>. The call then uses that agent's voice, language, opening line and system prompt. For IVR calls it plays that agent's IVR recording. If <code>agent_id</code> is not sent, the agent that has the Voice channel enabled is used. If you run more than one agent, always send <code>agent_id</code>.</div>
+                  </div>
+                  <div class="st-sub">Calls are placed only between 09:00 and 19:00 IST, otherwise the API returns <code>409</code>. AI calls use Eva minutes. IVR calls count against your IVR limit. New leads count against your lead limit, and the API returns <code>402</code> when a limit is exceeded.</div>
                   <div class="form-row"><label>Endpoint (POST)</label>
                     <div class="copy-row"><input class="form-input" id="dev-place-endpoint" readonly><button class="btn btn-ghost btn-sm" onclick="devCopyEl('dev-place-endpoint')">Copy</button></div></div>
                   <table class="ld-mini-table" style="margin-bottom:16px;">
@@ -2882,7 +2895,7 @@ body.nav-collapsed .collapse-btn svg { transform: rotate(180deg); }
                       <tr><td><code>phone</code></td><td>Yes</td><td>Lead's number (min 10 digits). Added as a lead automatically if new.</td></tr>
                       <tr><td><code>name</code></td><td>No</td><td>Used only when a new lead is created.</td></tr>
                       <tr><td><code>mode</code></td><td>No</td><td><code>ai</code> (live AI conversation) or <code>ivr</code> (play your IVR recording). Default: follows the agent's IVR toggle.</td></tr>
-                      <tr><td><code>agent_id</code></td><td>No</td><td>Default: your Voice agent.</td></tr>
+                      <tr><td><code>agent_id</code></td><td>Recommended</td><td>The Agent ID of the agent that should make the call, copied from the agent card in Eva. If omitted, your Voice channel agent is used. The API returns <code>404</code> if the ID does not belong to your account and <code>400</code> if it is not a valid ID.</td></tr>
                       <tr><td><code>callback_url</code></td><td>No</td><td>Public https URL. The final result is POSTed here.</td></tr>
                       <tr><td><code>callback_secret</code></td><td>No</td><td>Any string — sent back to you in the <code>X-PravaahAI-Secret</code> header so you can verify the request is ours.</td></tr>
                       <tr><td><code>reference_id</code></td><td>No</td><td>Your own id (order id, CRM id…). Returned in every response and in the callback.</td></tr>
@@ -2894,7 +2907,7 @@ body.nav-collapsed .collapse-btn svg { transform: rotate(180deg); }
                   <div class="dev-code-wrap"><pre class="dev-code" id="dev-code-place-resp"></pre></div>
                   <div style="font-size:12px;font-weight:700;color:var(--text-h);margin-bottom:6px;">Callback we POST to your <code>callback_url</code> when everything is ready</div>
                   <div class="dev-code-wrap"><pre class="dev-code" id="dev-code-callback"></pre></div>
-                  <div class="ev-hint">AI summary and recording take about 1–2 minutes after the call ends — the callback is sent only when they are ready, so it contains everything. We retry up to 4 times if your server answers 5xx or doesn't respond. Prefer polling? <code>GET result_url</code> with your key until <code>"ready": true</code>. Not answered / rejected / failed calls are reported the same way (see <code>call_result</code>).</div>
+                  <div class="ev-hint">The AI summary and recording usually take one to two minutes after the call ends. The callback is sent only when they are ready, so it contains the complete result. We retry up to 4 times if your server answers with a 5xx status or does not respond. If you prefer polling, send a GET request to <code>result_url</code> with your key until <code>"ready": true</code>. Calls that are not answered, rejected or failed are reported the same way, see <code>call_result</code>.</div>
                   <table class="ld-mini-table" style="margin:12px 0 16px;">
                     <thead><tr><th><code>call_result</code></th><th>Meaning</th></tr></thead>
                     <tbody>
@@ -2911,7 +2924,8 @@ body.nav-collapsed .collapse-btn svg { transform: rotate(180deg); }
                     <tbody>
                       <tr><td><code>call_id</code>, <code>reference_id</code></td><td>Our id and yours</td></tr>
                       <tr><td><code>ready</code></td><td><code>true</code> = summary, transcript and recording are final</td></tr>
-                      <tr><td><code>call_type</code>, <code>direction</code></td><td><code>ai | ivr | manual</code> · <code>outbound | inbound</code></td></tr>
+                      <tr><td><code>call_type</code>, <code>direction</code></td><td><code>ai</code>, <code>ivr</code> or <code>manual</code>, and <code>outbound</code> or <code>inbound</code></td></tr>
+                      <tr><td><code>agent_id</code>, <code>agent_name</code></td><td>The agent that made or answered the call. Empty for manual calls.</td></tr>
                       <tr><td><code>lead_id</code>, <code>lead_name</code>, <code>lead_phone</code></td><td>The lead (number of the lead)</td></tr>
                       <tr><td><code>did</code>, <code>call_made_from</code>, <code>call_made_to</code></td><td>VoiceLink number used, and from → to</td></tr>
                       <tr><td><code>call_result</code>, <code>answered</code>, <code>hangup_reason</code>, <code>hangup_cause</code>, <code>duration_secs</code></td><td>What happened on the call</td></tr>
@@ -2925,7 +2939,7 @@ body.nav-collapsed .collapse-btn svg { transform: rotate(180deg); }
                 </div>
                 <div class="st-section">
                   <div class="st-subtitle">☎️ Manual call — your own person talks, over our VoiceLink number</div>
-                  <div class="st-sub">Same as the dashboard Dialer, but for your own app. <code>POST</code> a phone number; we dial it and return a <b>WebSocket</b>. You stream your user's microphone into it and play back the lead's voice. No AI, no Eva minutes. The lead is added automatically if new. When the call ends, the transcript (both sides), AI summary and recording come back exactly like above (callback or polling).</div>
+                  <div class="st-sub">This works like the dashboard Dialer, but for your own application. Send a POST request with a phone number. We dial it and return a WebSocket. You stream your user's microphone into the WebSocket and play back the lead's voice. No AI agent is used, so <code>agent_id</code> does not apply, and no Eva minutes are charged. The lead is added automatically if new. When the call ends, the AI summary and recording are returned in the same way as above, by callback or polling.</div>
                   <div class="form-row"><label>Endpoint (POST)</label>
                     <div class="copy-row"><input class="form-input" id="dev-manual-endpoint" readonly><button class="btn btn-ghost btn-sm" onclick="devCopyEl('dev-manual-endpoint')">Copy</button></div></div>
                   <table class="ld-mini-table" style="margin-bottom:16px;">
@@ -9083,6 +9097,8 @@ function evOnAgentNameInput() {
 function evFillAgentCard(a) {
   const set = (id, v) => { evEl(id).value = v; };
   set('ev-a-name', a ? a.name : '');
+  const idRow = evEl('ev-a-id-row');
+  if (idRow) { idRow.style.display = (a && a._id) ? 'block' : 'none'; evEl('ev-a-id').value = (a && a._id) ? a._id : ''; }
   set('ev-a-gender', a ? a.gender : 'female');
   set('ev-a-language', a ? a.language : 'auto');
   evFillSpeakerSelect(a ? a.speaker : '');
@@ -9951,6 +9967,7 @@ function renderDeveloperCallDocs() {
   -d '{
     "phone": "9876543210",
     "name": "Rahul Sharma",
+    "agent_id": "665f1c2e9b1d4a0012ab5555",
     "mode": "ai",
     "reference_id": "order-1042",
     "callback_url": "https://yourapp.com/hooks/pravaah-call",
@@ -9959,6 +9976,7 @@ function renderDeveloperCallDocs() {
 
   g("dev-code-place-resp").textContent = JSON.stringify({
     success: true, call_id: "665f1c2e9b1d4a0012ab34cd", status: "queued", call_type: "ai",
+    agent_id: "665f1c2e9b1d4a0012ab5555", agent_name: "Riya Outbound Sales",
     lead_id: "665f1c2e9b1d4a0012ab1111", lead_created: true, lead_phone: "9876543210",
     did: "18001234567", reference_id: "order-1042",
     result_url: base + "/calls/665f1c2e9b1d4a0012ab34cd",
@@ -9971,6 +9989,7 @@ function renderDeveloperCallDocs() {
     call: {
       call_id: "665f1c2e9b1d4a0012ab34cd", reference_id: "order-1042", ready: true,
       call_type: "ai", direction: "outbound",
+      agent_id: "665f1c2e9b1d4a0012ab5555", agent_name: "Riya Outbound Sales",
       lead_id: "665f1c2e9b1d4a0012ab1111", lead_name: "Rahul Sharma", lead_phone: "9876543210",
       did: "18001234567", call_made_from: "18001234567", call_made_to: "9876543210",
       call_result: "answered", status: "completed", answered: true,

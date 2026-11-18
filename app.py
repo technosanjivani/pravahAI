@@ -5815,6 +5815,7 @@ def api_public_place_call(owner):
     return jsonify({
         "success": True, "call_id": call_id, "status": "queued",
         "call_type": c.get("call_mode", "ai"),
+        "agent_id": str(agent["_id"]), "agent_name": agent.get("name", ""),
         "lead_id": str(lead["_id"]), "lead_created": lead_created, "lead_phone": lead.get("phone", phone),
         "did": c.get("from_number", ""), "call_made_from": c.get("from_number", ""), "call_made_to": phone,
         "reference_id": reference_id,
@@ -5973,6 +5974,7 @@ def _public_call(c, with_transcript=True):
         "lead_status_after": c.get("lead_status_after", ""),
         "requirements": c.get("requirements", "") or "",
         "recording_url": c.get("recording_url", "") or "",
+        "agent_id": c.get("agent_id", "") or "",
         "agent_name": c.get("agent_name", ""),
         "provider": c.get("provider", ""),
         "log": log_rows,
