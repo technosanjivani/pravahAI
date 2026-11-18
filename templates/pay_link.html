@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>{% if link %}Pay · {{ link.name }}{% else %}Payment{% endif %}</title>
+<style>
+  :root { --a1:#2563eb; --a2:#1e3a8a; --bg:#eef3fb; --txt:#0b1e3d; --dim:#6b7a99; --bd:rgba(29,78,216,.14); }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  body { font-family:'Inter','Segoe UI',system-ui,sans-serif; background:var(--bg); color:var(--txt);
+         min-height:100vh; display:flex; align-items:center; justify-content:center; padding:20px; }
+  .card { background:#fff; width:100%; max-width:440px; border-radius:18px; border:1px solid var(--bd);
+          box-shadow:0 14px 40px rgba(15,58,138,.14); overflow:hidden; }
+  .top { background:linear-gradient(135deg,#38bdf8 0%,#2563eb 55%,#1e3a8a 100%); color:#fff; padding:26px 26px 22px; }
+  .brand { font-size:12px; font-weight:800; letter-spacing:.08em; opacity:.85; text-transform:uppercase; }
+  .title { font-size:20px; font-weight:800; margin-top:10px; word-break:break-word; }
+  .desc { font-size:13px; opacity:.9; margin-top:6px; line-height:1.5; }
+  .amount { font-size:34px; font-weight:800; margin-top:16px; }
+  .body { padding:24px 26px 26px; }
+  label { display:block; font-size:11.5px; font-weight:700; color:#5c6b8a; text-transform:uppercase;
+          letter-spacing:.03em; margin:0 0 6px; }
+  input { width:100%; padding:12px 14px; border:1px solid var(--bd); border-radius:10px; font-size:14px;
+          background:#f6f9ff; outline:none; color:var(--txt); font-family:inherit; margin-bottom:14px; }
+  input:focus { border-color:var(--a1); background:#fff; }
+  button { width:100%; padding:14px; border:none; border-radius:12px; font-size:15px; font-weight:800; color:#fff;
+           background:linear-gradient(135deg,#38bdf8 0%,#2563eb 55%,#1e3a8a 100%); cursor:pointer; }
+  button:disabled { opacity:.6; cursor:not-allowed; }
+  .err { background:rgba(220,38,38,.08); color:#dc2626; border:1px solid rgba(220,38,38,.2); padding:10px 12px;
+         border-radius:10px; font-size:13px; font-weight:600; margin-bottom:14px; display:none; }
+  .secure { text-align:center; font-size:11.5px; color:var(--dim); margin-top:14px; font-weight:600; }
+  .center { text-align:center; padding:44px 26px; }
+  .center .ic { font-size:46px; margin-bottom:12px; }
+  .center h2 { font-size:20px; font-weight:800; margin-bottom:8px; }
+  .center p { font-size:13.5px; color:var(--dim); line-height:1.6; }
+  .pid { margin-top:14px; display:inline-block; background:#f6f9ff; border:1px solid var(--bd); padding:8px 14px;
+         border-radius:10px; font-size:12.5px; font-weight:700; color:var(--a2); word-break:break-all; }
+</style>
+</head>
+<body>
+<div class="card">
+{% if state == 'notfound' %}
+  <div class="center"><div class="ic">🔍</div><h2>Link not found</h2><p>This payment link doesn't exist. Please check the link or contact the person who sent it.</p></div>
+{% elif state == 'inactive' %}
+  <div class="center"><div class="ic">⏸️</div><h2>Link unavailable</h2><p>This payment link is currently disabled. Please contact the person who sent it.</p></div>
+{% else %}
+  <div id="payView">
+    <div class="top">
+      <div class="brand">PravaahAI</div>
+      <div class="title">{{ link.name }}</div>
+      {% if link.description %}<div class="desc">{{ link.description }}</div>{% endif %}
+      <div class="amount">{{ link.symbol }}{{ link.amount_display }}</div>
+    </div>
+    <div class="body">
+      <div class="err" id="err"></div>
+      <label for="pName">Your name *</label>
+      <input id="pName" type="text" placeholder="Full name" autocomplete="name">
+      <label for="pEmail">Email</label>
+      <input id="pEmail" type="email" placeholder="you@example.com" autocomplete="email">
+      <label for="pPhone">Phone</label>
+      <input id="pPhone" type="tel" placeholder="+91 98765 43210" autocomplete="tel">
+      <button id="payBtn" onclick="startPay()">Pay {{ link.symbol }}{{ link.amount_display }}</button>
+      <div class="secure">🔒 Secure payment powered by Razorpay</div>
+    </div>
+  </div>
+  <div id="doneView" class="center" style="display:none;">
+    <div class="ic">✅</div><h2>Payment successful</h2>
+    <p>Thank you! Your payment of {{ link.symbol }}{{ link.amount_display }} for <b>{{ link.name }}</b> was received.</p>
+    <div class="pid" id="pidBox"></div>
+  </div>
+{% endif %}
+</div>
+
+{% if state == 'ok' %}
+<script src="https://checkout.razorpay.com/v1/checkout.js"></script>
+<script>
+const SLUG = {{ link.slug|tojson }};
+const $ = id => document.getElementById(id);
+function showErr(m){ const e=$('err'); e.textContent=m; e.style.display=m?'block':'none'; }
+
+async function startPay(){
+  showErr('');
+  const name=$('pName').value.trim(), email=$('pEmail').value.trim(), phone=$('pPhone').value.trim();
+  if(!name){ showErr('Please enter your name'); return; }
+  const btn=$('payBtn'); btn.disabled=true; btn.textContent='Please wait…';
+  const reset=()=>{ btn.disabled=false; btn.textContent='Pay {{ link.symbol }}{{ link.amount_display }}'; };
+  try{
+    const r=await fetch(`/api/public/pay/${SLUG}/create-order`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name,email,phone})});
+    const d=await r.json().catch(()=>({}));
+    if(!r.ok) throw new Error(d.error||'Could not start the payment');
+    const rzp=new Razorpay({
+      key:d.key_id, amount:d.amount, currency:d.currency, order_id:d.order_id,
+      name:'PravaahAI', description:d.description,
+      prefill:{ name, email, contact:phone },
+      theme:{ color:'#2563eb' },
+      handler: async function(resp){
+        btn.textContent='Confirming…';
+        try{
+          const v=await fetch(`/api/public/pay/${SLUG}/verify`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(resp)});
+          const vd=await v.json().catch(()=>({}));
+          if(!v.ok) throw new Error(vd.error||'Verification failed');
+          $('payView').style.display='none'; $('doneView').style.display='block';
+          $('pidBox').textContent='Payment ID: '+(vd.payment_id||resp.razorpay_payment_id);
+        }catch(e){ reset(); showErr((e.message||'Verification failed')+' — if money was deducted, it will be confirmed automatically. Payment ID: '+resp.razorpay_payment_id); }
+      },
+      modal:{ ondismiss: reset }
+    });
+    rzp.on('payment.failed', function(f){ reset(); showErr((f.error&&f.error.description)||'Payment failed. Please try again.'); });
+    rzp.open();
+  }catch(e){ reset(); showErr(e.message); }
+}
+</script>
+{% endif %}
+</body>
+</html>

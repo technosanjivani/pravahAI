@@ -5061,6 +5061,283 @@ def api_verify_payment():
 
 
 # ==================================================================
+# PAYMENT LINKS — admin creates a link (name + amount), anyone can pay via Razorpay
+# Public page:  /pay/<slug>
+# ==================================================================
+payment_links_col = db["pravah-payment-links"]
+link_payments_col = db["pravah-link-payments"]
+try:
+    payment_links_col.create_index("slug", unique=True)
+    link_payments_col.create_index("razorpay_order_id", unique=True)
+    link_payments_col.create_index([("link_id", 1), ("created_at", -1)])
+except Exception:
+    pass
+
+PAYLINK_CURRENCIES = {"INR", "USD"}
+PAYLINK_MAX_AMOUNT = 10000000
+_PAYLINK_EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+
+
+def _paylink_url(slug):
+    return public_https_url(f"/pay/{slug}")
+
+
+def _paylink_amount(raw):
+    try:
+        amt = round(float(raw), 2)
+    except (TypeError, ValueError):
+        return None
+    return amt if 1 <= amt <= PAYLINK_MAX_AMOUNT else None
+
+
+def serialize_payment_link(l):
+    return {
+        "_id": str(l["_id"]),
+        "slug": l.get("slug", ""),
+        "name": l.get("name", ""),
+        "description": l.get("description", ""),
+        "amount": float(l.get("amount", 0) or 0),
+        "currency": l.get("currency", "INR"),
+        "active": bool(l.get("active", True)),
+        "url": _paylink_url(l.get("slug", "")),
+        "paid_count": int(l.get("paid_count", 0) or 0),
+        "total_collected": round(float(l.get("total_collected", 0) or 0), 2),
+        "created_at": l["created_at"].isoformat() if l.get("created_at") else None,
+    }
+
+
+def serialize_link_payment(p):
+    return {
+        "_id": str(p["_id"]),
+        "payer_name": p.get("payer_name", ""),
+        "payer_email": p.get("payer_email", ""),
+        "payer_phone": p.get("payer_phone", ""),
+        "amount": round(float(p.get("amount", 0) or 0) / 100, 2),
+        "currency": p.get("currency", "INR"),
+        "status": p.get("status", "created"),
+        "razorpay_payment_id": p.get("razorpay_payment_id", ""),
+        "created_at": p["created_at"].isoformat() if p.get("created_at") else None,
+        "paid_at": p["paid_at"].isoformat() if p.get("paid_at") else None,
+    }
+
+
+def _mark_link_payment_paid(p, payment_id):
+    """Idempotent: counts a payment only once, even if verify + sync both run."""
+    res = link_payments_col.update_one(
+        {"_id": p["_id"], "status": {"$ne": "paid"}},
+        {"$set": {"status": "paid", "razorpay_payment_id": payment_id, "paid_at": datetime.utcnow()}},
+    )
+    if res.modified_count:
+        try:
+            payment_links_col.update_one(
+                {"_id": ObjectId(p["link_id"])},
+                {"$inc": {"paid_count": 1, "total_collected": float(p.get("amount", 0) or 0) / 100}},
+            )
+        except Exception:
+            pass
+    return bool(res.modified_count)
+
+
+def _sync_link_payment(p):
+    """If the customer paid but closed the tab before verify ran, ask Razorpay and fix it."""
+    if p.get("status") == "paid" or not razorpay_client:
+        return
+    try:
+        res = razorpay_client.order.payments(p["razorpay_order_id"])
+        for pay in (res.get("items") or []):
+            if pay.get("status") == "captured":
+                _mark_link_payment_paid(p, pay.get("id", ""))
+                break
+    except Exception:
+        pass
+
+
+# ---------------- admin API ----------------
+@app.route("/api/admin/payment-links", methods=["GET"])
+@login_required
+@admin_required
+def api_admin_list_payment_links():
+    rows = list(payment_links_col.find({}).sort("created_at", -1).limit(300))
+    return jsonify({"links": [serialize_payment_link(r) for r in rows]})
+
+
+@app.route("/api/admin/payment-links", methods=["POST"])
+@login_required
+@admin_required
+def api_admin_create_payment_link():
+    if not razorpay_client:
+        return jsonify({"error": "Razorpay keys are not configured on the server"}), 400
+    data = request.get_json(silent=True) or {}
+    name = (data.get("name") or "").strip()[:100]
+    if not name:
+        return jsonify({"error": "Name is required"}), 400
+    amount = _paylink_amount(data.get("amount"))
+    if amount is None:
+        return jsonify({"error": f"Amount must be between 1 and {PAYLINK_MAX_AMOUNT:,}"}), 400
+    currency = (data.get("currency") or "INR").upper()
+    if currency not in PAYLINK_CURRENCIES:
+        return jsonify({"error": "Currency must be INR or USD"}), 400
+
+    doc = {
+        "name": name, "description": (data.get("description") or "").strip()[:300],
+        "amount": amount, "currency": currency, "active": True,
+        "paid_count": 0, "total_collected": 0.0,
+        "created_by": session.get("user_id"), "created_at": datetime.utcnow(),
+    }
+    for _ in range(5):
+        doc["slug"] = secrets.token_urlsafe(8).replace("-", "").replace("_", "")[:10]
+        try:
+            result = payment_links_col.insert_one(doc)
+            break
+        except Exception:
+            doc.pop("_id", None)
+    else:
+        return jsonify({"error": "Could not generate a unique link, try again"}), 500
+    return jsonify({"link": serialize_payment_link(payment_links_col.find_one({"_id": result.inserted_id}))}), 201
+
+
+@app.route("/api/admin/payment-links/<link_id>", methods=["PATCH"])
+@login_required
+@admin_required
+def api_admin_update_payment_link(link_id):
+    try: oid = ObjectId(link_id)
+    except InvalidId: return jsonify({"error": "Invalid id"}), 400
+    data = request.get_json(silent=True) or {}
+    upd = {}
+    if "name" in data:
+        n = (data.get("name") or "").strip()[:100]
+        if not n:
+            return jsonify({"error": "Name cannot be empty"}), 400
+        upd["name"] = n
+    if "description" in data:
+        upd["description"] = (data.get("description") or "").strip()[:300]
+    if "amount" in data:
+        a = _paylink_amount(data.get("amount"))
+        if a is None:
+            return jsonify({"error": f"Amount must be between 1 and {PAYLINK_MAX_AMOUNT:,}"}), 400
+        upd["amount"] = a
+    if "currency" in data:
+        c = (data.get("currency") or "").upper()
+        if c not in PAYLINK_CURRENCIES:
+            return jsonify({"error": "Currency must be INR or USD"}), 400
+        upd["currency"] = c
+    if "active" in data:
+        upd["active"] = bool(data["active"])
+    if not upd:
+        return jsonify({"error": "Nothing to update"}), 400
+    if payment_links_col.update_one({"_id": oid}, {"$set": upd}).matched_count == 0:
+        return jsonify({"error": "Link not found"}), 404
+    return jsonify({"link": serialize_payment_link(payment_links_col.find_one({"_id": oid}))})
+
+
+@app.route("/api/admin/payment-links/<link_id>", methods=["DELETE"])
+@login_required
+@admin_required
+def api_admin_delete_payment_link(link_id):
+    try: oid = ObjectId(link_id)
+    except InvalidId: return jsonify({"error": "Invalid id"}), 400
+    if payment_links_col.delete_one({"_id": oid}).deleted_count == 0:
+        return jsonify({"error": "Link not found"}), 404
+    return jsonify({"deleted": True})   # payment records are kept for your accounts
+
+
+@app.route("/api/admin/payment-links/<link_id>/payments", methods=["GET"])
+@login_required
+@admin_required
+def api_admin_payment_link_payments(link_id):
+    try: ObjectId(link_id)
+    except InvalidId: return jsonify({"error": "Invalid id"}), 400
+    # fix any order that was paid but never verified (customer closed the tab)
+    for p in link_payments_col.find({"link_id": link_id, "status": "created"}).sort("created_at", -1).limit(30):
+        _sync_link_payment(p)
+    rows = list(link_payments_col.find({"link_id": link_id}).sort("created_at", -1).limit(300))
+    return jsonify({"payments": [serialize_link_payment(r) for r in rows]})
+
+
+# ---------------- public page + API (no login) ----------------
+@app.route("/pay/<slug>", methods=["GET"])
+def public_pay_link_page(slug):
+    link = payment_links_col.find_one({"slug": slug})
+    if not link:
+        return render_template("pay_link.html", link=None, state="notfound", key_id=""), 404
+    sym = "₹" if link.get("currency", "INR") == "INR" else "$"
+    view = {
+        "slug": link["slug"], "name": link.get("name", ""), "description": link.get("description", ""),
+        "currency": link.get("currency", "INR"), "symbol": sym,
+        "amount_display": f"{float(link.get('amount', 0)):,.2f}",
+    }
+    state = "ok" if link.get("active", True) else "inactive"
+    return render_template("pay_link.html", link=view, state=state, key_id=RAZORPAY_KEY_ID)
+
+
+@app.route("/api/public/pay/<slug>/create-order", methods=["POST"])
+@limiter.limit(os.getenv("RATELIMIT_PAYLINK", "30 per hour"))
+def api_public_paylink_create_order(slug):
+    if not razorpay_client:
+        return jsonify({"error": "Payments are not configured yet"}), 400
+    link = payment_links_col.find_one({"slug": slug})
+    if not link or not link.get("active", True):
+        return jsonify({"error": "This payment link is not available"}), 404
+
+    data = request.get_json(silent=True) or {}
+    name = (data.get("name") or "").strip()[:80]
+    email = (data.get("email") or "").strip().lower()[:120]
+    phone = re.sub(r"[^\d+]", "", (data.get("phone") or ""))[:20]
+    if not name:
+        return jsonify({"error": "Please enter your name"}), 400
+    if email and not _PAYLINK_EMAIL_RE.match(email):
+        return jsonify({"error": "Please enter a valid email"}), 400
+
+    amount_paise = int(round(float(link["amount"]) * 100))
+    currency = link.get("currency", "INR")
+    try:
+        rp_order = razorpay_client.order.create({
+            "amount": amount_paise, "currency": currency,
+            "receipt": "pl_" + secrets.token_hex(8),
+            "notes": {"payment_link": slug, "payer_name": name},
+        })
+    except Exception as e:
+        return jsonify({"error": f"Could not start the payment: {e}"}), 400
+
+    link_payments_col.insert_one({
+        "link_id": str(link["_id"]), "slug": slug, "link_name": link.get("name", ""),
+        "payer_name": name, "payer_email": email, "payer_phone": phone,
+        "razorpay_order_id": rp_order["id"], "amount": amount_paise, "currency": currency,
+        "status": "created", "created_at": datetime.utcnow(),
+    })
+    return jsonify({
+        "order_id": rp_order["id"], "amount": amount_paise, "currency": currency,
+        "key_id": RAZORPAY_KEY_ID, "description": link.get("name", ""),
+    })
+
+
+@app.route("/api/public/pay/<slug>/verify", methods=["POST"])
+@limiter.limit(os.getenv("RATELIMIT_PAYLINK_VERIFY", "60 per hour"))
+def api_public_paylink_verify(slug):
+    if not razorpay_client:
+        return jsonify({"error": "Payments are not configured yet"}), 400
+    data = request.get_json(silent=True) or {}
+    order_id   = data.get("razorpay_order_id", "")
+    payment_id = data.get("razorpay_payment_id", "")
+    signature  = data.get("razorpay_signature", "")
+    if not (order_id and payment_id and signature):
+        return jsonify({"error": "Missing payment details"}), 400
+
+    p = link_payments_col.find_one({"razorpay_order_id": order_id, "slug": slug})
+    if not p:
+        return jsonify({"error": "Order not found"}), 404
+    if p.get("status") == "paid":
+        return jsonify({"success": True, "payment_id": p.get("razorpay_payment_id", "")})
+
+    expected = hmac.new(RAZORPAY_KEY_SECRET.encode(), f"{order_id}|{payment_id}".encode(), hashlib.sha256).hexdigest()
+    if not hmac.compare_digest(expected, signature):
+        link_payments_col.update_one({"_id": p["_id"]}, {"$set": {"status": "signature_failed"}})
+        return jsonify({"error": "Payment verification failed"}), 400
+
+    _mark_link_payment_paid(p, payment_id)
+    return jsonify({"success": True, "payment_id": payment_id})
+
+# ==================================================================
 # DEVELOPER API  —  API key + public "add lead" endpoint
 # ==================================================================
 
