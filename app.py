@@ -6563,6 +6563,104 @@ def api_update_lead_segment(lead_id):
         return jsonify({"error": "Lead not found"}), 404
     return jsonify({"updated": True, "segment_id": segment_id})
 
+# ==================================================================
+# BULK ASSIGN LEADS -> SEGMENT  (select all / skip leads already in a segment)
+# ==================================================================
+
+def _leads_list_filter_query(args):
+    """Same filters as the My Leads page (q, segment_id, status, stage, date range), scoped to the user."""
+    query = _leads_scope_query()
+    q = (args.get("q") or "").strip()
+    segment_id = (args.get("segment_id") or "").strip()
+    status = (args.get("status") or "").strip()
+    stage = (args.get("stage") or "").strip()
+    if q:
+        q_safe = re.escape(q[:200])
+        query["$or"] = [
+            {"name": {"$regex": q_safe, "$options": "i"}},
+            {"business_name": {"$regex": q_safe, "$options": "i"}},
+            {"email": {"$regex": q_safe, "$options": "i"}},
+            {"phone": {"$regex": q_safe, "$options": "i"}},
+        ]
+    if segment_id == "__none__":
+        query["segment_id"] = {"$in": ["", None]}
+    elif segment_id:
+        query["segment_id"] = segment_id
+    if status in LEAD_STATUSES:
+        query["status"] = status
+    if stage in LEAD_STAGES:
+        query["stage"] = {"$in": ["new_lead", "", None]} if stage == "new_lead" else stage
+    return _apply_leads_date_filter(query, args)
+
+
+@app.route("/api/leads/bulk-assign-segment", methods=["POST"])
+@login_required
+def api_bulk_assign_segment():
+    """Body:
+      mode: "all" (uses filters + excluded_ids) | "ids" (uses lead_ids)
+      segment_id  OR  new_segment_name   (not needed when dry_run = true)
+      skip_in_segment: true -> leads that already belong to ANY segment are left untouched
+      dry_run: true -> only returns the counts"""
+    data = request.get_json(silent=True) or {}
+    owner_id = current_user_id()
+    skip = bool(data.get("skip_in_segment"))
+    dry = bool(data.get("dry_run"))
+
+    if data.get("mode") == "all":
+        query = _leads_list_filter_query(data.get("filters") or {})
+        excluded = [ObjectId(x) for x in (data.get("excluded_ids") or []) if isinstance(x, str) and ObjectId.is_valid(x)]
+        if excluded:
+            query["_id"] = {"$nin": excluded}
+    else:
+        ids = [ObjectId(x) for x in (data.get("lead_ids") or []) if isinstance(x, str) and ObjectId.is_valid(x)]
+        if not ids:
+            return jsonify({"error": "No leads selected"}), 400
+        query = _leads_scope_query()
+        query["_id"] = {"$in": ids}
+
+    # leads without any segment (missing field, "" or null)
+    eligible_query = dict(query)
+    eligible_query["$and"] = list(query.get("$and", [])) + [{"segment_id": {"$in": ["", None]}}]
+
+    total = leads_col.count_documents(query)
+    will_assign = leads_col.count_documents(eligible_query) if skip else total
+    skipped = total - will_assign
+
+    if dry:
+        return jsonify({"total": total, "will_assign": will_assign, "skipped": skipped})
+
+    seg_id = (data.get("segment_id") or "").strip()
+    new_name = (data.get("new_segment_name") or "").strip()[:80]
+    seg_name, created = "", False
+    if new_name:
+        seg = segments_col.find_one({
+            "owner_id": owner_id,
+            "name": {"$regex": f"^{re.escape(new_name)}$", "$options": "i"},
+        })
+        if not seg:
+            new_id = segments_col.insert_one({"owner_id": owner_id, "name": new_name, "created_at": datetime.utcnow()}).inserted_id
+            seg = {"_id": new_id, "name": new_name}
+            created = True
+        seg_id, seg_name = str(seg["_id"]), seg.get("name", new_name)
+    elif seg_id:
+        try:
+            seg = segments_col.find_one({"_id": ObjectId(seg_id), "owner_id": owner_id})
+        except InvalidId:
+            seg = None
+        if not seg:
+            return jsonify({"error": "Segment not found"}), 400
+        seg_name = seg.get("name", "")
+    else:
+        return jsonify({"error": "Choose a segment or enter a new segment name"}), 400
+
+    res = leads_col.update_many(
+        eligible_query if skip else query,
+        {"$set": {"segment_id": seg_id, "updated_at": datetime.utcnow()}},
+    )
+    return jsonify({
+        "assigned": res.matched_count, "skipped": skipped, "total": total,
+        "segment_id": seg_id, "segment_name": seg_name, "segment_created": created,
+    })
 
 @app.route("/api/leads/<lead_id>/ai-toggle", methods=["PATCH"])
 @login_required
