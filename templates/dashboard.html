@@ -2616,11 +2616,12 @@ body.nav-collapsed .collapse-btn svg { transform: rotate(180deg); }
               <div id="mes-details" style="display:none;margin:8px 0 14px;max-width:560px;"></div>
 
               <div class="settings-actions" style="flex-wrap:wrap;">
-                <button class="btn btn-primary btn-sm" id="mes-connect-btn" onclick="mesConnect()">📘 Continue with Facebook</button>
+                <button class="btn btn-primary btn-sm" id="mes-connect-btn" onclick="mesConnect('new')">📘 Connect new number</button>
+                <button class="btn btn-wa btn-sm" id="mes-coex-btn" onclick="mesConnect('coex')">📱 Connect my existing WhatsApp Business app number (Coexistence)</button>
                 <button class="btn btn-ghost btn-sm" id="mes-refresh-btn" onclick="mesLoad(true, true)" style="display:none;">🔌 Refresh status</button>
                 <button class="btn btn-danger btn-sm" id="mes-disconnect-btn" onclick="mesDisconnect()" style="display:none;">⏏ Disconnect</button>
               </div>
-              <div class="ev-hint" style="margin-top:8px;">A Facebook window opens. Log in, choose or create your WhatsApp Business Account and phone number, and approve the permissions. You'll come back here automatically.</div>
+              <div class="ev-hint" style="margin-top:8px;"><b>Connect new number:</b> a Facebook window opens, you choose or create a WhatsApp Business Account and number. <br><b>Coexistence:</b> keep using the same number in your <u>WhatsApp Business app</u> on your phone AND through PravaahAI. Facebook shows a QR code, and you scan it from WhatsApp Business app → Settings → Linked devices. Needs the latest WhatsApp Business app (not normal WhatsApp).</div>
 
               <div id="mes-connected-box" style="display:none;">
                 <div class="st-section">
@@ -10988,7 +10989,7 @@ notifStart();
 /* ════════════════════════════════════════════════
    META EMBEDDED SIGNUP  (Settings → Meta Embedded Signup)
 ════════════════════════════════════════════════ */
-const MES = { cfg: null, st: null, sdk: false, sdkLoading: false, code: "", session: null, posting: false, timer: null };
+const MES = { cfg: null, st: null, sdk: false, sdkLoading: false, code: "", session: null, posting: false, timer: null, mode: "new" };
 const mesEl = id => document.getElementById(id);
 
 async function mesOnEnter() {
@@ -11012,17 +11013,19 @@ function mesRender() {
   if (!c.ready) nr.textContent = "Embedded Signup is not configured on the server yet. Missing in .env: " + ((c.missing || []).join(", ") || "—");
 
   mesEl("mes-connect-btn").disabled = !c.ready;
-  mesEl("mes-connect-btn").textContent = s.connected ? "🔄 Connect a different number" : "📘 Continue with Facebook";
+  mesEl("mes-coex-btn").disabled = !c.ready;
+  mesEl("mes-connect-btn").textContent = s.connected ? "🔄 Connect a different number" : "📘 Connect new number";
   mesEl("mes-refresh-btn").style.display = s.connected ? "inline-flex" : "none";
   mesEl("mes-disconnect-btn").style.display = s.connected ? "inline-flex" : "none";
   mesEl("mes-connected-box").style.display = s.connected ? "block" : "none";
 
   if (s.connected) {
-    setStatus("mes-status", "ok", `Connected · ${s.display_phone || ""}${s.verified_name ? " · " + s.verified_name : ""}${s.quality ? " · quality " + s.quality : ""}`);
+    setStatus("mes-status", "ok", `Connected${s.coexistence ? " (Coexistence)" : ""} · ${s.display_phone || ""}${s.verified_name ? " · " + s.verified_name : ""}${s.quality ? " · quality " + s.quality : ""}`);
     const rows = [
       ["Phone", s.display_phone], ["Business name", s.verified_name], ["Quality rating", s.quality],
       ["WABA ID", s.waba_id], ["Phone Number ID", s.phone_number_id], ["Connected on", ldFmt(s.connected_at)],
-      ["Registration", s.register_note ? "⚠️ " + s.register_note : "✓ Registered for Cloud API"],
+      ["Mode", s.coexistence ? "📱 Coexistence: also usable in the WhatsApp Business app" : "Cloud API only"],
+      ["Registration", s.coexistence ? "✓ Number stays active in your WhatsApp Business app" : (s.register_note ? "⚠️ " + s.register_note : "✓ Registered for Cloud API")],
     ].filter(r => r[1]);
     mesEl("mes-details").style.display = "block";
     mesEl("mes-details").innerHTML = rows.map(r => `<div class="ld-kv"><span>${r[0]}</span><span>${esc(r[1])}</span></div>`).join("");
@@ -11080,6 +11083,7 @@ window.addEventListener("message", (event) => {
   if (typeof data === "string") { try { data = JSON.parse(data); } catch (e) { return; } }
   if (!data || data.type !== "WA_EMBEDDED_SIGNUP") return;
   if (String(data.event || "").startsWith("FINISH")) {
+    if (data.event === "FINISH_WHATSAPP_BUSINESS_APP_ONBOARDING") MES.mode = "coex";
     MES.session = data.data || {};
     mesTryComplete();
   } else if (data.event === "CANCEL") {
@@ -11092,15 +11096,17 @@ window.addEventListener("message", (event) => {
 });
 
 function mesBusy(on) {
-  const b = mesEl("mes-connect-btn"); if (!b) return;
+  const b = mesEl("mes-connect-btn"), cx = mesEl("mes-coex-btn"); if (!b) return;
   b.disabled = on || !(MES.cfg && MES.cfg.ready);
+  if (cx) cx.disabled = b.disabled;
   if (on) b.textContent = "Waiting for Facebook…";
   else mesRender();
 }
 
-function mesConnect() {
+function mesConnect(mode) {
   if (!MES.cfg || !MES.cfg.ready) { showToast("Embedded Signup is not configured on the server.", "error"); return; }
-  if (!MES.sdk || !window.FB) { mesLoadSdk(); showToast("Facebook is still loading — try again in a second.", "error"); return; }
+  if (!MES.sdk || !window.FB) { mesLoadSdk(); showToast("Facebook is still loading, try again in a second.", "error"); return; }
+  MES.mode = mode === "coex" ? "coex" : "new";
   MES.code = ""; MES.session = null; MES.posting = false;
   mesBusy(true);
   FB.login(function (response) {            // must stay a plain (non-async) function
@@ -11117,7 +11123,11 @@ function mesConnect() {
     config_id: MES.cfg.config_id,
     response_type: "code",
     override_default_response_type: true,
-    extras: { setup: {}, featureType: "", sessionInfoVersion: "3" },
+    extras: {
+      setup: {},
+      featureType: MES.mode === "coex" ? "whatsapp_business_app_onboarding" : "",
+      sessionInfoVersion: "3",
+    },
   });
 }
 
@@ -11130,6 +11140,7 @@ async function mesTryComplete(force) {
   try {
     const d = await evApi("/api/meta-es/complete", { method: "POST", body: JSON.stringify({
       code, waba_id: s.waba_id || "", phone_number_id: s.phone_number_id || "", business_id: s.business_id || "",
+      coexistence: MES.mode === "coex",
     })});
     showToast("WhatsApp connected ✓ — turn on 'active sender' below to start using it.", "success");
     if (d.register_note) showToast("Connected, but registration said: " + d.register_note, "error");

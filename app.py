@@ -10965,6 +10965,10 @@ def _process_incoming_wirebase(owner_id: str, phone_raw: str, text: str, push_na
             return
         if lead.get("ai_disabled"):
             return
+        _hr = lead.get("human_replied_at")          # coexistence: owner answered from the WhatsApp Business app
+        if _hr and (datetime.utcnow() - _hr) < timedelta(minutes=COEX_AI_PAUSE_MIN):
+            log("WIREBASE-INBOUND", f"owner {owner_id}: owner replied from the app recently, AI stays quiet")
+            return
         if not get_plan_status(owner)["active"]:
             log("WIREBASE-INBOUND", f"owner {owner_id}: plan inactive/expired, skipping AI auto-reply")
             return
@@ -11692,6 +11696,34 @@ def _handle_meta_template_status(owner_id, v):
     send_push_notification(owner_id, f"📋 Template {name}: {ev}", reason or "Meta updated your template status.",
                            url="/dashboard", tag="pravaah-meta-tpl")
 
+def _handle_meta_echoes(owner_id, v):
+    """Coexistence: a message the owner typed in the WhatsApp Business APP arrives here.
+    It is saved as an outgoing message in the lead's thread and the AI bot is paused for that lead for a while."""
+    try:
+        for m in (v.get("message_echoes") or []):
+            wamid = m.get("id", "")
+            to = (m.get("to") or "").strip()
+            if not to or (wamid and not _meta_first_time(wamid)):
+                continue
+            lead = _find_lead_by_phone_fast(owner_id, to)
+            if not lead:
+                continue                      # only conversations with existing leads are shown in the CRM
+            try:
+                when = datetime.utcfromtimestamp(int(m.get("timestamp")))
+            except (TypeError, ValueError):
+                when = datetime.utcnow()
+            lead_id = str(lead["_id"])
+            text = _meta_message_text(m) or f"[{m.get('type', 'message')}]"
+            messages_col.insert_one({
+                "owner_id": owner_id, "lead_id": lead_id, "direction": "out", "channel": "meta",
+                "text": text, "from_app": True, "created_at": when,
+            })
+            leads_col.update_one({"_id": lead["_id"]}, {"$set": {
+                "human_replied_at": datetime.utcnow(), "updated_at": datetime.utcnow()}})
+            trim_message_history(owner_id, lead_id, keep=10)
+    except Exception as e:
+        log("META-ECHO", f"owner {owner_id}: {e}")
+
 
 def _handle_meta_payload(owner_id, payload):
     """Background: inbound Meta events -> same pipeline as Wirebase (save, score, assign, AI reply)."""
@@ -11703,6 +11735,11 @@ def _handle_meta_payload(owner_id, payload):
                 if ch.get("field") == "message_template_status_update":
                     _handle_meta_template_status(owner_id, ch.get("value") or {})
                     continue
+                if ch.get("field") == "smb_message_echoes":
+                    _handle_meta_echoes(owner_id, ch.get("value") or {})
+                    continue
+                if ch.get("field") in ("history", "smb_app_state_sync"):
+                    continue                  # chat-history / contacts sync from the Business app (not stored)
                 if ch.get("field") != "messages" or not _is_meta:
                     continue
                 v = ch.get("value") or {}
@@ -12062,6 +12099,8 @@ META_ES_APP_ID       = os.getenv("META_APP_ID", "").strip()
 META_ES_APP_SECRET   = os.getenv("META_APP_SECRET", "").strip()
 META_ES_CONFIG_ID    = os.getenv("META_ES_CONFIG_ID", "").strip()
 META_ES_VERIFY_TOKEN = os.getenv("META_ES_VERIFY_TOKEN", "").strip()
+META_ES_SYNC_HISTORY = os.getenv("META_ES_SYNC_HISTORY", "0") == "1"   # coexistence: request contacts + chat history (must be done within 24h of onboarding)
+COEX_AI_PAUSE_MIN    = int(os.getenv("COEX_AI_PAUSE_MIN", "120"))      # minutes AI stays quiet after the owner answered from the WhatsApp Business app
 meta_deletions_col   = db["pravah-meta-deletions"]
 
 # ============================================================
@@ -12167,6 +12206,7 @@ def _es_public(u):
         "business_id": es.get("meta_business_id", ""),
         "display_phone": es.get("display_phone", ""), "verified_name": es.get("verified_name", ""),
         "quality": es.get("quality", ""), "register_note": es.get("register_note", ""),
+        "coexistence": bool(es.get("coexistence")),
         "connected_at": es["connected_at"].isoformat() if es.get("connected_at") else None,
         "templates": es.get("meta_templates") or [],
         "templates_synced_at": es["meta_templates_at"].isoformat() if es.get("meta_templates_at") else None,
@@ -12222,6 +12262,7 @@ def api_meta_es_complete():
     data = request.get_json(silent=True) or {}
     code = (data.get("code") or "").strip()
     waba_id, pid, business_id = _es_digits(data.get("waba_id")), _es_digits(data.get("phone_number_id")), _es_digits(data.get("business_id"))
+    coexistence = bool(data.get("coexistence"))
     if not code:
         return jsonify({"error": "Facebook did not return an authorization code. Please try again."}), 400
 
@@ -12229,8 +12270,12 @@ def api_meta_es_complete():
     if not token:
         return jsonify({"error": f"Could not finish the Facebook login: {err}"}), 400
     if not (waba_id and pid):
-        d_waba, d_pid = _es_discover(token)
-        waba_id, pid = waba_id or d_waba, pid or d_pid
+        for _try in range(4 if coexistence else 1):
+            d_waba, d_pid = _es_discover(token)
+            waba_id, pid = waba_id or d_waba, pid or d_pid
+            if waba_id and pid:
+                break
+            time.sleep(3)
     if not waba_id or not pid:
         return jsonify({"error": "Meta did not return your WhatsApp Business Account / phone number. Please run the signup again and finish every step."}), 400
 
@@ -12244,9 +12289,23 @@ def api_meta_es_complete():
     if not sub["success"]:
         return jsonify({"error": f"Could not subscribe to your WhatsApp account: {sub['error']}"}), 400
 
-    pin = "".join(secrets.choice(string.digits) for _ in range(6))
-    reg = meta_call(creds, "POST", f"{pid}/register", json={"messaging_product": "whatsapp", "pin": pin})
-    register_note = "" if reg["success"] else reg["error"]                 # non-fatal (already registered / coexistence)
+    pin, register_note, sync_note = "", "", ""
+    if coexistence:
+        # the number is already active in the WhatsApp Business app -> NEVER call /register
+        if META_ES_SYNC_HISTORY:
+            _notes = []
+            for _st in ("smb_app_state_sync", "history"):
+                _r = meta_call(creds, "POST", f"{pid}/smb_app_data", json={"messaging_product": "whatsapp", "sync_type": _st})
+                if not _r["success"]:
+                    _notes.append(f"{_st}: {_r['error']}")
+            sync_note = " | ".join(_notes)
+    else:
+        _pin = "".join(secrets.choice(string.digits) for _ in range(6))
+        reg = meta_call(creds, "POST", f"{pid}/register", json={"messaging_product": "whatsapp", "pin": _pin})
+        if reg["success"]:
+            pin = _pin
+        else:
+            register_note = reg["error"]                                   # non-fatal (already registered)
 
     info = meta_call(creds, "GET", pid, params={"fields": "display_phone_number,verified_name,quality_rating"})
     d = info["data"] if info["success"] else {}
@@ -12258,7 +12317,7 @@ def api_meta_es_complete():
         "meta_waba_id": waba_id, "meta_phone_number_id": pid, "meta_business_id": business_id,
         "display_phone": d.get("display_phone_number", ""), "verified_name": d.get("verified_name", ""),
         "quality": d.get("quality_rating", ""),
-        "pin": pin if reg["success"] else "", "register_note": register_note,
+        "pin": pin, "register_note": register_note, "sync_note": sync_note, "coexistence": coexistence,
         "meta_templates": templates or [], "meta_templates_at": datetime.utcnow(),
         "connected_at": datetime.utcnow(),
     }
