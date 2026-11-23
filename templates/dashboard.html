@@ -1118,6 +1118,68 @@ body.nav-collapsed .collapse-btn svg { transform: rotate(180deg); }
   .btn,.form-input,.status-select{min-height:40px}
 }
 
+/* ═══ META EMBEDDED SIGNUP — premium ═══ */
+.mes-hero{position:relative;overflow:hidden;display:flex;align-items:center;gap:16px;flex-wrap:wrap;padding:22px 24px;border-radius:20px;margin-bottom:18px;color:#fff;background:linear-gradient(135deg,#0b1e3d 0%,#1e3a8a 55%,#2563eb 100%);box-shadow:0 18px 40px rgba(30,58,138,.28)}
+.mes-hero::before{content:'';position:absolute;right:-60px;top:-90px;width:320px;height:320px;border-radius:50%;background:radial-gradient(circle,rgba(56,189,248,.45),transparent 65%);pointer-events:none}
+.mes-hero::after{content:'';position:absolute;left:-40px;bottom:-110px;width:260px;height:260px;border-radius:50%;background:radial-gradient(circle,rgba(255,255,255,.12),transparent 65%);pointer-events:none}
+.mes-hero > *{position:relative;z-index:1}
+.mes-hero-ic{width:54px;height:54px;border-radius:16px;display:grid;place-items:center;flex-shrink:0;background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.24);backdrop-filter:blur(8px)}
+.mes-hero-ic svg{width:26px;height:26px;fill:none;stroke:#fff;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.mes-hero-txt{flex:1;min-width:220px}
+.mes-hero .st-title{color:#fff;font-size:19px;letter-spacing:-.2px}
+.mes-hero .st-sub{color:rgba(255,255,255,.78);margin:5px 0 0;max-width:600px;line-height:1.55}
+.mes-pill{display:inline-flex;align-items:center;gap:9px;padding:8px 15px;border-radius:99px;background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.26);backdrop-filter:blur(8px);font-size:12.5px;font-weight:700;color:#fff;white-space:nowrap}
+.mes-pill .status-dot.ok{background:#4ade80;box-shadow:0 0 0 4px rgba(74,222,128,.28)}
+.mes-pill .status-dot.off{background:#cbd5e1}
+.mes-pill .status-dot.error{background:#f87171}
+
+.mes-empty{border:1px solid var(--border);border-radius:20px;padding:26px;background:linear-gradient(160deg,#ffffff 0%,#f1f7ff 100%);box-shadow:var(--shadow-sm)}
+.mes-empty h3{font-family:'Space Grotesk',sans-serif;font-size:17px;font-weight:700;color:var(--text-h);letter-spacing:-.2px}
+.mes-empty > p{font-size:13px;color:var(--text-b);margin-top:6px;line-height:1.6;max-width:620px}
+.mes-chips{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0 4px}
+.mes-chip{display:inline-flex;align-items:center;gap:6px;font-size:11.5px;font-weight:700;padding:5px 12px;border-radius:99px;background:rgba(37,99,235,.08);color:var(--accent-1);border:1px solid rgba(37,99,235,.16)}
+.mes-steps{list-style:none;display:grid;gap:12px;margin:18px 0 22px;counter-reset:mes}
+.mes-steps li{display:flex;gap:13px;align-items:flex-start;font-size:13px;color:var(--text-b);line-height:1.55}
+.mes-steps li b{color:var(--text-h)}
+.mes-steps li::before{counter-increment:mes;content:counter(mes);flex-shrink:0;width:26px;height:26px;border-radius:50%;background:var(--accent-grad);color:#fff;font-size:12px;font-weight:700;display:grid;place-items:center;box-shadow:0 4px 10px rgba(37,99,235,.3)}
+
+/* the green Coexistence button */
+.mes-cta{display:inline-flex;align-items:center;gap:14px;padding:12px 24px 12px 12px;border:none;border-radius:16px;cursor:pointer;font-family:inherit;color:#fff;text-align:left;
+  background:linear-gradient(135deg,#34d399 0%,#16a34a 55%,#15803d 100%);
+  box-shadow:0 12px 26px rgba(22,163,74,.32),inset 0 1px 0 rgba(255,255,255,.28);
+  transition:transform .2s cubic-bezier(.34,1.56,.64,1),box-shadow .2s,filter .2s}
+.mes-cta:hover{transform:translateY(-2px);box-shadow:0 16px 32px rgba(22,163,74,.4),inset 0 1px 0 rgba(255,255,255,.28)}
+.mes-cta:active{transform:scale(.98)}
+.mes-cta[disabled]{opacity:.55;cursor:not-allowed;transform:none;filter:grayscale(.35);box-shadow:none}
+.mes-cta-ic{width:44px;height:44px;border-radius:13px;background:rgba(255,255,255,.2);border:1px solid rgba(255,255,255,.28);display:grid;place-items:center;flex-shrink:0}
+.mes-cta-ic svg{width:22px;height:22px;fill:none;stroke:#fff;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+.mes-cta b{display:block;font-size:14.5px;font-weight:700;line-height:1.25;letter-spacing:-.1px}
+.mes-cta small{display:block;font-size:11.5px;font-weight:500;opacity:.9;margin-top:3px}
+.mes-note{font-size:11.5px;color:var(--text-dim);margin-top:14px;line-height:1.6}
+
+/* connected state */
+.mes-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px;margin-bottom:16px}
+.mes-tile{min-width:0;border:1px solid var(--border);border-radius:14px;padding:14px 16px;background:var(--bg-card);box-shadow:var(--shadow-sm);transition:transform .2s,box-shadow .2s}
+.mes-tile:hover{transform:translateY(-2px);box-shadow:var(--shadow-md)}
+.mes-tile span{display:block;font-size:10.5px;text-transform:uppercase;letter-spacing:.08em;font-weight:700;color:var(--text-dim)}
+.mes-tile b{display:block;margin-top:6px;font-size:14px;font-weight:700;color:var(--text-h);word-break:break-word}
+.mes-tile.wide{grid-column:1/-1}
+.mes-actions{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.mes-hint{font-size:11.5px;color:var(--text-dim);margin-top:10px;line-height:1.6}
+.mes-active{display:flex;align-items:center;gap:16px;padding:16px 18px;border-radius:16px;border:1px solid rgba(37,99,235,.22);background:linear-gradient(135deg,rgba(56,189,248,.10),rgba(37,99,235,.07))}
+.mes-active-txt{flex:1;min-width:0}
+.mes-active-txt b{display:block;font-size:13.5px;color:var(--text-h)}
+.mes-active-txt span{display:block;font-size:12px;color:var(--text-b);margin-top:3px;line-height:1.55}
+
+@media (max-width:640px){
+  .mes-hero{padding:18px;border-radius:16px}
+  .mes-pill{margin-top:2px}
+  .mes-empty{padding:18px}
+  .mes-cta{width:100%}
+  .mes-actions .btn{flex:1;justify-content:center}
+  .mes-active{align-items:flex-start}
+}
+
 </style>
 </head>
 <body>
@@ -2608,27 +2670,69 @@ body.nav-collapsed .collapse-btn svg { transform: rotate(180deg); }
           <!-- ── Meta Embedded Signup (Tech Provider) ── -->
           <div class="st-pane" id="st-pane-metaes">
             <div class="st-panel">
-              <div class="st-title">Meta Embedded Signup</div>
-              <div class="st-sub">Connect your WhatsApp Business number with Facebook — no tokens or IDs to copy. This is separate from "Meta WhatsApp Cloud API" and "1-Click (QR)" in WhatsApp Integration, which keep working as before.</div>
 
-              <div class="ev-danger-box" id="mes-notready" style="display:none;margin-bottom:12px;font-size:12.5px;"></div>
-              <div class="integration-status" id="mes-status"><span class="status-dot off"></span> <span>Not connected</span></div>
-              <div id="mes-details" style="display:none;margin:8px 0 14px;max-width:560px;"></div>
-
-              <div class="settings-actions" style="flex-wrap:wrap;">
-                <button class="btn btn-primary btn-sm" id="mes-connect-btn" onclick="mesConnect('new')">📘 Connect new number</button>
-                <button class="btn btn-wa btn-sm" id="mes-coex-btn" onclick="mesConnect('coex')">📱 Connect my existing WhatsApp Business app number (Coexistence)</button>
-                <button class="btn btn-ghost btn-sm" id="mes-refresh-btn" onclick="mesLoad(true, true)" style="display:none;">🔌 Refresh status</button>
-                <button class="btn btn-danger btn-sm" id="mes-disconnect-btn" onclick="mesDisconnect()" style="display:none;">⏏ Disconnect</button>
+              <div class="mes-hero">
+                <div class="mes-hero-ic"><svg viewBox="0 0 24 24"><path d="M18 2h-3a5 5 0 0 0-5 5v3H7v4h3v8h4v-8h3l1-4h-4V7a1 1 0 0 1 1-1h3z"/></svg></div>
+                <div class="mes-hero-txt">
+                  <div class="st-title">Meta Embedded Signup</div>
+                  <div class="st-sub">Connect your WhatsApp Business number with Facebook — no tokens or IDs to copy. Works separately from "Meta WhatsApp Cloud API" and "1-Click (QR)", which keep working as before.</div>
+                </div>
+                <div class="mes-pill" id="mes-status"><span class="status-dot off"></span> <span>Not connected</span></div>
               </div>
-              <div class="ev-hint" style="margin-top:8px;"><b>Connect new number:</b> a Facebook window opens, you choose or create a WhatsApp Business Account and number. <br><b>Coexistence:</b> keep using the same number in your <u>WhatsApp Business app</u> on your phone AND through PravaahAI. Facebook shows a QR code, and you scan it from WhatsApp Business app → Settings → Linked devices. Needs the latest WhatsApp Business app (not normal WhatsApp).</div>
+
+              <div class="ev-danger-box" id="mes-notready" style="display:none;margin-bottom:14px;font-size:12.5px;"></div>
+
+              <!-- shown ONLY before connecting -->
+              <div class="mes-empty" id="mes-empty">
+                <h3>Connect your WhatsApp Business app number</h3>
+                <p>Keep using the same number in your WhatsApp Business app on your phone <b>and</b> through PravaahAI at the same time (Coexistence).</p>
+                <div class="mes-chips">
+                  <span class="mes-chip">✓ No tokens or IDs</span>
+                  <span class="mes-chip">✓ Number stays on your phone</span>
+                  <span class="mes-chip">✓ Ready in about a minute</span>
+                </div>
+                <ol class="mes-steps">
+                  <li><span>Click the button below — a <b>Facebook window</b> opens.</span></li>
+                  <li><span>Log in and choose your <b>WhatsApp Business Account</b> and number.</span></li>
+                  <li><span>Scan the QR code from <b>WhatsApp Business app → Settings → Linked devices</b>.</span></li>
+                </ol>
+                <button class="mes-cta" id="mes-coex-btn" onclick="mesConnect('coex')">
+                  <span class="mes-cta-ic"><svg viewBox="0 0 24 24"><rect x="7" y="2" width="10" height="20" rx="2.5"/><path d="M11 18h2"/></svg></span>
+                  <span><b>Connect WhatsApp Business app</b><small>Coexistence · keep using your phone app</small></span>
+                </button>
+                <div class="mes-note">Needs the latest <b>WhatsApp Business app</b> (not regular WhatsApp) on your phone.</div>
+              </div>
+
+              <!-- shown ONLY after connecting -->
+              <div id="mes-details" class="mes-grid" style="display:none;"></div>
+
+              <div id="mes-actions-wrap" style="display:none;">
+                <div class="mes-actions">
+                  <button class="btn btn-primary" id="mes-connect-btn" onclick="mesConnect('new')">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 1l4 4-4 4"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><path d="M7 23l-4-4 4-4"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg>
+                    <span id="mes-connect-lbl">Connect a different number</span>
+                  </button>
+                  <button class="btn btn-ghost" id="mes-refresh-btn" onclick="mesLoad(true, true)">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+                    Refresh status
+                  </button>
+                  <button class="btn btn-danger" id="mes-disconnect-btn" onclick="mesDisconnect()">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18.36 6.64a9 9 0 1 1-12.73 0"/><line x1="12" y1="2" x2="12" y2="12"/></svg>
+                    Disconnect
+                  </button>
+                </div>
+                <div class="mes-hint"><b>Connect a different number</b> opens the Facebook window again so you can pick another WhatsApp Business Account and number.</div>
+              </div>
 
               <div id="mes-connected-box" style="display:none;">
                 <div class="st-section">
-                  <label class="ev-check-card" style="max-width:560px;">
-                    <input type="checkbox" id="mes-active-toggle" onchange="mesSetActive(this.checked)">
-                    <span><b>Use this connection as the active WhatsApp sender</b><span class="ev-hint">When ON, campaigns, AI replies, inbox chat and reminders are sent from this number, and inbound messages arrive through it. Turning it OFF returns to your previous sender.</span></span>
-                  </label>
+                  <div class="mes-active">
+                    <div class="mes-active-txt">
+                      <b>Use this connection as the active WhatsApp sender</b>
+                      <span>When ON, campaigns, AI replies, inbox chat and reminders are sent from this number, and inbound messages arrive through it. Turning it OFF returns to your previous sender.</span>
+                    </div>
+                    <label class="switch"><input type="checkbox" id="mes-active-toggle" onchange="mesSetActive(this.checked)"><span class="switch-track"><span class="switch-thumb"></span></span></label>
+                  </div>
                 </div>
 
                 <div class="st-section">
@@ -11012,23 +11116,28 @@ function mesRender() {
   nr.style.display = c.ready ? "none" : "block";
   if (!c.ready) nr.textContent = "Embedded Signup is not configured on the server yet. Missing in .env: " + ((c.missing || []).join(", ") || "—");
 
+  // buttons: green Coexistence button only BEFORE connecting, "Connect a different number" only AFTER
+  const cx = mesEl("mes-coex-btn");
+  cx.disabled = !c.ready;
+  cx.querySelector("b").textContent = "Connect WhatsApp Business app";
   mesEl("mes-connect-btn").disabled = !c.ready;
-  mesEl("mes-coex-btn").disabled = !c.ready;
-  mesEl("mes-connect-btn").textContent = s.connected ? "🔄 Connect a different number" : "📘 Connect new number";
-  mesEl("mes-refresh-btn").style.display = s.connected ? "inline-flex" : "none";
-  mesEl("mes-disconnect-btn").style.display = s.connected ? "inline-flex" : "none";
+  mesEl("mes-connect-lbl").textContent = "Connect a different number";
+
+  mesEl("mes-empty").style.display = s.connected ? "none" : "block";
+  mesEl("mes-actions-wrap").style.display = s.connected ? "block" : "none";
   mesEl("mes-connected-box").style.display = s.connected ? "block" : "none";
 
   if (s.connected) {
-    setStatus("mes-status", "ok", `Connected${s.coexistence ? " (Coexistence)" : ""} · ${s.display_phone || ""}${s.verified_name ? " · " + s.verified_name : ""}${s.quality ? " · quality " + s.quality : ""}`);
-    const rows = [
+    setStatus("mes-status", "ok", "Connected" + (s.coexistence ? " · Coexistence" : ""));
+    const tiles = [
       ["Phone", s.display_phone], ["Business name", s.verified_name], ["Quality rating", s.quality],
-      ["WABA ID", s.waba_id], ["Phone Number ID", s.phone_number_id], ["Connected on", ldFmt(s.connected_at)],
-      ["Mode", s.coexistence ? "📱 Coexistence: also usable in the WhatsApp Business app" : "Cloud API only"],
-      ["Registration", s.coexistence ? "✓ Number stays active in your WhatsApp Business app" : (s.register_note ? "⚠️ " + s.register_note : "✓ Registered for Cloud API")],
+      ["Connected on", ldFmt(s.connected_at)], ["WABA ID", s.waba_id], ["Phone Number ID", s.phone_number_id],
+      ["Mode", s.coexistence ? "Coexistence — also usable in the WhatsApp Business app" : "Cloud API only", true],
+      ["Registration", s.coexistence ? "✓ Number stays active in your WhatsApp Business app" : (s.register_note ? "⚠️ " + s.register_note : "✓ Registered for Cloud API"), true],
     ].filter(r => r[1]);
-    mesEl("mes-details").style.display = "block";
-    mesEl("mes-details").innerHTML = rows.map(r => `<div class="ld-kv"><span>${r[0]}</span><span>${esc(r[1])}</span></div>`).join("");
+    const det = mesEl("mes-details");
+    det.style.display = "grid";
+    det.innerHTML = tiles.map(r => `<div class="mes-tile ${r[2] ? "wide" : ""}"><span>${esc(r[0])}</span><b>${esc(r[1])}</b></div>`).join("");
     mesEl("mes-active-toggle").checked = !!s.active;
   } else {
     setStatus("mes-status", "off", "Not connected");
@@ -11096,11 +11205,15 @@ window.addEventListener("message", (event) => {
 });
 
 function mesBusy(on) {
-  const b = mesEl("mes-connect-btn"), cx = mesEl("mes-coex-btn"); if (!b) return;
-  b.disabled = on || !(MES.cfg && MES.cfg.ready);
-  if (cx) cx.disabled = b.disabled;
-  if (on) b.textContent = "Waiting for Facebook…";
-  else mesRender();
+  const b = mesEl("mes-connect-btn"), cx = mesEl("mes-coex-btn"); if (!b || !cx) return;
+  const off = on || !(MES.cfg && MES.cfg.ready);
+  b.disabled = off; cx.disabled = off;
+  if (on) {
+    cx.querySelector("b").textContent = "Waiting for Facebook…";
+    mesEl("mes-connect-lbl").textContent = "Waiting for Facebook…";
+  } else {
+    mesRender();
+  }
 }
 
 function mesConnect(mode) {
