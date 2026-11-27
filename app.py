@@ -4475,7 +4475,7 @@ def dashboard():
     user = users_col.find_one({"_id": ObjectId(current_user_id())})
     if not user:
         session.clear(); return redirect("/login")
-    return render_template("dashboard.html", user=user, role=session.get("role", "owner"), display_name=session.get("username"))
+    return render_template("dashboard.themed.html", user=user, role=session.get("role", "owner"), display_name=session.get("username"))
 
 
 @app.route("/leads/scrape")
@@ -6591,6 +6591,45 @@ def _leads_list_filter_query(args):
     if stage in LEAD_STAGES:
         query["stage"] = {"$in": ["new_lead", "", None]} if stage == "new_lead" else stage
     return _apply_leads_date_filter(query, args)
+
+
+@app.route("/api/leads/pipeline", methods=["GET"])
+@login_required
+def api_leads_pipeline():
+    """Counts per stage x status for the My Leads pipeline + stat cards.
+    Uses the same filters as the list (segment / search / date) but ignores status & stage."""
+    args = {k: v for k, v in request.args.items() if k not in ("status", "stage")}
+    query = _leads_list_filter_query(args)
+
+    stages = {s: {"key": s, "count": 0, "hot": 0, "warm": 0, "cold": 0, "pending": 0} for s in LEAD_STAGES}
+    by_status = {"hot": 0, "warm": 0, "cold": 0, "pending": 0, "abusive": 0}
+    total = 0
+    for row in leads_col.aggregate([
+        {"$match": query},
+        {"$group": {"_id": {"stage": "$stage", "status": "$status"}, "n": {"$sum": 1}}},
+    ]):
+        stg = (row["_id"] or {}).get("stage")
+        st = (row["_id"] or {}).get("status") or "pending"
+        if stg not in stages:
+            stg = "new_lead"                       # empty stage = New Lead (same rule as the list filter)
+        if st not in by_status:
+            st = "pending"
+        n = row["n"]
+        total += n
+        by_status[st] += n
+        stages[stg]["count"] += n
+        if st != "abusive":
+            stages[stg][st] += n
+
+    t_start, t_end = _ist_range_utc("today")
+    new_today = leads_col.count_documents({"$and": [query, {"created_at": {"$gte": t_start, "$lt": t_end}}]})
+
+    return jsonify({
+        "total": total,
+        "new_today": new_today,
+        "by_status": by_status,
+        "stages": [stages[s] for s in LEAD_STAGES],
+    })
 
 
 @app.route("/api/leads/bulk-assign-segment", methods=["POST"])
@@ -13002,6 +13041,157 @@ def api_dashboard_stats():
         "agents_total": len(agents_all),
     })
 
+# ==================================================================
+# DASHBOARD OVERVIEW  (charts / tables for the new dashboard UI)
+# GET /api/dashboard/overview?range=today|week|month|all
+# ==================================================================
+_LEAD_SOURCE_LABELS = {
+    "manual": "Added manually", "import": "Imported files", "api": "API",
+    "api_call": "API", "api_manual_call": "API", "wirebase": "WhatsApp",
+    "web_widget": "Web widget", "dialer": "Dialer", "inbound_call": "Incoming calls",
+    "test_call": "Test calls", "scrape": "Website scraper",
+}
+
+
+@app.route("/api/dashboard/overview", methods=["GET"])
+@login_required
+def api_dashboard_overview():
+    owner_id = current_user_id()
+    leads_query = _leads_scope_query()
+
+    rng_key = (request.args.get("range") or "month").strip().lower()
+    if rng_key not in ("today", "week", "month", "all"):
+        rng_key = "month"
+    start, end = _ist_range_utc(rng_key)
+
+    def in_range(field):
+        return {field: {"$gte": start, "$lt": end}} if start else {}
+
+    calls_col_ = db["pravah-calls"]
+    calls_query = {"owner_id": owner_id}
+    if not is_owner():   # team members only see calls of their own leads
+        calls_query["lead_id"] = {"$in": [str(l["_id"]) for l in leads_col.find(leads_query, {"_id": 1})]}
+    calls_in_range = {**calls_query, **in_range("created_at")}
+
+    # ---------- 1) call outcomes ----------
+    outcomes = {"answered": 0, "answered_no_reply": 0, "cut_by_user": 0, "not_answered": 0, "failed": 0}
+    legacy = False
+    for row in calls_col_.aggregate([
+        {"$match": calls_in_range},
+        {"$group": {"_id": "$call_result", "n": {"$sum": 1}}},
+    ]):
+        k = row["_id"]
+        if k in outcomes:
+            outcomes[k] += row["n"]
+        elif k in (None, ""):
+            legacy = True
+    if legacy:   # old calls saved before call_result existed -> derive it
+        for c in calls_col_.find({**calls_in_range, "call_result": {"$in": [None, ""]}}).limit(1000):
+            r = derive_call_result(c)
+            if r in outcomes:
+                outcomes[r] += 1
+
+    # ---------- 2) lead sources ----------
+    src_counts = {}
+    for row in leads_col.aggregate([
+        {"$match": {**leads_query, **in_range("created_at")}},
+        {"$group": {"_id": "$source", "n": {"$sum": 1}}},
+    ]):
+        raw = row["_id"] or "manual"
+        label = _LEAD_SOURCE_LABELS.get(raw, str(raw).replace("_", " ").title())
+        src_counts[label] = src_counts.get(label, 0) + row["n"]
+    lead_sources = [{"label": k, "count": v} for k, v in sorted(src_counts.items(), key=lambda x: -x[1])]
+
+    # ---------- 3) qualification trend (last 6 IST months, Hot + Warm = qualified) ----------
+    now_ist = _now_ist()
+    qual_trend = []
+    for i in range(5, -1, -1):
+        yy, mm = now_ist.year, now_ist.month - i
+        while mm <= 0:
+            mm += 12
+            yy -= 1
+        s = datetime(yy, mm, 1)
+        e = datetime(yy + 1, 1, 1) if mm == 12 else datetime(yy, mm + 1, 1)
+        rng = {"$gte": s - IST_OFFSET, "$lt": e - IST_OFFSET}
+        total = leads_col.count_documents({**leads_query, "created_at": rng})
+        qualified = leads_col.count_documents({**leads_query, "created_at": rng, "status": {"$in": ["hot", "warm"]}})
+        qual_trend.append({
+            "month": s.strftime("%b"),
+            "rate": round(qualified / total * 100) if total else 0,
+            "qualified": qualified,
+        })
+
+    # ---------- 4) EVA agent performance (leads called / qualified in range) ----------
+    per_agent = {}
+    for row in calls_col_.aggregate([
+        {"$match": {**calls_in_range, "agent_id": {"$nin": ["", None]}}},
+        {"$group": {
+            "_id": "$agent_id",
+            "leads": {"$addToSet": "$lead_id"},
+            "qual": {"$addToSet": {"$cond": [{"$in": ["$lead_status_after", ["hot", "warm"]]}, "$lead_id", None]}},
+        }},
+    ]):
+        per_agent[row["_id"]] = {
+            "leads": len([x for x in row["leads"] if x]),
+            "qualified": len([x for x in row["qual"] if x]),
+        }
+    agent_perf = []
+    for a in db["pravah-agents"].find({"owner_id": owner_id}):
+        ch = dict(DEFAULT_AGENT_CHANNELS)
+        ch.update(a.get("channels") or {})
+        st = per_agent.get(str(a["_id"]), {"leads": 0, "qualified": 0})
+        agent_perf.append({
+            "id": str(a["_id"]), "name": a.get("name", "") or "Agent", "sub": "Voice AI",
+            "leads": st["leads"], "qualified": st["qualified"],
+            "active": bool(any(ch.get(k) for k in AGENT_CHANNEL_KEYS) or a.get("auto_call_new_leads") or a.get("ivr_enabled")),
+        })
+    agent_perf.sort(key=lambda x: -x["leads"])
+
+    # ---------- 5) sales team performance (owner only) ----------
+    team_perf = []
+    if is_owner():
+        per_member = {}
+        for row in leads_col.aggregate([
+            {"$match": {**leads_query, **in_range("created_at"), "assigned_to": {"$nin": [None, ""]}}},
+            {"$group": {
+                "_id": "$assigned_to", "leads": {"$sum": 1},
+                "qualified": {"$sum": {"$cond": [{"$in": ["$status", ["hot", "warm"]]}, 1, 0]}},
+            }},
+        ]):
+            per_member[row["_id"]] = row
+        for m in teams_col.find({"owner_id": owner_id}).sort("created_at", 1):
+            st = per_member.get(str(m["_id"]), {})
+            team_perf.append({
+                "id": str(m["_id"]), "name": m.get("name", "") or m.get("email", ""),
+                "sub": m.get("role_name") or "Team Member",
+                "leads": int(st.get("leads", 0)), "qualified": int(st.get("qualified", 0)),
+                "active": m.get("status") == "active",
+            })
+        team_perf.sort(key=lambda x: -x["leads"])
+
+    # ---------- 6) recent calls ----------
+    recent_calls = []
+    for c in calls_col_.find(calls_in_range).sort("created_at", -1).limit(8):
+        recent_calls.append({
+            "lead_id": c.get("lead_id", ""), "lead_name": c.get("lead_name", ""),
+            "lead_phone": c.get("lead_phone", ""), "agent_name": c.get("agent_name", ""),
+            "duration_secs": float(c.get("duration_secs", 0) or 0),
+            "call_result": derive_call_result(c),
+            "lead_status_after": c.get("lead_status_after", ""),
+            "recording_url": c.get("recording_url", "") or "",
+            "summary": "" if c.get("summary_pending") else (c.get("summary", "") or ""),
+            "created_at": _iso_z(c.get("created_at")),
+        })
+
+    return jsonify({
+        "range": rng_key,
+        "call_outcomes": outcomes,
+        "lead_sources": lead_sources,
+        "qual_trend": qual_trend,
+        "agent_perf": agent_perf,
+        "team_perf": team_perf,
+        "recent_calls": recent_calls,
+    })
 
 @app.route("/api/dashboard/today-activity", methods=["GET"])
 @login_required
