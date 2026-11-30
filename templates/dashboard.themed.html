@@ -455,53 +455,117 @@ table.sheet td.row-num{text-align:center;font-size:11.5px;color:var(--text-dim);
 .badge-running{background:rgba(59,130,246,.14);color:var(--yellow)}.badge-completed{background:rgba(8,145,178,.12);color:var(--green)}
 .badge-paused,.badge-trigger{background:rgba(79,70,229,.13);color:var(--purple)}
 
-/* ── FLOW BUILDER (geometry must match JS: node width 210, ports at y+30 / +34 / +62) ── */
-.canvas-builder-wrap{display:flex;gap:16px;height:calc(100vh - 170px);min-height:600px}
-.flow-palette{width:176px;flex-shrink:0;padding:14px;overflow-y:auto}
-.palette-title{font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:var(--text-dim);font-weight:700;margin-bottom:10px}
-.palette-item{display:flex;align-items:center;gap:8px;padding:10px 11px;border-radius:var(--radius-sm);background:var(--bg-card);box-shadow:var(--raise-sm);margin-bottom:10px;cursor:grab;font-size:13px;font-weight:600;color:var(--text-h);user-select:none;transition:box-shadow .2s,transform .2s}
-.palette-item:hover{transform:translateX(2px);color:var(--accent-1)}.palette-item:active{cursor:grabbing;box-shadow:var(--inset-sm)}
-.palette-item.disabled{opacity:.45;cursor:not-allowed}.palette-item.disabled:hover{transform:none;color:var(--text-h)}
-.palette-hint{font-size:11px;color:var(--text-dim);line-height:1.55}
-.pi-icon{width:17px;height:17px;flex-shrink:0;color:var(--accent-1)}.pi-icon svg{width:17px;height:17px}
-.trigger-bar{display:flex;align-items:center;gap:8px;background:var(--bg-base);box-shadow:var(--inset-sm);border-radius:99px;padding:6px 13px}
-.canvas-viewport{flex:1;min-width:0;border-radius:var(--radius);overflow:auto;position:relative;background-color:var(--bg-base);box-shadow:var(--inset);background-image:radial-gradient(circle,rgba(37,99,235,.14) 1px,transparent 1px);background-size:22px 22px}
-.canvas-viewport.drag-over{outline:2px dashed var(--accent-1);outline-offset:-2px}
-.canvas-inner{position:relative;width:2400px;height:1500px}
+/* ── CAMPAIGNS v2 (pc-) ── */
+.pc-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(350px,1fr));gap:18px}
+.pc-grid .empty-state{grid-column:1/-1}
+.pc-card{background:var(--bg-card);border-radius:var(--radius);box-shadow:var(--raise);padding:20px;display:flex;flex-direction:column;gap:14px;cursor:pointer;transition:transform .25s,box-shadow .25s;min-width:0}
+.pc-card:hover{transform:translateY(-3px);box-shadow:var(--shadow-glow)}
+.pc-top{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}
+.pc-name{font-size:15.5px;font-weight:800;line-height:1.3;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pc-desc{font-size:12px;color:var(--text-dim);margin-top:3px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pc-badge{display:inline-flex;align-items:center;gap:6px;padding:4px 11px;border-radius:99px;font-size:11px;font-weight:700;white-space:nowrap;flex-shrink:0}
+.pc-badge i{width:6px;height:6px;border-radius:50%;background:currentColor}
+.pc-badge.running{background:var(--accent-grad);color:#fff;box-shadow:var(--raise-sm)}
+.pc-badge.running i{animation:dotPulse 1.6s infinite}
+.pc-badge.auto{background:#dbeafe;color:var(--accent-2)}
+.pc-badge.paused{background:rgba(79,70,229,.13);color:var(--purple)}
+.pc-badge.draft{background:var(--bg-base);box-shadow:var(--inset-sm);color:var(--text-b)}
+.pc-badge.completed{background:#0f254a;color:#fff}
+.pc-flow{display:flex;align-items:center;gap:6px;flex-wrap:wrap;min-height:28px}
+.pc-chip{display:inline-flex;align-items:center;gap:6px;padding:5px 11px;border-radius:99px;background:var(--bg-base);box-shadow:var(--inset-sm);font-size:11.5px;font-weight:700;color:var(--text-b)}
+.pc-chip .ico{width:13px;height:13px;color:var(--accent-1)}
+.pc-sum{font-size:12px;color:var(--text-b);line-height:1.55;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.pc-prog-h{display:flex;justify-content:space-between;gap:8px;font-size:12px;font-weight:600;color:var(--accent-1);margin-bottom:6px}
+.pc-prog-h b{color:var(--text-h)}
+.pc-bar{height:8px;border-radius:9px;background:var(--bg-base);box-shadow:var(--inset-sm);overflow:hidden}
+.pc-bar i{display:block;height:100%;border-radius:9px;background:var(--accent-grad)}
+.pc-stats{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;padding:12px 6px;border-radius:var(--radius-sm);background:var(--bg-base);box-shadow:var(--inset-sm);text-align:center}
+.pc-stats b{display:block;font-size:18px;font-weight:800}
+.pc-stats b.ok{color:var(--green)}.pc-stats b.bad{color:var(--red)}
+.pc-stats small{display:block;font-size:9.5px;text-transform:uppercase;letter-spacing:.06em;color:var(--text-dim);font-weight:700;margin-top:3px}
+.pc-actions{display:flex;align-items:center;gap:8px;margin-top:auto}
+.pc-actions .pc-edit{flex:1;justify-content:center}
+
+/* ── FLOW BUILDER v2 (full-canvas, floating panels) ── */
+.fb-stage{position:relative;height:calc(100vh - 178px);min-height:560px;border-radius:var(--radius);overflow:hidden;box-shadow:var(--raise);background:var(--bg-base)}
+.canvas-viewport{position:absolute;inset:0;overflow:auto;background-color:var(--bg-base);box-shadow:var(--inset);background-image:radial-gradient(circle,rgba(37,99,235,.16) 1px,transparent 1px);background-size:22px 22px;background-attachment:local}
+.canvas-viewport.drag-over{outline:2px dashed var(--accent-1);outline-offset:-6px}
+.canvas-inner{position:relative;width:2400px;height:1500px;margin:60px 0 0 250px}   /* left margin keeps nodes clear of the floating palette */
 .edges-svg{position:absolute;top:0;left:0;width:100%;height:100%;pointer-events:none;overflow:visible}
 .edges-svg path{pointer-events:stroke;cursor:pointer}.edge-del-btn{pointer-events:all;cursor:pointer}
 #canvas-nodes{position:absolute;top:0;left:0;width:100%;height:100%}
-.node-card{position:absolute;width:210px;background:var(--bg-card);border:1.5px solid transparent;border-radius:14px;box-shadow:var(--raise-sm);cursor:grab;user-select:none;transition:border-color .15s,box-shadow .15s}
+
+/* floating top bars */
+.fb-top{position:absolute;top:14px;left:14px;right:14px;z-index:30;display:flex;flex-direction:column;gap:10px;pointer-events:none}
+.fb-top>*{pointer-events:auto}
+.fb-bar{display:flex;align-items:center;gap:12px;padding:10px 12px 10px 14px;border-radius:20px;background:var(--bg-card);box-shadow:var(--raise)}
+.fb-title{min-width:0}
+.fb-title h1{font-size:16px;font-weight:800;letter-spacing:-.2px;line-height:1.2;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fb-title p{font-size:11.5px;color:var(--text-dim);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fb-chips{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.fb-chips .btn{background:var(--bg-card);box-shadow:var(--raise-sm);border-radius:99px}
+.trigger-bar{display:flex;align-items:center;gap:8px;background:var(--bg-card);box-shadow:var(--raise-sm);border-radius:99px;padding:5px 12px}
+
+/* floating palette (left, static) */
+.flow-palette{position:absolute;left:14px;top:130px;width:214px;max-height:calc(100% - 144px);overflow-y:auto;z-index:20;display:flex;flex-direction:column;gap:8px;padding:12px;border-radius:20px;background:var(--bg-card);box-shadow:var(--raise)}
+.fb-pl-h{font-size:12px;font-weight:800;padding:2px 4px 4px}
+.fb-pl-h small{display:block;font-size:10.5px;font-weight:600;color:var(--text-dim);margin-top:1px}
+.palette-item{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:14px;background:var(--bg-card);box-shadow:var(--raise-sm);cursor:grab;user-select:none;transition:box-shadow .2s,transform .2s}
+.palette-item:hover{transform:translateX(2px)}
+.palette-item:active{cursor:grabbing;box-shadow:var(--inset-sm)}
+.palette-item.disabled{opacity:.45;cursor:not-allowed}.palette-item.disabled:hover{transform:none}
+.pi-ic{width:32px;height:32px;border-radius:10px;display:grid;place-items:center;flex-shrink:0;background:var(--bg-base);box-shadow:var(--inset-sm);color:var(--nc,var(--accent-1))}
+.pi-ic .ico{width:16px;height:16px}
+.pi-tx b{display:block;font-size:12.5px;font-weight:700;color:var(--text-h);line-height:1.2}
+.pi-tx small{display:block;font-size:10.5px;color:var(--text-dim);margin-top:1px}
+
+/* floating inspector (right, opens when a step is selected) */
+.node-inspector{position:absolute;right:14px;top:130px;width:310px;max-height:calc(100% - 144px);overflow-y:auto;z-index:25;padding:18px 18px 22px;border-radius:20px;background:var(--bg-card);box-shadow:var(--raise);display:none}
+.node-inspector.open{display:block;animation:modalPop .22s cubic-bezier(.16,1,.3,1)}
+.fb-x{position:absolute;top:12px;right:12px;width:28px;height:28px;border:none;border-radius:50%;background:var(--bg-base);box-shadow:var(--inset-sm);color:var(--text-b);cursor:pointer;font-size:12px}
+.fb-x:hover{color:var(--red)}
+.inspector-empty{display:none!important}
+.inspector-title{display:flex;align-items:center;gap:8px;font-size:14px;font-weight:800;margin-bottom:14px;padding-right:34px}
+.inspector-title .ico{width:17px;height:17px;color:var(--accent-1)}
+
+.fb-hint{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);z-index:15;padding:7px 16px;border-radius:99px;background:var(--bg-card);box-shadow:var(--raise-sm);font-size:11.5px;color:var(--text-b);pointer-events:none;white-space:nowrap}
+
+/* nodes */
+.node-card{position:absolute;width:210px;min-height:60px;display:flex;align-items:center;gap:10px;padding:10px 26px 10px 12px;background:var(--bg-card);border:1.5px solid transparent;border-radius:16px;box-shadow:var(--raise-sm);cursor:grab;user-select:none;transition:border-color .15s,box-shadow .15s}
 .node-card:hover{box-shadow:var(--raise)}
-.node-card.selected{border-color:var(--accent-1);box-shadow:var(--raise-sm),0 0 0 3px rgba(37,99,235,.15)}
-.node-card.dragging{cursor:grabbing;opacity:.88;z-index:50}
-.node-card[data-type=start]{border-left:4px solid #5c6b8a}.node-card[data-type=whatsapp],.node-card[data-type=whatsapp_media]{border-left:4px solid var(--green)}
-.node-card[data-type=email]{border-left:4px solid var(--accent-1)}.node-card[data-type=call]{border-left:4px solid var(--purple)}
-.node-card[data-type=wait]{border-left:4px solid var(--yellow)}.node-card[data-type=condition]{border-left:4px solid var(--orange)}
-.node-head{display:flex;align-items:center;gap:8px;padding:9px 10px;border-bottom:1px solid var(--border)}
-.node-head .ni{width:16px;height:16px;color:var(--accent-1)}.node-head .nt{font-size:11.5px;font-weight:700;flex:1}
-.node-del{width:20px;height:20px;border-radius:6px;background:transparent;border:none;color:var(--text-dim);cursor:pointer;display:flex;align-items:center;justify-content:center}
-.node-del:hover{color:var(--red);background:rgba(220,38,38,.1)}.node-del svg{width:11px;height:11px}
-.node-body{padding:9px 10px;font-size:11.5px;color:var(--text-b);line-height:1.5;min-height:20px;max-height:60px;overflow:hidden}
-.port{position:absolute;width:13px;height:13px;border-radius:50%;background:var(--bg-card);border:2px solid var(--accent-1);cursor:crosshair;z-index:5}
-.port:hover{background:var(--accent-1)}
-.port.in{left:-7px;top:50%;margin-top:-6.5px}.port.out{right:-7px;top:50%;margin-top:-6.5px}
-.port.out.true{border-color:var(--green);top:34px;margin-top:0}.port.out.false{border-color:var(--red);top:62px;margin-top:0}
-.port-label{position:absolute;font-size:9px;font-weight:700;color:var(--text-dim);pointer-events:none}
-.port-label.tl{right:14px;top:30px;color:var(--green)}.port-label.fl{right:14px;top:58px;color:var(--red)}
-.node-inspector{width:280px;flex-shrink:0;padding:16px;overflow-y:auto}
-.inspector-empty{font-size:12.5px;color:var(--text-dim);line-height:1.6;padding-top:20px;text-align:center}
-.inspector-title{display:flex;align-items:center;gap:8px;font-size:14px;font-weight:800;margin-bottom:14px}.inspector-title svg{width:17px;height:17px;color:var(--accent-1)}
+.node-card.selected{border-color:var(--accent-1);box-shadow:var(--raise-sm),0 0 0 4px rgba(37,99,235,.12)}
+.node-card.dragging{cursor:grabbing;opacity:.9;z-index:50}
+.node-card[data-type=start]{--nc:#5c6b8a}.node-card[data-type=whatsapp]{--nc:#16a34a}.node-card[data-type=whatsapp_media]{--nc:#0891b2}
+.node-card[data-type=email]{--nc:#2563eb}.node-card[data-type=call]{--nc:#7c3aed}.node-card[data-type=wait]{--nc:#3b82f6}.node-card[data-type=condition]{--nc:#4f46e5;min-height:86px;padding-right:40px}
+.palette-item[data-node-type=whatsapp]{--nc:#16a34a}.palette-item[data-node-type=whatsapp_media]{--nc:#0891b2}.palette-item[data-node-type=email]{--nc:#2563eb}
+.palette-item[data-node-type=call]{--nc:#7c3aed}.palette-item[data-node-type=wait]{--nc:#3b82f6}.palette-item[data-node-type=condition]{--nc:#4f46e5}
+.nc-ic{width:36px;height:36px;border-radius:12px;display:grid;place-items:center;flex-shrink:0;background:var(--bg-base);box-shadow:var(--inset-sm);color:var(--nc,var(--accent-1))}
+.nc-ic .ico{width:17px;height:17px}
+.nc-txt{min-width:0;flex:1}
+.node-card .nt{font-size:12.5px;font-weight:800;color:var(--text-h);line-height:1.2}
+.node-body{font-size:11.5px;color:var(--text-b);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.node-del{position:absolute;top:6px;right:8px;width:20px;height:20px;border-radius:6px;border:none;background:transparent;color:var(--text-dim);cursor:pointer;font-size:11px;opacity:0;transition:opacity .15s}
+.node-card:hover .node-del,.node-card.selected .node-del{opacity:1}
+.node-del:hover{color:var(--red);background:rgba(220,38,38,.1)}
+.port{position:absolute;width:14px;height:14px;border-radius:50%;background:var(--bg-card);border:2.5px solid var(--accent-1);cursor:crosshair;z-index:5;transition:transform .15s,background .15s}
+.port:hover{background:var(--accent-1);transform:scale(1.25)}
+.port.in{left:-8px;top:22px}.port.out{right:-8px;top:22px}
+.port.out.true{border-color:var(--green);top:26px}.port.out.false{border-color:var(--red);top:54px}
+.port-label{position:absolute;font-size:9px;font-weight:800;pointer-events:none}
+.port-label.tl{right:20px;top:28px;color:var(--green)}.port-label.fl{right:20px;top:56px;color:var(--red)}
 .ai-block{border-top:1px dashed rgba(29,78,216,.18);padding-top:10px;margin-top:4px}
 .ai-toggle-label{font-size:12px;font-weight:600;display:flex;align-items:center;gap:6px}
 .var-chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:7px}
 .var-chip{font-size:11px;font-weight:700;padding:4px 10px;border-radius:99px;background:var(--bg-card);box-shadow:var(--raise-sm);color:var(--accent-1);cursor:pointer;user-select:none;transition:box-shadow .15s}
 .var-chip:hover{box-shadow:var(--inset-sm)}
+
 @media(max-width:900px){
-  .canvas-builder-wrap{flex-direction:column;height:auto}
-  .flow-palette{width:100%;height:120px;display:flex;gap:10px;align-items:center;overflow-x:auto;overflow-y:hidden;padding:10px}
-  .flow-palette .palette-title,.flow-palette>div:last-child{display:none}.palette-item{margin-bottom:0;flex-shrink:0}
-  .canvas-viewport{height:480px;width:100%;flex:none}.node-inspector{width:100%}
+  .canvas-inner{margin:150px 0 0 16px}
+  .fb-bar{flex-wrap:wrap}
+  .flow-palette{left:10px;right:10px;top:auto;bottom:10px;width:auto;max-height:none;flex-direction:row;overflow-x:auto;overflow-y:hidden;padding:8px}
+  .fb-pl-h,.pi-tx small,.fb-hint{display:none}
+  .palette-item{flex-shrink:0}
+  .node-inspector{left:10px;right:10px;top:auto;bottom:84px;width:auto;max-height:50%}
 }
 
 /* ── SETTINGS / SHARED PANELS ── */
@@ -681,42 +745,79 @@ table.logs-table td:first-child{color:var(--text-h);font-weight:600}
 .wlog-body{display:none;padding:10px 12px;background:#0f254a}.wlog-body.open{display:block}
 .wlog-body pre{margin:0 0 8px;font-size:11px;color:#dbe9fc;white-space:pre-wrap;word-break:break-word;font-family:ui-monospace,monospace}.wlog-section-label{font-size:10px;text-transform:uppercase;color:#93a3c2;display:block}
 
-/* ── WHATSAPP INBOX ── */
-.wai-wrap{display:grid;grid-template-columns:340px minmax(0,1fr);height:calc(100vh - 270px);min-height:480px;overflow:hidden}
-.wai-side{display:flex;flex-direction:column;min-height:0;background:var(--bg-card);border-right:1px solid var(--border)}
-.wai-side-head{padding:14px;display:flex;flex-direction:column;gap:11px}
-.wai-filters{display:flex;gap:8px}
-.wai-chip{padding:7px 15px;border-radius:99px;font-size:12px;font-weight:700;color:var(--text-b);background:var(--bg-card);box-shadow:var(--raise-sm);cursor:pointer;display:inline-flex;align-items:center;gap:6px;transition:all .2s}
-.wai-chip.active{background:var(--bg-base);color:var(--accent-1);box-shadow:var(--inset-sm)}
-.wai-chip .n{background:var(--red);color:#fff;border-radius:99px;font-size:10px;padding:1px 6px}
-.wai-list{flex:1;overflow-y:auto;min-height:0}
-.wai-item{display:flex;gap:11px;padding:12px 14px;border-bottom:1px solid var(--border);cursor:pointer;align-items:center}.wai-item:hover{background:var(--bg-hover)}
-.wai-item.active{background:var(--bg-base);box-shadow:inset 3px 0 0 var(--accent-1)}.wai-item.unread .wai-name,.wai-item.unread .wai-prev{font-weight:800;color:var(--text-h)}.wai-item.unread .wai-time{color:var(--accent-1);font-weight:700}
+/* ── WHATSAPP INBOX v2 ── */
+.pd-kpis.wai-k3{grid-template-columns:repeat(3,1fr)}
+@media(max-width:900px){.pd-kpis.wai-k3{grid-template-columns:1fr}}
+
+.wai-wrap{display:grid;grid-template-columns:330px minmax(0,1fr);gap:18px;height:calc(100vh - 360px);min-height:540px;background:none;box-shadow:none;border-radius:0;overflow:visible}
+.wai-side,.wai-main{display:flex;flex-direction:column;min-height:0;min-width:0;background:var(--bg-card);border-radius:var(--radius);box-shadow:var(--raise);overflow:hidden;border:none}
+
+/* left: conversation list */
+.wai-side-head{padding:16px 14px 10px;display:flex;flex-direction:column;gap:12px;border:none}
+.wai-filters{display:flex;gap:6px;padding:4px;border-radius:99px;background:var(--bg-base);box-shadow:var(--inset-sm)}
+.wai-chip{flex:1;justify-content:center;padding:7px 12px;border-radius:99px;font-size:12px;font-weight:700;color:var(--text-b);background:none;box-shadow:none;cursor:pointer;display:inline-flex;align-items:center;gap:6px;transition:all .2s}
+.wai-chip:hover{color:var(--text-h)}
+.wai-chip.active{background:var(--accent-grad);color:#fff;box-shadow:var(--raise-sm)}
+.wai-chip .n{background:rgba(255,255,255,.28);color:#fff;border-radius:99px;font-size:10px;padding:1px 7px}
+.wai-list{flex:1;overflow-y:auto;min-height:0;padding:4px 8px 8px}
+.wai-item{display:flex;gap:11px;padding:11px 12px;margin-bottom:4px;border-radius:16px;border:none;cursor:pointer;align-items:center;transition:background .15s}
+.wai-item:hover{background:var(--bg-hover)}
+.wai-item.active{background:var(--bg-base);box-shadow:var(--inset-sm)}
 .wai-row{display:flex;align-items:center;gap:8px;justify-content:space-between}
-.wai-name{font-size:13.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.wai-time{font-size:10.5px;color:var(--text-dim);white-space:nowrap;flex-shrink:0}
+.wai-name{font-size:13.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.wai-time{font-size:10.5px;color:var(--text-dim);white-space:nowrap;flex-shrink:0}
 .wai-prev{font-size:12px;color:var(--text-b);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px}
+.wai-item.unread .wai-name,.wai-item.unread .wai-prev{font-weight:800;color:var(--text-h)}
+.wai-item.unread .wai-time{color:var(--accent-1);font-weight:700}
 .wai-badge{min-width:20px;height:20px;padding:0 6px;border-radius:99px;background:var(--accent-grad);color:#fff;font-size:11px;font-weight:700;display:flex;align-items:center;justify-content:center;flex-shrink:0}
-.wai-main{display:flex;flex-direction:column;min-width:0;min-height:0}
-.wai-empty{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;color:var(--text-b);font-size:13.5px;text-align:center;padding:20px;background:var(--bg-base)}.wai-empty .big{font-size:46px}
-.wai-thread{flex:1;display:flex;flex-direction:column;min-height:0}
-.wai-head{display:flex;align-items:center;gap:12px;padding:12px 16px;background:var(--bg-card);flex-wrap:wrap;border-bottom:1px solid var(--border)}
-.wai-h-name{font-size:14.5px;font-weight:800}.wai-h-sub{font-size:11.5px;color:var(--text-b)}
+.wai-side .pager{padding:8px;justify-content:center;border-top:1px solid var(--border)}
+
+/* right: conversation */
+.wai-empty{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;color:var(--text-b);font-size:13.5px;text-align:center;padding:20px;background:none}
+.wai-empty .big{font-size:46px}
+.wai-thread{flex:1;min-height:0;flex-direction:row}
+.wai-col{flex:1;min-width:0;min-height:0;display:flex;flex-direction:column}
+.wai-head{display:flex;align-items:center;gap:12px;padding:14px 18px;flex-wrap:wrap;border-bottom:1px solid var(--border);background:none}
+.wai-h-name{font-size:15px;font-weight:800}
+.wai-h-sub{font-size:11.5px;color:var(--text-b)}
 .wai-back{display:none;background:var(--bg-card);box-shadow:var(--raise-sm);border:none;border-radius:10px;width:34px;height:34px;font-size:18px;cursor:pointer;color:var(--text-h)}
-.wai-body{flex:1;overflow-y:auto;padding:16px 20px;display:flex;flex-direction:column;gap:7px;min-height:0;background:var(--bg-base);box-shadow:var(--inset)}
-.wai-day{align-self:center;margin:8px 0}.wai-day span{background:var(--bg-card);box-shadow:var(--raise-sm);color:var(--text-b);font-size:11px;font-weight:700;padding:4px 13px;border-radius:99px}
-.wai-msg{max-width:68%;padding:9px 13px 6px;border-radius:16px;font-size:13px;line-height:1.5;white-space:pre-wrap;word-break:break-word;box-shadow:var(--raise-sm)}
-.wai-msg.in{align-self:flex-start;background:var(--bg-card);border-top-left-radius:4px}.wai-msg.out{align-self:flex-end;background:#dbeafe;border-top-right-radius:4px}
+.wai-body{flex:1;overflow-y:auto;padding:18px 22px;display:flex;flex-direction:column;gap:8px;min-height:0;margin:14px;border-radius:20px;background:var(--bg-base);box-shadow:var(--inset)}
+.wai-day{align-self:center;margin:8px 0}
+.wai-day span{background:var(--bg-card);box-shadow:var(--raise-sm);color:var(--text-b);font-size:11px;font-weight:700;padding:4px 13px;border-radius:99px}
+.wai-msg{max-width:68%;padding:9px 14px 6px;border-radius:18px;font-size:13px;line-height:1.5;white-space:pre-wrap;word-break:break-word}
+.wai-msg.in{align-self:flex-start;background:var(--bg-card);color:var(--text-h);box-shadow:var(--raise-sm);border-top-left-radius:5px}
+.wai-msg.out{align-self:flex-end;background:var(--accent-grad);color:#fff;box-shadow:4px 6px 14px rgba(37,99,235,.25);border-top-right-radius:5px}
 .wai-meta{font-size:10px;color:var(--text-dim);text-align:right;margin-top:2px}
-.wai-closed{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:12px 16px;background:rgba(245,158,11,.15);color:#92400e;font-size:12.5px;line-height:1.5}.wai-closed .grow{flex:1;min-width:200px}
-.wai-open-note{padding:5px 16px;font-size:11px;color:var(--green);background:rgba(8,145,178,.08)}
-.wai-composer{display:flex;align-items:flex-end;gap:10px;padding:12px 14px;background:var(--bg-card)}
-.wai-composer textarea{flex:1;resize:none;max-height:120px;border:none;border-radius:22px;padding:11px 16px;font-size:13px;background:var(--bg-base);box-shadow:var(--inset-sm);outline:none;color:var(--text-h)}
+.wai-msg.out .wai-meta{color:rgba(255,255,255,.78)}
+.wai-closed{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:0 14px;padding:12px 16px;border-radius:16px;background:rgba(245,158,11,.14);color:#92400e;font-size:12.5px;line-height:1.5}
+.wai-closed .grow{flex:1;min-width:200px}
+.wai-open-note{margin:0 14px 6px;padding:5px 12px;font-size:11px;color:var(--text-b);background:none}
+.wai-composer{display:flex;align-items:flex-end;gap:10px;padding:6px 14px 14px;background:none}
+.wai-composer textarea{flex:1;resize:none;max-height:120px;border:none;border-radius:22px;padding:12px 18px;font-size:13px;background:var(--bg-base);box-shadow:var(--inset-sm);outline:none;color:var(--text-h);font-family:inherit}
 .wai-composer textarea:focus{box-shadow:var(--inset-sm),0 0 0 2px rgba(37,99,235,.3)}
-@media(max-width:900px){.wai-wrap{grid-template-columns:1fr;height:calc(100vh - 230px)}.wai-main{display:none}.wai-wrap.wai-open .wai-side{display:none}.wai-wrap.wai-open .wai-main{display:flex}.wai-back{display:inline-block}.wai-msg{max-width:84%}}
-.inbox-wrap{display:flex;gap:16px;height:calc(100vh - 260px);min-height:480px}.inbox-list{width:300px;flex-shrink:0;overflow-y:auto}
-.inbox-item{display:flex;align-items:center;gap:10px;padding:12px 14px;border-bottom:1px solid var(--border);cursor:pointer}.inbox-item.active{background:var(--bg-base);box-shadow:inset 3px 0 0 var(--accent-1)}
-.inbox-item-name{font-size:13px;font-weight:600}.inbox-item-preview{font-size:11.5px;color:var(--text-b);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:170px}.inbox-item-time{font-size:10px;color:var(--text-dim);margin-left:auto}
-.inbox-thread-wrap{flex:1;display:flex;flex-direction:column;min-width:0}.inbox-thread-header{padding:14px 18px;font-weight:800;font-size:14px}.inbox-thread-body{flex:1;overflow-y:auto;padding:16px;display:flex;flex-direction:column;gap:8px}.inbox-thread-footer{padding:12px 14px;display:flex;gap:8px}.inbox-thread-footer input{flex:1}
+
+/* lead details panel */
+.wai-ctx{width:292px;flex-shrink:0;overflow-y:auto;padding:20px 18px;display:flex;flex-direction:column;gap:16px;border-left:1px solid var(--border)}
+.wai-wrap.ctx-off .wai-ctx{display:none}
+.wai-ctx-id{text-align:center}
+.wai-ctx-id .lead-avatar{width:60px;height:60px;font-size:20px;margin:0 auto 10px;border-radius:20px}
+.wai-ctx-name{font-size:16px;font-weight:800}
+.wai-ctx-sub{font-size:12px;color:var(--text-b);margin-top:2px}
+.wai-ctx h5{font-size:10.5px;font-weight:800;color:var(--text-dim);text-transform:uppercase;letter-spacing:.08em;margin-bottom:8px}
+.wai-ctx .ld-kv{grid-template-columns:78px 1fr;font-size:12.5px;padding:7px 0}
+.wai-ctx-req{padding:11px 13px;border-radius:14px;background:var(--bg-base);box-shadow:var(--inset-sm);font-size:12px;line-height:1.6;white-space:pre-wrap;max-height:130px;overflow-y:auto}
+.wai-ctx-actions{display:flex;flex-direction:column;gap:8px}
+.wai-ctx-actions .btn{justify-content:center}
+
+@media(max-width:1199px){.wai-ctx,.wai-ctx-btn{display:none!important}}
+@media(max-width:900px){
+  .wai-wrap{grid-template-columns:1fr;height:calc(100vh - 300px)}
+  .wai-main{display:none}
+  .wai-wrap.wai-open .wai-side{display:none}
+  .wai-wrap.wai-open .wai-main{display:flex}
+  .wai-back{display:inline-block}
+  .wai-msg{max-width:84%}
+}
 
 /* ── MY PLAN ── */
 .plan-hero{position:relative;overflow:hidden;border-radius:26px;padding:28px;color:#fff;background:var(--accent-grad);box-shadow:var(--raise);margin-bottom:20px}
@@ -765,6 +866,34 @@ table.logs-table td:first-child{color:var(--text-h);font-weight:600}
 .mes-active-txt{flex:1;min-width:0}.mes-active-txt b{display:block;font-size:13.5px}.mes-active-txt span{display:block;font-size:12px;color:var(--text-b);margin-top:3px;line-height:1.55}
 @media(max-width:640px){.mes-hero{padding:18px}.mes-cta{width:100%}.mes-actions .btn{flex:1;justify-content:center}.mes-active{align-items:flex-start}}
 
+/* ── WHATSAPP AUTOMATION CANVAS ── */
+#wf-nodes{position:absolute;top:0;left:0;width:100%;height:100%;pointer-events:none}
+#wf-palette{top:84px;max-height:calc(100% - 98px)}
+#wf-insp{top:84px;max-height:calc(100% - 98px);width:330px}
+.wf-node{position:absolute;width:240px;background:var(--bg-card);border:1.5px solid transparent;border-radius:16px;box-shadow:var(--raise-sm);cursor:grab;user-select:none;pointer-events:auto;padding-bottom:6px}
+.wf-node:hover{box-shadow:var(--raise)}
+.wf-node.selected{border-color:var(--accent-1);box-shadow:var(--raise-sm),0 0 0 4px rgba(37,99,235,.12)}
+.wf-head{display:flex;align-items:center;gap:9px;padding:10px 12px 6px}
+.wf-ic{width:30px;height:30px;border-radius:10px;display:grid;place-items:center;flex-shrink:0;background:var(--bg-base);box-shadow:var(--inset-sm);color:var(--nc,var(--accent-1))}
+.wf-ic .ico{width:15px;height:15px}
+.wf-head b{font-size:12.5px;font-weight:800;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.wf-del{border:none;background:transparent;color:var(--text-dim);cursor:pointer;font-size:11px;width:20px;height:20px;border-radius:6px;opacity:0}
+.wf-node:hover .wf-del,.wf-node.selected .wf-del{opacity:1}
+.wf-del:hover{color:var(--red);background:rgba(220,38,38,.1)}
+.wf-body{padding:0 12px 8px;font-size:11.5px;color:var(--text-b);white-space:pre-wrap;word-break:break-word;max-height:62px;overflow:hidden}
+.wf-row{position:relative;margin:0 10px 6px;padding:7px 12px;border-radius:10px;background:var(--bg-base);box-shadow:var(--inset-sm);font-size:12px;font-weight:700;color:var(--text-h)}
+.wf-row>span{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.wf-row .port.out{right:-17px;top:50%;margin-top:-8px;width:16px;height:16px;z-index:6}
+.wf-hdr{margin:0 12px 6px;padding:5px 8px;border-radius:8px;background:var(--bg-base);box-shadow:var(--inset-sm);font-size:11px;color:var(--text-b)}
+.wf-row.ok .port.out{border-color:var(--green)}.wf-row.fail .port.out{border-color:var(--red)}
+.wf-node .port.in{left:-8px;top:20px}
+.wf-node .port.out.main{right:-8px;top:20px}
+.wf-pi-row{display:flex;gap:6px;align-items:center;margin-bottom:6px}
+.wf-pi-row .step-input{flex:1}
+.wf-mini{border:none;background:var(--bg-base);box-shadow:var(--inset-sm);border-radius:8px;width:28px;height:28px;cursor:pointer;color:var(--red);flex-shrink:0}
+.wf-card-trig{font-size:11.5px;color:var(--text-b);line-height:1.5}
+
+
 /* ── RESPONSIVE ── */
 @media(max-width:1200px){.stats-row{grid-template-columns:repeat(2,1fr)}.settings-grid{grid-template-columns:1fr}}
 @media(max-width:900px){
@@ -811,6 +940,10 @@ table.logs-table td:first-child{color:var(--text-h);font-weight:600}
     <div class="nav-label">Campaigns</div>
     <a class="nav-item" href="#" onclick="showPage('campaigns', this)" id="nav-campaigns">
       <span class="nav-icon"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15l-3-3a22 22 0 0 1 2-3.95A12.88 12.88 0 0 1 19 2c0 2.72-.78 7.5-6 11a22.35 22.35 0 0 1-4 2z"/><path d="M9 12H4s.55-3.03 2-4c1.62-1.08 5 0 5 0"/><path d="M12 15v5s3.03-.55 4-2c1.08-1.62 0-5 0-5"/><path d="M4.5 16.5c-1.5 1.26-2 5-2 5s3.74-.5 5-2"/></svg></span> Campaigns
+    </a>
+    <div class="nav-label">WhatsApp</div>
+    <a class="nav-item" href="#" onclick="showPage('wa-flows', this)" id="nav-waflows">
+      <span class="nav-icon"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/></svg></span> WA Automation
     </a>
     <div class="nav-label">Team</div>
     <a class="nav-item" href="#" onclick="showPage('team', this)" id="nav-team">
@@ -1116,39 +1249,65 @@ table.logs-table td:first-child{color:var(--text-h);font-weight:600}
 
 </div>
 
-    <!-- ═══ PAGE: CAMPAIGNS ═══ -->
-    <div class="page" id="page-campaigns">
-      <div class="page-header reveal">
-        <div class="page-header-top">
-          <span class="page-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15l-3-3a22 22 0 0 1 2-3.95A12.88 12.88 0 0 1 19 2c0 2.72-.78 7.5-6 11a22.35 22.35 0 0 1-4 2z"/><path d="M9 12H4s.55-3.03 2-4c1.62-1.08 5 0 5 0"/><path d="M12 15v5s3.03-.55 4-2c1.08-1.62 0-5 0-5"/></svg></span>
-          <div><h1>Automation Campaigns</h1><p>Build multi-step WhatsApp & Email flows. Drag-and-drop steps, set waits, add conditions, and let AI write the message.</p></div>
-        </div>
-      </div>
-      <div class="toolbar">
-        <button class="btn btn-primary" onclick="openNewCampaignModal()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg> New Campaign</button>
-        <div class="spacer"></div>
-      </div>
-      <div class="campaigns-grid" id="campaigns-grid">
-        <div class="empty-state">No campaigns yet. Create your first one!</div>
+<!-- ═══ PAGE: CAMPAIGNS ═══ -->
+<div class="page" id="page-campaigns">
+
+  <div class="pl-head">
+    <div>
+      <span class="eyebrow"><span class="dot"></span> Automation</span>
+      <h1 class="hero-title">Automation <span class="grad-text">Campaigns</span></h1>
+      <div class="dx-sub" style="margin:4px 0 0;">Build multi-step WhatsApp, Email and AI-call flows. Open a campaign to edit its flow, launch it or check its results.</div>
+    </div>
+    <button class="btn btn-primary" onclick="openNewCampaignModal()">＋ New Campaign</button>
+  </div>
+
+  <div class="pd-kpis" id="pc-kpis"></div>
+
+  <div class="pl-toolbar">
+    <div class="pl-row">
+      <div class="pl-tabs" id="pc-tabs"></div>
+      <div class="spacer"></div>
+      <input class="search-box-mini" id="pc-search" placeholder="Search campaigns…" oninput="pcSearch()" />
+    </div>
+  </div>
+
+  <div class="pc-grid" id="campaigns-grid">
+    <div class="empty-state">No campaigns yet. Create your first one!</div>
+  </div>
+</div>
+
+<!-- ═══ PAGE: FLOW BUILDER (CANVAS) ═══ -->
+<div class="page" id="page-flow-builder">
+  <div class="fb-stage" id="fb-stage">
+
+    <!-- the canvas fills the whole stage -->
+    <div class="canvas-viewport" id="canvas-viewport" ondragover="canvasDragOver(event)" ondragleave="canvasDragLeave(event)" ondrop="canvasDrop(event)" onmousedown="canvasBackgroundMouseDown(event)">
+      <div class="canvas-inner" id="canvas-inner">
+        <svg class="edges-svg" id="edges-svg"></svg>
+        <div id="canvas-nodes"></div>
       </div>
     </div>
 
-    <!-- ═══ PAGE: FLOW BUILDER (CANVAS) ═══ -->
-    <div class="page" id="page-flow-builder">
-      <div class="page-header" style="display:flex;align-items:center;gap:14px;flex-wrap:wrap;">
+    <!-- floating top bars -->
+    <div class="fb-top">
+      <div class="fb-bar">
         <button class="btn btn-ghost btn-sm" onclick="backToCampaigns()">← Back</button>
-        <div>
+        <div class="fb-title">
           <h1 id="fb-campaign-name">Flow Builder</h1>
-          <p id="fb-campaign-desc" style="font-size:13px;color:var(--text-b);">Design your automation sequence</p>
+          <p id="fb-campaign-desc">Design your automation sequence</p>
         </div>
         <div class="spacer"></div>
+        <button class="btn btn-ghost btn-sm" onclick="saveFlow()">💾 Save Flow</button>
+        <button class="btn btn-primary btn-sm" id="launch-btn" onclick="openLaunchModal(currentCampaignId)">▶ Launch</button>
+      </div>
 
+      <div class="fb-chips">
         <div class="trigger-bar" id="fb-trigger-bar">
           <label class="switch" style="width:34px;height:20px;">
             <input type="checkbox" id="fb-trigger-toggle" onchange="onTriggerToggle(this.checked)" />
             <span class="switch-track"><span class="switch-thumb" style="width:14px;height:14px;"></span></span>
           </label>
-          <span style="font-size:12px;font-weight:600;color:var(--text-h);" id="fb-trigger-label">Broadcast</span>
+          <span style="font-size:12px;font-weight:700;color:var(--text-h);" id="fb-trigger-label">Broadcast</span>
           <select class="trigger-select" id="fb-trigger-type" onchange="onTriggerTypeChange(this.value)" disabled>
             <option value="">— Pick trigger —</option>
             <option value="lead_added">🆕 New Lead Added</option>
@@ -1157,46 +1316,154 @@ table.logs-table td:first-child{color:var(--text-h);font-weight:600}
             <option value="status_warm">🌤 Status becomes Warm</option>
           </select>
         </div>
-
         <button class="btn btn-ghost btn-sm" id="fb-assign-leads-btn" onclick="openLeadSelector()">👥 Assign Leads (<span id="fb-lead-count">0</span>)</button>
         <button class="btn btn-ghost btn-sm" onclick="openSendWindowModal()">🕘 Send Window: <span id="fb-window-label">09:00–22:00 IST</span></button>
         <div class="trigger-bar" id="fb-wa-limit-bar" style="display:none;" title="Max WhatsApp messages this campaign sends per day. When the limit is reached it continues with the next leads the next day.">
-          <span style="font-size:12px;font-weight:600;color:var(--text-h);">📨 Daily limit</span>
+          <span style="font-size:12px;font-weight:700;color:var(--text-h);">📨 Daily limit</span>
           <select class="trigger-select" id="fb-wa-limit" onchange="onWaLimitChange(this.value)"></select>
           <span id="fb-wa-limit-today" style="font-size:11.5px;color:var(--text-b);"></span>
-        </div>
-        <button class="btn btn-ghost btn-sm" onclick="saveFlow()">💾 Save Flow</button>
-        <button class="btn btn-primary" id="launch-btn" onclick="openLaunchModal(currentCampaignId)">▶ Launch</button>
-      </div>
-
-        <div class="canvas-builder-wrap">
-         <div class="flow-palette">
-          <div class="palette-title">Drag onto canvas →</div>
-          <div class="palette-item" draggable="true" data-node-type="whatsapp" ondragstart="paletteDragStart(event)"><span class="pi-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="8" width="18" height="12" rx="2"/><path d="M12 8V4"/><path d="M8 13.5h.01M16 13.5h.01"/><path d="M9 17h6"/></svg></span> WhatsApp</div>
-          <div class="palette-item" draggable="true" data-node-type="whatsapp_media" ondragstart="paletteDragStart(event)" title="Send an image, video or PDF (1-Click WhatsApp only)"><span class="pi-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="1.8"/><path d="M21 16l-5-5-8 8"/></svg></span> WhatsApp Media</div>
-          <div class="palette-item" draggable="true" data-node-type="email" ondragstart="paletteDragStart(event)"><span class="pi-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/></svg></span> Email</div>
-          <div class="palette-item" id="palette-call" draggable="true" data-node-type="call" ondragstart="paletteDragStart(event)" title="Requires a call-ready agent"><span class="pi-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.13.96.36 1.9.68 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.91.32 1.85.55 2.81.68A2 2 0 0 1 22 16.92z"/></svg></span> Call (Eva)</div>
-          <div class="palette-item" draggable="true" data-node-type="wait" ondragstart="paletteDragStart(event)"><span class="pi-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15.5 14"/></svg></span> Wait</div>
-          <div class="palette-item" draggable="true" data-node-type="condition" ondragstart="paletteDragStart(event)"><span class="pi-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3v12a3 3 0 0 0 3 3h9"/><polyline points="15 15 18 18 21 15"/><circle cx="6" cy="18" r="2.4"/></svg></span> Condition</div>
-          <div class="palette-hint">
-            Drag a step onto the canvas. Drag from the blue dot on a node's right edge to another node's left dot to connect them. Click a node to edit it. Click the ✕ on a line to disconnect.
-         </div>
-        </div>
-
-        <div class="canvas-viewport" id="canvas-viewport" ondragover="canvasDragOver(event)" ondragleave="canvasDragLeave(event)" ondrop="canvasDrop(event)" onmousedown="canvasBackgroundMouseDown(event)">
-          <div class="canvas-inner" id="canvas-inner">
-            <svg class="edges-svg" id="edges-svg"></svg>
-            <div id="canvas-nodes"></div>
-          </div>
-        </div>
-
-        <div class="node-inspector" id="node-inspector">
-          <div class="inspector-empty" id="inspector-empty">Select a node to edit its settings, or drag a new step onto the canvas.</div>
-          <div id="inspector-body" style="display:none;"></div>
         </div>
       </div>
     </div>
 
+    <!-- floating step palette (left, always visible) -->
+    <aside class="flow-palette">
+      <div class="fb-pl-h">Add a step<small>Drag onto the canvas, or click</small></div>
+
+      <div class="palette-item" draggable="true" data-node-type="whatsapp" ondragstart="paletteDragStart(event)" onclick="paletteClickAdd('whatsapp')">
+        <span class="pi-ic"><i data-ico="msg"></i></span><span class="pi-tx"><b>WhatsApp</b><small>Send message</small></span>
+      </div>
+      <div class="palette-item" draggable="true" data-node-type="whatsapp_media" ondragstart="paletteDragStart(event)" onclick="paletteClickAdd('whatsapp_media')" title="Send an image, video or PDF (1-Click WhatsApp only)">
+        <span class="pi-ic"><i data-ico="image"></i></span><span class="pi-tx"><b>WhatsApp Media</b><small>Image, video, PDF</small></span>
+      </div>
+      <div class="palette-item" draggable="true" data-node-type="email" ondragstart="paletteDragStart(event)" onclick="paletteClickAdd('email')">
+        <span class="pi-ic"><i data-ico="mail"></i></span><span class="pi-tx"><b>Email</b><small>Send email</small></span>
+      </div>
+      <div class="palette-item" id="palette-call" draggable="true" data-node-type="call" ondragstart="paletteDragStart(event)" onclick="paletteClickAdd('call')" title="Requires a call-ready agent">
+        <span class="pi-ic"><i data-ico="phone"></i></span><span class="pi-tx"><b>Call (Eva)</b><small>AI voice call</small></span>
+      </div>
+      <div class="palette-item" draggable="true" data-node-type="wait" ondragstart="paletteDragStart(event)" onclick="paletteClickAdd('wait')">
+        <span class="pi-ic"><i data-ico="clock"></i></span><span class="pi-tx"><b>Wait</b><small>Add delay</small></span>
+      </div>
+      <div class="palette-item" draggable="true" data-node-type="condition" ondragstart="paletteDragStart(event)" onclick="paletteClickAdd('condition')">
+        <span class="pi-ic"><i data-ico="branch"></i></span><span class="pi-tx"><b>Condition</b><small>If / else branch</small></span>
+      </div>
+    </aside>
+
+    <!-- floating inspector (right) — opens when a step is selected -->
+    <aside class="node-inspector" id="node-inspector">
+      <button class="fb-x" onclick="closeInspector()" title="Close">✕</button>
+      <div class="inspector-empty" id="inspector-empty">Select a step to edit it.</div>
+      <div id="inspector-body" style="display:none;"></div>
+    </aside>
+
+    <div class="fb-hint">Connect steps by dragging from the blue dot on a step's right edge to another step's left dot</div>
+  </div>
+</div>
+
+
+<!-- ═══ PAGE: WHATSAPP AUTOMATIONS (list) ═══ -->
+<div class="page" id="page-wa-flows">
+  <div class="pl-head">
+    <div>
+      <span class="eyebrow"><span class="dot"></span> Meta WhatsApp · Coexistence</span>
+      <h1 class="hero-title">WhatsApp <span class="grad-text">Automation</span></h1>
+      <div class="dx-sub" style="margin:4px 0 0;">Build button &amp; list based chat flows on a canvas. Each automation replies when its trigger matches — once per customer every 24 hours.</div>
+    </div>
+    <button class="btn btn-primary" onclick="wfNew()">＋ New Automation</button>
+  </div>
+  <div class="ev-danger-box" id="wf-warn" style="display:none;margin-bottom:14px;font-size:12.5px;">
+    Meta WhatsApp is not your active sender. Automations only run on <b>Meta Embedded Signup / Cloud API</b>. Connect it in Settings → Meta Embedded Signup and turn on "active sender".
+  </div>
+  <div class="pc-grid" id="wf-grid"><div class="empty-state">Loading…</div></div>
+</div>
+
+<!-- WhatsApp Automation: create / rename -->
+<div class="modal-overlay" id="wf-new-modal">
+  <div class="modal-box">
+    <div class="modal-title" id="wf-new-title">New Automation</div>
+    <div class="modal-sub">Give your automation a clear name. You'll build the flow on the canvas next.</div>
+    <div class="form-row"><label>Automation name *</label>
+      <input class="form-input" id="wf-new-name" maxlength="80" placeholder="e.g. Welcome menu" autocomplete="off" onkeydown="if(event.key==='Enter') wfNewSubmit()"></div>
+    <div class="form-row"><label>Description <span style="color:var(--text-dim);font-size:11px;">(optional)</span></label>
+      <textarea class="form-input" id="wf-new-desc" rows="3" maxlength="300" style="resize:vertical;" placeholder="What does this automation do?"></textarea></div>
+    <div class="modal-actions">
+      <button class="btn btn-ghost" onclick="closeModal('wf-new-modal')">Cancel</button>
+      <button class="btn btn-primary" id="wf-new-btn" onclick="wfNewSubmit()">Create &amp; Build Flow</button>
+    </div>
+  </div>
+</div>
+
+<!-- WhatsApp Automation: test -->
+<div class="modal-overlay" id="wf-test-modal">
+  <div class="modal-box">
+    <div class="modal-title">🧪 Test this automation</div>
+    <div class="modal-sub">The flow is sent to this number exactly as a customer would receive it. The number must have messaged you in the last 24 hours.</div>
+    <div class="form-row"><label>WhatsApp number</label>
+      <input class="form-input" id="wf-test-phone" inputmode="tel" placeholder="9876543210" onkeydown="if(event.key==='Enter') wfTestSubmit()"></div>
+    <div class="modal-actions">
+      <button class="btn btn-ghost" onclick="closeModal('wf-test-modal')">Cancel</button>
+      <button class="btn btn-primary" id="wf-test-btn" onclick="wfTestSubmit()">Send test</button>
+    </div>
+  </div>
+</div>
+
+<!-- WhatsApp Automation: delete confirm -->
+<div class="modal-overlay" id="wf-del-modal">
+  <div class="modal-box">
+    <div class="modal-title">🗑 Delete automation?</div>
+    <div class="modal-sub" id="wf-del-sub">This can't be undone.</div>
+    <div class="modal-actions">
+      <button class="btn btn-ghost" onclick="closeModal('wf-del-modal')">Cancel</button>
+      <button class="btn btn-danger" id="wf-del-btn" onclick="wfDeleteConfirm()">Delete</button>
+    </div>
+  </div>
+</div>
+
+<!-- ═══ PAGE: WHATSAPP AUTOMATION BUILDER (canvas) ═══ -->
+<div class="page" id="page-wa-builder">
+  <div class="fb-stage" id="wf-stage">
+    <div class="canvas-viewport" id="wf-vp" onmousedown="wfBgDown(event)" ondragover="event.preventDefault()" ondrop="wfDrop(event)">
+      <div class="canvas-inner" id="wf-inner">
+        <svg class="edges-svg" id="wf-svg"></svg>
+        <div id="wf-nodes"></div>
+      </div>
+    </div>
+
+    <div class="fb-top">
+      <div class="fb-bar">
+        <button class="btn btn-ghost btn-sm" onclick="wfBack()">← Back</button>
+        <input class="form-input" id="wf-name" style="max-width:280px;font-weight:700;" placeholder="Automation name" />
+        <div class="spacer"></div>
+        <span style="display:flex;align-items:center;gap:8px;font-size:12px;font-weight:700;">Active
+          <label class="switch" style="width:38px;height:22px;"><input type="checkbox" id="wf-active" onchange="wfSetActive(this.checked)"><span class="switch-track"><span class="switch-thumb" style="width:16px;height:16px;"></span></span></label>
+        </span>
+        <button class="btn btn-ghost btn-sm" onclick="wfTest()">🧪 Test</button>
+        <button class="btn btn-primary btn-sm" onclick="wfSave()">💾 Save</button>
+      </div>
+    </div>
+
+    <aside class="flow-palette" id="wf-palette">
+      <div class="fb-pl-h">Add a step<small>Drag onto the canvas, or click</small></div>
+      <div class="palette-item" style="--nc:#16a34a" draggable="true" data-t="text" ondragstart="wfDragStart(event)" onclick="wfAdd('text')"><span class="pi-ic"><i data-ico="msg"></i></span><span class="pi-tx"><b>Text</b><small>Plain message</small></span></div>
+      <div class="palette-item" style="--nc:#2563eb" draggable="true" data-t="buttons" ondragstart="wfDragStart(event)" onclick="wfAdd('buttons')"><span class="pi-ic"><i data-ico="btns"></i></span><span class="pi-tx"><b>Buttons</b><small>Up to 3 quick replies</small></span></div>
+      <div class="palette-item" style="--nc:#4f46e5" draggable="true" data-t="list" ondragstart="wfDragStart(event)" onclick="wfAdd('list')"><span class="pi-ic"><i data-ico="list"></i></span><span class="pi-tx"><b>List</b><small>Up to 10 items</small></span></div>
+      <div class="palette-item" style="--nc:#0891b2" draggable="true" data-t="image" ondragstart="wfDragStart(event)" onclick="wfAdd('image')"><span class="pi-ic"><i data-ico="image"></i></span><span class="pi-tx"><b>Image</b><small>JPG / PNG</small></span></div>
+      <div class="palette-item" style="--nc:#7c3aed" draggable="true" data-t="video" ondragstart="wfDragStart(event)" onclick="wfAdd('video')"><span class="pi-ic"><i data-ico="video"></i></span><span class="pi-tx"><b>Video</b><small>MP4</small></span></div>
+      <div class="palette-item" style="--nc:#db2777" draggable="true" data-t="audio" ondragstart="wfDragStart(event)" onclick="wfAdd('audio')"><span class="pi-ic"><i data-ico="mic"></i></span><span class="pi-tx"><b>Audio</b><small>MP3 / OGG / AAC</small></span></div>
+      <div class="palette-item" style="--nc:#475569" draggable="true" data-t="document" ondragstart="wfDragStart(event)" onclick="wfAdd('document')"><span class="pi-ic"><i data-ico="doc"></i></span><span class="pi-tx"><b>Document</b><small>PDF etc.</small></span></div>
+      <div class="palette-item" style="--nc:#ea580c" draggable="true" data-t="cta" ondragstart="wfDragStart(event)" onclick="wfAdd('cta')"><span class="pi-ic"><i data-ico="link"></i></span><span class="pi-tx"><b>Link button</b><small>Open a URL</small></span></div>
+      <div class="palette-item" style="--nc:#0f254a" draggable="true" data-t="api" ondragstart="wfDragStart(event)" onclick="wfAdd('api')"><span class="pi-ic"><i data-ico="api"></i></span><span class="pi-tx"><b>API request</b><small>POST / GET webhook</small></span></div>
+    </aside>
+
+    <aside class="node-inspector" id="wf-insp">
+      <button class="fb-x" onclick="wfInspClose()" title="Close">✕</button>
+      <div id="wf-insp-body"></div>
+    </aside>
+
+    <div class="fb-hint">Drag from a node's right dot (or a button's dot) to the next step. Click ✕ on a line's middle dot to remove it.</div>
+  </div>
+</div>
 
 <!-- ═══ PAGE: LEAD WORKSPACE ═══ -->
 <div class="page" id="page-lead-detail">
@@ -1391,68 +1658,76 @@ table.logs-table td:first-child{color:var(--text-h);font-weight:600}
 </div>
 
     <!-- ═══ PAGE: WHATSAPP INBOX ═══ -->
-    <div class="page" id="page-inbox">
-      <div class="page-header reveal" style="margin-bottom:16px;">
-        <div class="page-header-top">
-          <span class="page-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg></span>
-          <div><h1>WhatsApp Inbox</h1><p>Every lead you've messaged or who has messaged you. Unread chats are highlighted. When the 24-hour window closes you can still reach out with an approved template.</p></div>
+<div class="page" id="page-inbox">
+
+  <div class="pl-head">
+    <div>
+      <span class="eyebrow"><span class="dot"></span> Conversations</span>
+      <h1 class="hero-title">WhatsApp <span class="grad-text">Inbox</span></h1>
+      <div class="dx-sub" style="margin:4px 0 0;">Every lead you've messaged or who has messaged you. Unread chats are highlighted; when the 24-hour window closes you can still reach out with an approved template.</div>
+    </div>
+  </div>
+
+  <div class="pd-kpis wai-k3" id="wai-kpis"></div>
+
+  <div class="wai-wrap" id="wai-wrap">
+
+    <aside class="wai-side">
+      <div class="wai-side-head">
+        <div class="search-wrap" style="max-width:none;">
+          <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.35-4.35"/></svg>
+          <input id="wai-search" placeholder="Search name or number…" oninput="waiOnSearch()" />
+        </div>
+        <div class="wai-filters">
+          <span class="wai-chip active" id="wai-chip-all" onclick="waiSetFilter('all')">All</span>
+          <span class="wai-chip" id="wai-chip-unread" onclick="waiSetFilter('unread')">Unread <span class="n" id="wai-chip-n" style="display:none;">0</span></span>
         </div>
       </div>
+      <div class="wai-list" id="wai-list"></div>
+      <div class="pager" id="wai-pager"></div>
+    </aside>
 
-      <div class="wai-wrap" id="wai-wrap">
-        <aside class="wai-side">
-          <div class="wai-side-head">
-            <div class="search-wrap" style="max-width:none;">
-              <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.35-4.35"/></svg>
-              <input id="wai-search" placeholder="Search name or number…" oninput="waiOnSearch()" />
-            </div>
-            <div class="wai-filters">
-              <span class="wai-chip active" id="wai-chip-all" onclick="waiSetFilter('all')">All</span>
-              <span class="wai-chip" id="wai-chip-unread" onclick="waiSetFilter('unread')">Unread <span class="n" id="wai-chip-n" style="display:none;">0</span></span>
-            </div>
-          </div>
-          <div class="wai-list" id="wai-list"></div>
-          <div class="pager" id="wai-pager" style="padding:8px;justify-content:center;"></div>
-        </aside>
-
-        <section class="wai-main">
-          <div class="wai-empty" id="wai-empty">
-            <div class="big">💬</div>
-            <div><b style="color:var(--text-h);">Select a conversation</b><br>Pick a chat on the left to read and reply.</div>
-          </div>
-
-          <div class="wai-thread" id="wai-thread" style="display:none;">
-            <div class="wai-head">
-              <button class="wai-back" onclick="waiBack()">‹</button>
-              <div class="lead-avatar" id="wai-h-avatar">?</div>
-              <div style="min-width:0;flex:1;">
-                <div class="wai-h-name" id="wai-h-name">—</div>
-                <div class="wai-h-sub" id="wai-h-sub"></div>
-              </div>
-              <span id="wai-h-status"></span>
-              <span style="display:flex;align-items:center;gap:6px;font-size:11px;color:var(--text-b);font-weight:600;" title="AI auto-reply for this number">AI
-                <label class="switch" style="width:34px;height:20px;"><input type="checkbox" id="wai-ai-toggle" onchange="waiToggleAI(this.checked)" /><span class="switch-track"><span class="switch-thumb" style="width:14px;height:14px;"></span></span></label>
-              </span>
-              <button class="btn btn-ghost btn-sm" onclick="waiCall()" title="Call this lead">📞</button>
-              <button class="btn btn-ghost btn-sm" onclick="waiOpenLead()">👤 Lead</button>
-            </div>
-
-            <div class="wai-body" id="wai-body"></div>
-
-            <div class="wai-open-note" id="wai-open-note" style="display:none;"></div>
-            <div class="wai-closed" id="wai-closed" style="display:none;">
-              <div class="grow">⚠️ <b>24-hour reply window is closed.</b> <span id="wai-closed-sub"></span> WhatsApp only allows an approved <b>template</b> message now.</div>
-              <button class="btn btn-wa btn-sm" onclick="waiOpenTpl()">📋 Send template</button>
-            </div>
-            <div class="wai-composer" id="wai-composer">
-              <button class="btn btn-ghost btn-sm" id="wai-tpl-btn" style="display:none;" onclick="waiOpenTpl()" title="Send an approved template">📋</button>
-              <textarea id="wai-input" rows="1" placeholder="Type a message" onkeydown="waiKey(event)" oninput="waiGrow(this)"></textarea>
-              <button class="btn btn-wa btn-sm" id="wai-send-btn" onclick="waiSend()">Send ➤</button>
-            </div>
-          </div>
-        </section>
+    <section class="wai-main">
+      <div class="wai-empty" id="wai-empty">
+        <div class="big">💬</div>
+        <div><b style="color:var(--text-h);">Select a conversation</b><br>Pick a chat on the left to read and reply.</div>
       </div>
-    </div>
+
+      <div class="wai-thread" id="wai-thread" style="display:none;">
+        <div class="wai-col">
+          <div class="wai-head">
+            <button class="wai-back" onclick="waiBack()">‹</button>
+            <div class="lead-avatar" id="wai-h-avatar">?</div>
+            <div style="min-width:0;flex:1;">
+              <div class="wai-h-name" id="wai-h-name">—</div>
+              <div class="wai-h-sub" id="wai-h-sub"></div>
+            </div>
+            <span id="wai-h-status"></span>
+            <span style="display:flex;align-items:center;gap:6px;font-size:11px;color:var(--text-b);font-weight:600;" title="AI auto-reply for this number">AI
+              <label class="switch" style="width:34px;height:20px;"><input type="checkbox" id="wai-ai-toggle" onchange="waiToggleAI(this.checked)" /><span class="switch-track"><span class="switch-thumb" style="width:14px;height:14px;"></span></span></label>
+            </span>
+            <button class="btn btn-ghost btn-sm wai-ctx-btn" onclick="waiToggleCtx()" title="Show / hide lead details">☰ Details</button>
+          </div>
+
+          <div class="wai-body" id="wai-body"></div>
+
+          <div class="wai-open-note" id="wai-open-note" style="display:none;"></div>
+          <div class="wai-closed" id="wai-closed" style="display:none;">
+            <div class="grow">⚠️ <b>24-hour reply window is closed.</b> <span id="wai-closed-sub"></span> WhatsApp only allows an approved <b>template</b> message now.</div>
+            <button class="btn btn-wa btn-sm" onclick="waiOpenTpl()">📋 Send template</button>
+          </div>
+          <div class="wai-composer" id="wai-composer">
+            <button class="btn btn-ghost btn-sm" id="wai-tpl-btn" style="display:none;" onclick="waiOpenTpl()" title="Send an approved template">📋</button>
+            <textarea id="wai-input" rows="1" placeholder="Type a message" onkeydown="waiKey(event)" oninput="waiGrow(this)"></textarea>
+            <button class="btn btn-primary btn-sm" id="wai-send-btn" onclick="waiSend()">Send ➤</button>
+          </div>
+        </div>
+
+        <aside class="wai-ctx" id="wai-ctx"></aside>
+      </div>
+    </section>
+  </div>
+</div>
 
     <!-- ═══ PAGE: TEAM ═══ -->
     <div class="page" id="page-team">
@@ -3996,14 +4271,18 @@ function updateFbLeadCount() {
 }
 
 /* ── rendering ── */
+Object.assign(IC, {
+  image:  '<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="1.8"/><path d="M21 16l-5-5-8 8"/>',
+  branch: '<circle cx="6" cy="5.5" r="2.4"/><circle cx="6" cy="18.5" r="2.4"/><circle cx="18" cy="12" r="2.4"/><path d="M6 8v8M6 12h9.6"/>',
+});
 const NODE_TYPE_INFO = {
-  start:     { icon: "🚀", label: "Start" },
-  whatsapp:  { icon: "💬", label: "WhatsApp" },
-  whatsapp_media: { icon: "🖼", label: "WhatsApp Media" },
-  email:     { icon: "📧", label: "Email" },
-  call:      { icon: "📞", label: "Call (Eva)" },
-  wait:      { icon: "⏳", label: "Wait" },
-  condition: { icon: "🔀", label: "Condition" },
+  start:          { icon: ico("bolt"),   label: "Start" },
+  whatsapp:       { icon: ico("msg"),    label: "WhatsApp" },
+  whatsapp_media: { icon: ico("image"),  label: "WhatsApp Media" },
+  email:          { icon: ico("mail"),   label: "Email" },
+  call:           { icon: ico("phone"),  label: "Call (Eva)" },
+  wait:           { icon: ico("clock"),  label: "Wait" },
+  condition:      { icon: ico("branch"), label: "Condition" },
 };
 
 function nodeSummary(node) {
@@ -4036,17 +4315,17 @@ function renderCanvas() {
 }
 
 function nodeCardHtml(node) {
-  const info = NODE_TYPE_INFO[node.type] || {icon:"❓", label: node.type};
+  const info = NODE_TYPE_INFO[node.type] || { icon: ico("grid"), label: node.type };
   const isStart = node.type === "start";
   const isCond  = node.type === "condition";
   return `<div class="node-card ${node.id===selectedNodeId?'selected':''}" data-type="${node.type}" data-id="${node.id}"
       style="left:${node.x}px; top:${node.y}px;">
-    <div class="node-head">
-      <span class="ni">${info.icon}</span>
-      <span class="nt">${info.label}</span>
-      ${isStart ? "" : `<button class="node-del" onclick="deleteNode(event,'${node.id}')" title="Delete node">✕</button>`}
+    <div class="nc-ic">${info.icon}</div>
+    <div class="nc-txt">
+      <div class="nt">${info.label}</div>
+      <div class="node-body" id="node-summary-${node.id}">${esc(nodeSummary(node))}</div>
     </div>
-    <div class="node-body" id="node-summary-${node.id}">${esc(nodeSummary(node))}</div>
+    ${isStart ? "" : `<button class="node-del" onclick="deleteNode(event,'${node.id}')" title="Delete step">✕</button>`}
     ${isStart ? "" : `<div class="port in" data-node="${node.id}"></div>`}
     ${isCond
       ? `<div class="port out true" data-node="${node.id}" data-handle="true"></div><span class="port-label tl">TRUE</span>
@@ -4101,6 +4380,17 @@ function deleteNode(evt, nodeId) {
   fbEdges = fbEdges.filter(e => e.source !== nodeId && e.target !== nodeId);
   if (selectedNodeId === nodeId) closeInspector();
   renderCanvas();
+}
+
+function paletteClickAdd(type) {
+  if (type === "call" && !callReadiness.any_ready) {
+    showToast("No call-ready agent yet — set up your calling provider and assign an agent in Eva first.", "error"); return;
+  }
+  const vp = document.getElementById("canvas-viewport");
+  const k = fbNodes.length % 4;                       // small stagger so steps don't stack exactly
+  const x = Math.max(0, vp.scrollLeft + vp.clientWidth / 2 - 250 - 105 + k * 24);   // 250 = left margin of the canvas
+  const y = Math.max(0, vp.scrollTop + vp.clientHeight / 2 - 60 - 40 + k * 24);     // 60  = top margin of the canvas
+  addNode(type, x, y);
 }
 
 /* ── palette drag-to-add ── */
@@ -4222,6 +4512,8 @@ function closeInspector() {
   document.getElementById('inspector-empty').style.display = 'block';
   document.getElementById('inspector-body').style.display = 'none';
   document.querySelectorAll('.node-card').forEach(c => c.classList.remove('selected'));
+  document.getElementById('node-inspector').classList.remove('open');
+
 }
 
 function renderInspector() {
@@ -4231,6 +4523,8 @@ function renderInspector() {
   if (!node || node.type === "start") { closeInspector(); return; }
   empty.style.display = 'none';
   body.style.display = 'block';
+    
+  document.getElementById('node-inspector').classList.add('open');
   const info = NODE_TYPE_INFO[node.type];
   body.innerHTML = `<div class="inspector-title">${info.icon} ${info.label}</div>` + inspectorFieldsHtml(node);
 }
@@ -4951,6 +5245,7 @@ function showPage(name, navEl) {
   document.getElementById('page-' + name).classList.add('active');
   if (navEl) navEl.classList.add('active');
   if (name === 'campaigns') loadCampaigns();
+  if (name === 'wa-flows') wfLoadList();
   if (name === 'team') loadTeam();
   if (name === 'dashboard') { loadDashboardStats(); loadTodayActivity(); }
   if (name === 'profile') loadProfile();
@@ -4972,7 +5267,7 @@ function showPage(name, navEl) {
 let MY_PERMS = {};
 function can(key) { return myRole === "owner" || !!MY_PERMS[key]; }
 
-const PAGE_PERMS = { leads:'leads', inbox:'leads', 'lead-detail':'leads', campaigns:'campaigns', 'flow-builder':'campaigns', meetings:'meetings',
+const PAGE_PERMS = { leads:'leads', inbox:'leads', 'lead-detail':'leads', campaigns:'campaigns', 'flow-builder':'campaigns', 'wa-flows':'campaigns', 'wa-builder':'campaigns', meetings:'meetings',
   inventory:'inventory', sitevisits:'site_visits', eva:'eva', dialer:'dialer', settings:'settings', team:'__owner', plan:'__owner' };
 function pageAllowed(name) {
   if (myRole === "owner") return true;
@@ -5004,6 +5299,7 @@ const FEATURE_GATES = [
   ['#nav-inventory', 'inventory'],
   ['#nav-sitevisits', 'inventory'],
   ['#nav-campaigns', 'campaigns_automation'],
+  ['#nav-waflows', 'campaigns_automation'],
   ['#nav-eva', 'eva_voice'],
   ['.nav-item[href="/leads/scrape"]', 'lead_scrape'],
   ['.ev-nav-item[data-tab="voiceclone"]', 'voice_clone'],
@@ -6816,72 +7112,117 @@ function campaignFlowSummary(c) {
   return `${stepCount} step${stepCount===1?"":"s"} · ${chain}${c.status === 'draft' ? ' — not launched yet' : ''}`;
 }
 
+/* ════════ CAMPAIGNS v2 ════════ */
+const PC = { tab: "all", q: "" };
+const PC_TABS = [["all","All"],["running","Running"],["auto","Auto-fire"],["paused","Paused"],["draft","Draft"],["completed","Completed"]];
+const PC_BADGE = { running:["Running","running"], auto:["Auto-fires","auto"], paused:["Paused","paused"], draft:["Draft","draft"], completed:["Completed","completed"] };
+const pcN = n => Number(n || 0).toLocaleString("en-IN");
+const pcState = c => c.trigger_enabled ? "auto" : (c.status || "draft");
+const pcLeads = c => c.trigger_enabled ? ((c.stats || {}).leads_reached ?? c.lead_count ?? 0) : (c.lead_count || 0);
+
+function pcChannels(c) {
+  const t = new Set((c.nodes || []).map(n => n.type)), out = [];
+  if (t.has("whatsapp") || t.has("whatsapp_media")) out.push(["msg", "WhatsApp"]);
+  if (t.has("email")) out.push(["mail", "Email"]);
+  if (t.has("call")) out.push(["phone", "AI Call"]);
+  if (t.has("condition")) out.push(["branch", "Condition"]);
+  return out;
+}
+
+function pcSetTab(t) { PC.tab = t; renderCampaigns(); }
+function pcSearch() { PC.q = (document.getElementById("pc-search").value || "").trim(); renderCampaigns(); }
+
+function pcRenderKpis() {
+  const el = document.getElementById("pc-kpis"); if (!el) return;
+  const run = campaigns.filter(c => pcState(c) === "running").length;
+  const auto = campaigns.filter(c => pcState(c) === "auto").length;
+  const sent = campaigns.reduce((a, c) => a + ((c.stats || {}).sent || 0), 0);
+  const failed = campaigns.reduce((a, c) => a + ((c.stats || {}).failed || 0), 0);
+  const reached = campaigns.reduce((a, c) => a + pcLeads(c), 0);
+  const card = (ic, v, l, pill, sub, tab) => `
+    <div class="pd-kpi" style="cursor:pointer;" onclick="pcSetTab('${tab}')">
+      <div class="pd-kpi-ic">${ico(ic)}</div>
+      <div class="pd-kpi-body"><div class="pd-kpi-v">${pcN(v)}</div><div class="pd-kpi-l">${l}</div>
+        <div class="pd-kpi-s"><span class="pd-pill">${pill}</span><em>${sub}</em></div></div></div>`;
+  el.innerHTML =
+    card("grid", campaigns.length, "Total Campaigns", run + " running", auto + " auto-fire", "all") +
+    card("bolt", run + auto, "Active Now", run + " broadcast", auto + " automatic", "running") +
+    card("msg", sent, "Messages Sent", pcN(failed) + " failed", "all campaigns", "all") +
+    card("users", reached, "Leads Reached", campaigns.length + " campaigns", "in total", "all");
+}
+
+function pcRenderTabs() {
+  const el = document.getElementById("pc-tabs"); if (!el) return;
+  el.innerHTML = PC_TABS.map(t => {
+    const n = t[0] === "all" ? campaigns.length : campaigns.filter(c => pcState(c) === t[0]).length;
+    return `<div class="pl-tab ${PC.tab === t[0] ? "active" : ""}" onclick="pcSetTab('${t[0]}')">${t[1]}<b>${n}</b></div>`;
+  }).join("");
+}
+
+function pcCardHtml(c) {
+  const st = pcState(c), b = PC_BADGE[st] || [st, "draft"];
+  const stats = c.stats || { sent: 0, failed: 0, pending: 0 };
+  const steps = Math.max(0, (c.nodes || []).length - 1);
+  const isAuto = st === "auto", isRun = st === "running", isPaused = st === "paused";
+  const chans = pcChannels(c);
+
+  let prog = "";
+  if (isRun || isPaused) {
+    const total = c.lead_count || 0, done = Math.max(0, total - Math.max(0, stats.pending || 0));
+    const pct = total ? Math.min(100, Math.round(done / total * 100)) : 0;
+    let wait = "";
+    if (isRun && c.waiting_until) {
+      const w = new Date(c.waiting_until + "Z");
+      if (w > new Date()) wait = ` · ⏳ resting until ${w.toLocaleTimeString([], {hour:"2-digit", minute:"2-digit"})}`;
+    }
+    prog = `<div><div class="pc-prog-h"><span>${isPaused ? "⏸ Paused" : "Sending"}${wait}${c.wa_daily_limit ? ` · 📨 ${c.wa_sent_today || 0}/${c.wa_daily_limit} today` : ""}</span><b>${done}/${total} leads</b></div>
+      <div class="pc-bar"><i style="width:${pct}%"></i></div></div>`;
+  }
+
+  const action = isAuto
+    ? `<button class="btn btn-ghost btn-sm" onclick="quickToggleTrigger('${c._id}')">⏻ Turn off</button>`
+    : isRun ? `<button class="btn btn-ghost btn-sm" onclick="pauseCampaign('${c._id}')">⏸ Pause</button>`
+    : isPaused ? `<button class="btn btn-primary btn-sm" onclick="resumeCampaign('${c._id}')">▶ Resume</button>`
+    : `<button class="btn btn-ghost btn-sm" onclick="openLaunchModal('${c._id}')">▶ Launch</button>`;
+
+  return `<div class="pc-card" onclick="openFlowBuilder('${c._id}')">
+    <div class="pc-top">
+      <div style="min-width:0;">
+        <div class="pc-name" title="${esc(c.name)}">${esc(c.name)}</div>
+        ${c.description ? `<div class="pc-desc">${esc(c.description)}</div>` : ""}
+      </div>
+      <span class="pc-badge ${b[1]}"><i></i>${b[0]}</span>
+    </div>
+    <div class="pc-flow">${chans.length ? chans.map(x => `<span class="pc-chip">${ico(x[0])}${x[1]}</span>`).join("") : `<span class="pc-chip">Empty flow</span>`}</div>
+    <div class="pc-sum">${esc(campaignFlowSummary(c))}</div>
+    ${prog}
+    <div class="pc-stats">
+      <div><b>${steps}</b><small>Steps</small></div>
+      <div><b>${pcN(pcLeads(c))}</b><small>Leads</small></div>
+      <div><b class="ok">${pcN(stats.sent)}</b><small>Sent</small></div>
+      <div><b class="bad">${pcN(stats.failed)}</b><small>Failed</small></div>
+    </div>
+    <div class="pc-actions" onclick="event.stopPropagation()">
+      <button class="btn btn-primary btn-sm pc-edit" onclick="openFlowBuilder('${c._id}')">✏️ Edit Flow</button>
+      ${action}
+      <div class="row-act-btn" title="Logs" onclick="openCampaignLogs('${c._id}')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19V5M4 19h16M8 15v-4M12 15V8M16 15v-6"/></svg></div>
+      <div class="row-act-btn danger" title="Delete campaign" onclick="deleteCampaign('${c._id}')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6M14 11v6"/></svg></div>
+    </div>
+  </div>`;
+}
+
 function renderCampaigns() {
+  pcRenderKpis(); pcRenderTabs();
   const grid = document.getElementById("campaigns-grid");
   if (!campaigns.length) {
-    grid.innerHTML = `<div class="empty-state">No campaigns yet. Create your first one!</div>`;
+    grid.innerHTML = `<div class="empty-state">No campaigns yet. Click <strong>＋ New Campaign</strong> to create your first one.</div>`;
     return;
   }
-  grid.innerHTML = campaigns.map(c => {
-    const isTrigger = !!c.trigger_enabled;
-    const isRunning = !isTrigger && c.status === "running";
-    const isPaused  = !isTrigger && c.status === "paused";
-    const badgeCls = `badge badge-${c.status}`;
-    const stats = c.stats || {sent:0, failed:0, pending:0};
-    const stepCount = Math.max(0, (c.nodes||[]).length - 1);
-    const leadsCount = isTrigger ? (stats.leads_reached ?? (c.lead_count || 0)) : (c.lead_count || 0);
-
-    let runLine = "";
-    if (isRunning || isPaused) {
-      const total = c.lead_count || 0;
-      const done = Math.max(0, total - Math.max(0, stats.pending || 0));
-      const pct = total ? Math.min(100, Math.round((done / total) * 100)) : 0;
-      let waitTxt = "";
-      if (isRunning && c.waiting_until) {
-        const w = new Date(c.waiting_until + "Z");
-        if (w > new Date()) waitTxt = ` · ⏳ resting until ${w.toLocaleTimeString([], {hour:"2-digit", minute:"2-digit"})}`;
-      }
-      runLine = `<div style="margin:0 0 12px;" onclick="event.stopPropagation()">
-        <div style="display:flex;justify-content:space-between;font-size:12px;font-weight:600;margin-bottom:5px;color:${isPaused ? "var(--purple)" : "var(--accent-1)"};">
-          <span>${isPaused ? "⏸ Paused" : "🟢 Running"}${waitTxt}${c.wa_daily_limit ? ` · 📨 ${c.wa_sent_today || 0}/${c.wa_daily_limit} today` : ""}</span><span>${done}/${total} leads</span>
-        </div>
-        <div style="background:var(--bg-hover);border-radius:99px;height:6px;overflow:hidden;"><div style="background:var(--accent-grad);height:100%;width:${pct}%;"></div></div>
-      </div>`;
-    }
-
-    const actionBtn = isTrigger
-      ? `<button class="btn btn-danger btn-sm" onclick="quickToggleTrigger('${c._id}')">⏻ Turn Off</button>`
-      : isRunning
-        ? `<button class="btn btn-ghost btn-sm" onclick="pauseCampaign('${c._id}')">⏸ Pause</button>`
-        : isPaused
-          ? `<button class="btn btn-primary btn-sm" onclick="resumeCampaign('${c._id}')">▶ Resume</button>`
-          : `<button class="btn btn-primary btn-sm" onclick="openLaunchModal('${c._id}')">▶ Launch</button>`;
-
-    const statusLabel = isRunning ? "🟢 Running" : (isPaused ? "⏸ Paused" : c.status.charAt(0).toUpperCase()+c.status.slice(1));
-
-    return `<div class="campaign-card" onclick="openFlowBuilder('${c._id}')">
-      <div class="camp-header">
-        <div class="camp-name">${esc(c.name)}</div>
-        ${isTrigger
-          ? `<span class="badge badge-trigger">🔔 Auto-fires</span>`
-          : `<span class="${badgeCls}">${statusLabel}</span>`}
-      </div>
-      <div class="camp-desc">${esc(campaignFlowSummary(c))}</div>
-      <div class="camp-stats-box" onclick="event.stopPropagation()">
-        <div class="camp-stat-col"><div class="csn">${stepCount}</div><div class="csl">Steps</div></div>
-        <div class="camp-stat-col"><div class="csn">${leadsCount}</div><div class="csl">Leads</div></div>
-        <div class="camp-stat-col"><div class="csn ok">${stats.sent||0}</div><div class="csl">Sent</div></div>
-        <div class="camp-stat-col"><div class="csn bad">${stats.failed||0}</div><div class="csl">Failed</div></div>
-      </div>
-      ${runLine}
-      <div class="camp-actions" onclick="event.stopPropagation()">
-        <button class="btn btn-ghost btn-sm" onclick="openFlowBuilder('${c._id}')">✏️ Edit Flow</button>
-        <button class="btn btn-ghost btn-sm" onclick="openCampaignLogs('${c._id}')">📊 Logs</button>
-        ${actionBtn}
-        <button class="row-act-btn danger" style="margin-left:auto;" title="Delete campaign" onclick="deleteCampaign('${c._id}')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6M14 11v6"/></svg></button>
-      </div>
-    </div>`;
-  }).join("");
+  const q = PC.q.toLowerCase();
+  const list = campaigns.filter(c =>
+    (PC.tab === "all" || pcState(c) === PC.tab) &&
+    (!q || ((c.name || "") + " " + (c.description || "")).toLowerCase().includes(q)));
+  grid.innerHTML = list.length ? list.map(pcCardHtml).join("") : `<div class="empty-state">No campaigns match this filter.</div>`;
 }
 
 async function pauseCampaign(id) {
@@ -10865,7 +11206,7 @@ async function waiLoadList(silent) {
     if (my !== WAI.listSeq) return;
     WAI.convos = d.conversations || [];
     WAI.total = d.total || 0; WAI.pages = d.pages || 1; WAI.page = d.page || 1;
-    waiSetBadge(d.unread_total || 0);
+    WAI.unread = d.unread_total || 0; waiSetBadge(WAI.unread);
     waiRenderList();
   } catch (e) { if (!silent) showToast(e.message, "error"); }
 }
@@ -10884,6 +11225,7 @@ async function waiLoadBadge() {
 }
 
 function waiRenderList() {
+  waiRenderKpis();
   const box = waiEl("wai-list");
   if (!WAI.convos.length) {
     box.innerHTML = `<div class="empty-state" style="padding:40px 16px;font-size:12.5px;">${
@@ -10955,6 +11297,7 @@ function waiRenderThread() {
   waiEl("wai-h-sub").textContent = [L.phone, L.business_name].filter(Boolean).join(" · ");
   waiEl("wai-h-status").innerHTML = ldStatusPill(L.status || "pending");
   waiEl("wai-ai-toggle").checked = !L.ai_disabled;
+  waiRenderCtx();
 
   // composer state (24h window — Meta Official API only)
   const closed = d.meta && !d.window_open;
@@ -11095,6 +11438,66 @@ async function waiSendTemplate() {
     waiLoadList(true);
   } catch (err) { showToast(err.message, "error"); }
   finally { btn.disabled = false; btn.textContent = old; }
+}
+
+
+/* ── v2: stat cards + lead details panel ── */
+function waiRenderKpis() {
+  const box = waiEl("wai-kpis"); if (!box) return;
+  const awaiting = WAI.convos.filter(c => c.last_direction === "in").length;
+  const card = (ic, v, l, pill, sub, fn) => `
+    <div class="pd-kpi" style="cursor:pointer;" onclick="${fn}">
+      <div class="pd-kpi-ic">${ico(ic)}</div>
+      <div class="pd-kpi-body"><div class="pd-kpi-v">${pdN(v)}</div><div class="pd-kpi-l">${l}</div>
+        <div class="pd-kpi-s"><span class="pd-pill">${pill}</span><em>${sub}</em></div></div></div>`;
+  box.innerHTML =
+    card("msg", WAI.total || 0, "Conversations", "All chats", "on WhatsApp", "waiSetFilter('all')") +
+    card("mail", WAI.unread || 0, "Unread Messages", "Needs a look", "across all pages", "waiSetFilter('unread')") +
+    card("clock", awaiting, "Awaiting Your Reply", "This page", "lead messaged last", "waiSetFilter('all')");
+}
+
+function waiToggleCtx() { waiEl("wai-wrap").classList.toggle("ctx-off"); }
+
+function waiRenderCtx() {
+  const d = WAI.thread, box = waiEl("wai-ctx"); if (!d || !box) return;
+  const L = d.lead;
+  const win = d.meta ? (d.window_open ? `🟢 Open · about ${d.hours_left}h left` : "🔒 Closed — template needed") : "";
+  const sig = [WAI.active, L.name, L.phone, L.status, L.email, L.requirements, win].join("|");
+  if (sig === WAI.ctxSig) return;          // don't rebuild on every poll (keeps the dropdown usable)
+  WAI.ctxSig = sig;
+
+  const rows = [["Email", L.email], ["Business", L.business_name], ["Website", L.website], ["Source", L.source], ["24h window", win]].filter(r => r[1]);
+  const st = L.status || "pending";
+  box.innerHTML = `
+    <div class="wai-ctx-id">
+      <div class="lead-avatar">${esc(((L.name || "?").trim()[0] || "?").toUpperCase())}</div>
+      <div class="wai-ctx-name">${esc(L.name || L.phone || "Lead")}</div>
+      <div class="wai-ctx-sub">${esc(L.phone || "")}</div>
+    </div>
+    <div>
+      <h5>Lead status</h5>
+      <select class="form-input" onchange="waiSetStatus(this.value)">
+        ${["pending","cold","warm","hot"].map(s => `<option value="${s}" ${st === s ? "selected" : ""}>${LD_STATUS_LABEL[s]}</option>`).join("")}
+      </select>
+    </div>
+    ${rows.length ? `<div><h5>Details</h5>${rows.map(r => `<div class="ld-kv"><span>${r[0]}</span><span>${esc(r[1])}</span></div>`).join("")}</div>` : ""}
+    ${L.requirements ? `<div><h5>Requirements</h5><div class="wai-ctx-req">${esc(L.requirements)}</div></div>` : ""}
+    <div class="wai-ctx-actions">
+      <button class="btn btn-primary btn-sm" onclick="waiCall()">${ico("phone")} Call lead</button>
+      <button class="btn btn-ghost btn-sm" onclick="waiOpenLead()">Open Lead Workspace</button>
+      ${d.meta ? `<button class="btn btn-wa btn-sm" onclick="waiOpenTpl()">📋 Send template</button>` : ""}
+    </div>`;
+}
+
+async function waiSetStatus(status) {
+  if (!WAI.active) return;
+  try {
+    await evApi(`/api/leads/${WAI.active}/status`, { method: "PATCH", body: JSON.stringify({ status }) });
+    if (WAI.thread) WAI.thread.lead.status = status;
+    waiEl("wai-h-status").innerHTML = ldStatusPill(status);
+    WAI.ctxSig = "";                       // re-sync panel next render
+    showToast("Status updated to " + LD_STATUS_LABEL[status], "success");
+  } catch (e) { showToast(e.message, "error"); waiRenderCtx(); }
 }
 
 /* sidebar unread badge — works even when the inbox page isn't open */
@@ -11479,7 +11882,393 @@ async function mesSendTest(asTemplate) {
 
 
 
+/* ════════════════════════════════════════════════
+   WHATSAPP AUTOMATION  (list + canvas builder)
+════════════════════════════════════════════════ */
+Object.assign(IC, {
+  video:'<rect x="2" y="5" width="14" height="14" rx="2"/><path d="M22 8l-6 4 6 4z"/>',
+  link:'<path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/>',
+  api:'<path d="M16 18l6-6-6-6M8 6l-6 6 6 6"/>',
+  btns:'<rect x="3" y="4" width="18" height="6" rx="2"/><rect x="3" y="14" width="18" height="6" rx="2"/>',
+});
+const WF = { id: null, name: "", status: "draft", nodes: [], edges: [], sel: null, drag: null, conn: null };
+const wfEl = id => document.getElementById(id);
+const wfRid = () => Math.random().toString(36).slice(2, 7);
+const WF_T = {
+  trigger:  { l: "Trigger",       ic: "bolt",  c: "#f59e0b" },
+  text:     { l: "Text message",  ic: "msg",   c: "#16a34a" },
+  buttons:  { l: "Buttons",       ic: "btns",  c: "#2563eb" },
+  list:     { l: "List",          ic: "list",  c: "#4f46e5" },
+  image:    { l: "Image",         ic: "image", c: "#0891b2" },
+  video:    { l: "Video",         ic: "video", c: "#7c3aed" },
+  audio:    { l: "Audio",         ic: "mic",   c: "#db2777" },
+  document: { l: "Document",      ic: "doc",   c: "#475569" },
+  cta:      { l: "Link button",   ic: "link",  c: "#ea580c" },
+  api:      { l: "API request",   ic: "api",   c: "#0f254a" },
+};
+function wfDefaults(t) {
+  return ({
+    text:     { body: "" },
+    buttons:  { header: "", body: "", footer: "", buttons: [{ id: "b" + wfRid(), title: "Option 1" }, { id: "b" + wfRid(), title: "Option 2" }] },
+    list:     { header: "", body: "", footer: "", button_label: "Choose", rows: [{ id: "r" + wfRid(), title: "Item 1", description: "" }] },
+    image:    { url: "", caption: "", media_name: "" },
+    video:    { url: "", caption: "", media_name: "" },
+    audio:    { url: "", media_name: "" },
+    document: { url: "", caption: "", media_name: "" },
+    cta:      { header: "", body: "", footer: "", label: "Open link", url: "https://" },
+    api:      { method: "POST", url: "", headers: "", body: "", response_field: "" },
+  })[t] || {};
+}
 
+/* ── list page ── */
+async function wfLoadList() {
+  try {
+    const d = await evApi("/api/wa-flows");
+    wfEl("wf-warn").style.display = d.meta_active ? "none" : "block";
+    const g = wfEl("wf-grid");
+    if (!d.flows.length) { g.innerHTML = `<div class="empty-state">No automations yet. Click <b>＋ New Automation</b> to build your first flow.</div>`; return; }
+    g.innerHTML = d.flows.map(f => {
+      const trig = f.trigger_mode === "keywords"
+        ? `Keywords (≥${f.threshold}%): ${esc((f.keywords || []).slice(0, 4).join(", ")) || "—"}` : "Any message";
+      const st = f.status === "active" ? ["Active", "running"] : (f.status === "paused" ? ["Paused", "paused"] : ["Draft", "draft"]);
+      return `<div class="pc-card" onclick="wfOpen('${f._id}')">
+        <div class="pc-top"><div style="min-width:0;"><div class="pc-name">${esc(f.name)}</div><div class="pc-desc">${esc(f.description || "")}${f.description ? " · " : ""}${f.node_count} step${f.node_count === 1 ? "" : "s"}</div></div>
+          <span class="pc-badge ${st[1]}"><i></i>${st[0]}</span></div>
+        <div class="wf-card-trig">⚡ Trigger: ${trig}<br>Once per customer / 24h</div>
+        <div class="pc-stats" style="grid-template-columns:repeat(2,1fr);"><div><b>${f.stats.triggered || 0}</b><small>Triggered</small></div><div><b>${f.stats.messages || 0}</b><small>Messages sent</small></div></div>
+        <div class="pc-actions" onclick="event.stopPropagation()">
+          <button class="btn btn-primary btn-sm pc-edit" onclick="wfOpen('${f._id}')">✏️ Edit Flow</button>
+          <label class="switch" title="Active"><input type="checkbox" ${f.status === "active" ? "checked" : ""} onchange="wfListToggle('${f._id}',this)"><span class="switch-track"><span class="switch-thumb"></span></span></label>
+          <div class="row-act-btn danger" title="Delete" onclick="wfDelete('${f._id}','${esc(f.name).replace(/'/g, "")}')">
+        </div></div>`;
+    }).join("");
+  } catch (e) { showToast(e.message, "error"); }
+}
+function wfNew() {
+  wfEl("wf-new-name").value = ""; wfEl("wf-new-desc").value = "";
+  wfEl("wf-new-modal").classList.add("open");
+  setTimeout(() => wfEl("wf-new-name").focus(), 80);
+}
+async function wfNewSubmit() {
+  const name = wfEl("wf-new-name").value.trim();
+  if (!name) { showToast("Enter a name for the automation", "error"); wfEl("wf-new-name").focus(); return; }
+  const btn = wfEl("wf-new-btn"); btn.disabled = true; btn.textContent = "Creating…";
+  try {
+    const d = await evApi("/api/wa-flows", { method: "POST", body: JSON.stringify({ name, description: wfEl("wf-new-desc").value.trim() }) });
+    closeModal("wf-new-modal");
+    wfOpen(d.flow._id);
+  } catch (e) {
+    closeModal("wf-new-modal");
+    if (e.status === 402 && e.data && e.data.plan_blocked) showPlanBlockedModal(e.data); else showToast(e.message, "error");
+  } finally { btn.disabled = false; btn.textContent = "Create & Build Flow"; }
+}
+async function wfListToggle(id, cb) {
+  try {
+    await evApi("/api/wa-flows/" + id, { method: "PATCH", body: JSON.stringify({ status: cb.checked ? "active" : "paused" }) });
+    showToast(cb.checked ? "Automation is live ✓" : "Automation paused", "success");
+    wfLoadList();
+  } catch (e) { showToast(e.message, "error"); cb.checked = !cb.checked; }
+}
+let WF_DEL_ID = null;
+function wfDelete(id, name) {
+  WF_DEL_ID = id;
+  wfEl("wf-del-sub").textContent = `"${name || "This automation"}" and its flow will be permanently deleted. This can't be undone.`;
+  wfEl("wf-del-modal").classList.add("open");
+}
+async function wfDeleteConfirm() {
+  const btn = wfEl("wf-del-btn"); btn.disabled = true;
+  try {
+    await evApi("/api/wa-flows/" + WF_DEL_ID, { method: "DELETE" });
+    closeModal("wf-del-modal"); showToast("Automation deleted", "success"); wfLoadList();
+  } catch (e) { showToast(e.message, "error"); }
+  finally { btn.disabled = false; }
+}
+
+/* ── open / save ── */
+async function wfOpen(id) {
+  showPage("wa-builder", wfEl("nav-waflows"));
+  try {
+    const f = (await evApi("/api/wa-flows/" + id)).flow;
+    WF.id = f._id; WF.name = f.name; WF.status = f.status; WF.nodes = f.nodes; WF.edges = f.edges; WF.sel = null;
+    wfEl("wf-name").value = f.name;
+    wfEl("wf-active").checked = f.status === "active";
+    wfInspClose(); wfRender();
+  } catch (e) { showToast(e.message, "error"); }
+}
+function wfBack() { showPage("wa-flows", wfEl("nav-waflows")); }
+async function wfSave(quiet) {
+  try {
+    WF.name = wfEl("wf-name").value.trim() || WF.name;
+    await evApi("/api/wa-flows/" + WF.id, { method: "PATCH", body: JSON.stringify({ name: WF.name, nodes: WF.nodes, edges: WF.edges }) });
+    if (!quiet) showToast("Automation saved ✓", "success");
+    return true;
+  } catch (e) { showToast(e.message, "error"); return false; }
+}
+async function wfSetActive(on) {
+  if (!(await wfSave(true))) { wfEl("wf-active").checked = !on; return; }
+  try {
+    await evApi("/api/wa-flows/" + WF.id, { method: "PATCH", body: JSON.stringify({ status: on ? "active" : "paused" }) });
+    WF.status = on ? "active" : "paused";
+    showToast(on ? "Automation is live ✓" : "Automation paused", "success");
+  } catch (e) { showToast(e.message, "error"); wfEl("wf-active").checked = !on; }
+}
+function wfTest() {
+  wfEl("wf-test-phone").value = "";
+  wfEl("wf-test-modal").classList.add("open");
+  setTimeout(() => wfEl("wf-test-phone").focus(), 80);
+}
+async function wfTestSubmit() {
+  const phone = wfEl("wf-test-phone").value.trim();
+  if (phone.replace(/\D/g, "").length < 10) { showToast("Enter a valid phone number", "error"); return; }
+  const btn = wfEl("wf-test-btn"); btn.disabled = true; btn.textContent = "Sending…";
+  try {
+    if (!(await wfSave(true))) return;
+    await evApi("/api/wa-flows/" + WF.id + "/test", { method: "POST", body: JSON.stringify({ phone }) });
+    closeModal("wf-test-modal"); showToast("Test started — check WhatsApp ✓", "success");
+  } catch (e) { showToast(e.message, "error"); }
+  finally { btn.disabled = false; btn.textContent = "Send test"; }
+}
+
+/* ── nodes ── */
+const wfNode = id => WF.nodes.find(n => n.id === id);
+function wfSummary(n) {
+  const d = n.data || {};
+  if (n.type === "trigger") return d.mode === "keywords" ? `Keywords (≥${d.threshold || 80}%)\n${(d.keywords || []).slice(0, 4).join(", ") || "none yet"}` : "Any customer message";
+  if (n.type === "image" || n.type === "video" || n.type === "audio" || n.type === "document") return d.url ? "✓ " + (d.media_name || "file attached") + (d.caption ? "\n" + d.caption : "") : "No file yet";
+  if (n.type === "api") return `${d.method || "POST"} ${d.url || "(set URL)"}`;
+  if (n.type === "cta") return (d.body || "No text") + "\n🔗 " + (d.label || "");
+  return d.body || "No text yet";
+}
+function wfNodeHtml(n) {
+  const T = WF_T[n.type], d = n.data || {};
+  let rows = "";
+  if (n.type === "buttons") rows = (d.buttons || []).map(b => `<div class="wf-row"><span>${esc(b.title || "Button")}</span><div class="port out" data-node="${n.id}" data-handle="${b.id}"></div></div>`).join("");
+  if (n.type === "list") rows = (d.rows || []).map(r => `<div class="wf-row"><span>${esc(r.title || "Item")}</span><div class="port out" data-node="${n.id}" data-handle="${r.id}"></div></div>`).join("");
+  if (n.type === "api") rows = `<div class="wf-row ok"><span>✓ Success</span><div class="port out" data-node="${n.id}" data-handle="ok"></div></div><div class="wf-row fail"><span>✕ Failed</span><div class="port out" data-node="${n.id}" data-handle="fail"></div></div>`;
+  const _ht = d.header_type || (d.header ? "text" : "none");
+  const hdrLine = (["buttons", "list", "cta"].includes(n.type) && _ht !== "none")
+    ? `<div class="wf-hdr">Header: ${_ht === "text" ? esc(d.header || "(empty)") : (d.header_url ? "✓ " + _ht + " attached" : _ht + " (no file yet)")}</div>` : "";
+  const main = ["buttons", "list", "api"].includes(n.type) ? "" : `<div class="port out main" data-node="${n.id}" data-handle=""></div>`;
+  const inp = n.type === "trigger" ? "" : `<div class="port in" data-node="${n.id}"></div>`;
+  return `<div class="wf-node ${n.id === WF.sel ? "selected" : ""}" data-id="${n.id}" style="--nc:${T.c};left:${n.x}px;top:${n.y}px;">
+    <div class="wf-head"><span class="wf-ic">${ico(T.ic)}</span><b>${T.l}</b>${n.type === "trigger" ? "" : `<button class="wf-del" onclick="wfDelNode(event,'${n.id}')" title="Delete">✕</button>`}</div>
+    ${hdrLine}<div class="wf-body">${esc(wfSummary(n))}</div>${rows}${inp}${main}</div>`;
+}
+function wfRender() {
+  wfEl("wf-nodes").innerHTML = WF.nodes.map(wfNodeHtml).join("");
+  wfEdges();
+}
+function wfPortPos(nodeId, handle, side) {
+  const q = side === "in" ? `.port.in[data-node="${nodeId}"]` : `.port.out[data-node="${nodeId}"][data-handle="${handle}"]`;
+  const el = wfEl("wf-nodes").querySelector(q);
+  if (!el) return null;
+  const r = el.getBoundingClientRect(), ir = wfEl("wf-inner").getBoundingClientRect();
+  return { x: r.left + r.width / 2 - ir.left, y: r.top + r.height / 2 - ir.top };
+}
+function wfPath(x1, y1, x2, y2) { const dx = Math.max(50, Math.abs(x2 - x1) * .5); return `M ${x1} ${y1} C ${x1 + dx} ${y1}, ${x2 - dx} ${y2}, ${x2} ${y2}`; }
+function wfEdges() {
+  let h = `<defs><marker id="wfarrow" markerWidth="8" markerHeight="8" refX="6" refY="3" orient="auto"><path d="M0,0 L6,3 L0,6 Z" fill="#2563eb"/></marker></defs>`;
+  WF.edges.forEach(e => {
+    const a = wfPortPos(e.source, e.source_handle || "", "out"), b = wfPortPos(e.target, "", "in");
+    if (!a || !b) return;
+    const col = e.source_handle === "fail" ? "#dc2626" : (e.source_handle === "ok" ? "#0891b2" : "#2563eb");
+    const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
+    h += `<path d="${wfPath(a.x, a.y, b.x, b.y)}" fill="none" stroke="${col}" stroke-width="2" marker-end="url(#wfarrow)" onclick="wfDelEdge('${e.id}')"></path>`;
+    h += `<circle class="edge-del-btn" cx="${mx}" cy="${my}" r="7" fill="#fff" stroke="${col}" stroke-width="1.5" onclick="wfDelEdge('${e.id}')"></circle><text x="${mx}" y="${my + 3}" text-anchor="middle" font-size="9" fill="${col}" style="pointer-events:none;">✕</text>`;
+  });
+  if (WF.conn) { const a = wfPortPos(WF.conn.s, WF.conn.h, "out"); if (a) h += `<path d="${wfPath(a.x, a.y, WF.conn.x, WF.conn.y)}" fill="none" stroke="#94a3c2" stroke-width="2" stroke-dasharray="4 4"></path>`; }
+  wfEl("wf-svg").innerHTML = h;
+}
+function wfDelEdge(id) { WF.edges = WF.edges.filter(e => e.id !== id); wfEdges(); }
+function wfDelNode(ev, id) {
+  ev.stopPropagation();
+  WF.nodes = WF.nodes.filter(n => n.id !== id);
+  WF.edges = WF.edges.filter(e => e.source !== id && e.target !== id);
+  if (WF.sel === id) wfInspClose();
+  wfRender();
+}
+function wfAdd(type, x, y) {
+  const vp = wfEl("wf-vp"), k = WF.nodes.length % 5;
+  if (x === undefined) { x = vp.scrollLeft + vp.clientWidth / 2 - 250 - 120 + k * 26; y = vp.scrollTop + vp.clientHeight / 2 - 60 - 60 + k * 26; }
+  const n = { id: "n" + wfRid() + wfRid(), type, x: Math.max(0, x), y: Math.max(0, y), data: wfDefaults(type) };
+  WF.nodes.push(n); wfRender(); wfSelect(n.id);
+}
+function wfDragStart(e) { e.dataTransfer.setData("text/plain", e.currentTarget.dataset.t); e.dataTransfer.effectAllowed = "copy"; }
+function wfDrop(e) {
+  e.preventDefault();
+  const t = e.dataTransfer.getData("text/plain");
+  if (!WF_T[t] || t === "trigger") return;
+  const r = wfEl("wf-inner").getBoundingClientRect();
+  wfAdd(t, e.clientX - r.left - 100, e.clientY - r.top - 20);
+}
+
+/* ── mouse: select / drag / connect ── */
+wfEl("wf-nodes").addEventListener("mousedown", e => {
+  const port = e.target.closest(".port");
+  if (port && port.classList.contains("out")) {
+    e.stopPropagation(); e.preventDefault();
+    const s = port.dataset.node, h = port.dataset.handle || "";
+    WF.edges = WF.edges.filter(x => !(x.source === s && (x.source_handle || "") === h));   // one line per output
+    const p = wfPortPos(s, h, "out");
+    WF.conn = { s, h, x: p.x, y: p.y }; wfEdges(); return;
+  }
+  if (port || e.target.closest(".wf-del")) return;
+  const card = e.target.closest(".wf-node"); if (!card) return;
+  const n = wfNode(card.dataset.id); if (!n) return;
+  wfSelect(n.id);
+  WF.drag = { id: n.id, sx: e.clientX, sy: e.clientY, ox: n.x, oy: n.y };
+  e.stopPropagation();
+});
+document.addEventListener("mousemove", e => {
+  if (WF.drag) {
+    const n = wfNode(WF.drag.id); if (!n) return;
+    n.x = Math.max(0, WF.drag.ox + e.clientX - WF.drag.sx); n.y = Math.max(0, WF.drag.oy + e.clientY - WF.drag.sy);
+    const c = wfEl("wf-nodes").querySelector(`.wf-node[data-id="${n.id}"]`);
+    if (c) { c.style.left = n.x + "px"; c.style.top = n.y + "px"; }
+    wfEdges();
+  } else if (WF.conn) {
+    const r = wfEl("wf-inner").getBoundingClientRect();
+    WF.conn.x = e.clientX - r.left; WF.conn.y = e.clientY - r.top; wfEdges();
+  }
+});
+document.addEventListener("mouseup", e => {
+  WF.drag = null;
+  if (WF.conn) {
+    const card = e.target.closest && e.target.closest(".wf-node");
+    if (card && card.dataset.id !== WF.conn.s) {
+      const t = wfNode(card.dataset.id);
+      if (t && t.type !== "trigger") WF.edges.push({ id: "e" + wfRid(), source: WF.conn.s, target: t.id, source_handle: WF.conn.h });
+    }
+    WF.conn = null; wfEdges();
+  }
+});
+function wfBgDown(e) { if (e.target.id === "wf-vp" || e.target.id === "wf-inner") wfInspClose(); }
+
+/* ── inspector ── */
+function wfSelect(id) {
+  WF.sel = id;
+  document.querySelectorAll("#wf-nodes .wf-node").forEach(c => c.classList.toggle("selected", c.dataset.id === id));
+  wfInsp();
+}
+function wfInspClose() { WF.sel = null; document.querySelectorAll("#wf-nodes .wf-node").forEach(c => c.classList.remove("selected")); wfEl("wf-insp").classList.remove("open"); }
+function wfUpd(id, k, v) { const n = wfNode(id); if (!n) return; n.data[k] = v; wfRender(); }
+function wfListSet(id, list, i, k, v) { const n = wfNode(id); if (n && n.data[list][i]) { n.data[list][i][k] = v; wfRender(); } }
+function wfListAdd(id, list) {
+  const n = wfNode(id); if (!n) return;
+  const max = list === "buttons" ? 3 : 10;
+  if (n.data[list].length >= max) { showToast("Maximum " + max + " " + (list === "buttons" ? "buttons" : "items"), "error"); return; }
+  n.data[list].push(list === "buttons" ? { id: "b" + wfRid(), title: "Option " + (n.data[list].length + 1) } : { id: "r" + wfRid(), title: "Item " + (n.data[list].length + 1), description: "" });
+  wfRender(); wfInsp();
+}
+function wfListDel(id, list, i) {
+  const n = wfNode(id); if (!n) return;
+  const gone = n.data[list].splice(i, 1)[0];
+  if (gone) WF.edges = WF.edges.filter(e => !(e.source === id && e.source_handle === gone.id));
+  wfRender(); wfInsp();
+}
+async function wfUpload(id, inp) {
+  const f = inp.files && inp.files[0]; if (!f) return;
+  const n = wfNode(id); if (!n) return;
+  const st = wfEl("wf-up-status"); if (st) st.textContent = "Uploading…";
+  const fd = new FormData(); fd.append("file", f); fd.append("kind", n.type);
+  try {
+    const res = await fetch("/api/wa-flows/upload-media", { method: "POST", body: fd });
+    const d = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(d.error || "Upload failed");
+    n.data.url = d.url; n.data.media_name = d.filename;
+    wfRender(); wfInsp(); showToast("Uploaded ✓ — click Save to keep it", "success");
+  } catch (e) { if (st) st.textContent = ""; inp.value = ""; showToast(e.message, "error"); }
+}
+const wfF = (label, html, hint) => `<div class="step-field"><label>${label}</label>${html}${hint ? `<div class="vars-hint">${hint}</div>` : ""}</div>`;
+const wfIn = (id, k, v, ph, max) => `<input class="step-input" value="${esc(v || "")}" ${max ? `maxlength="${max}"` : ""} placeholder="${esc(ph || "")}" oninput="wfUpd('${id}','${k}',this.value)">`;
+const wfTa = (id, k, v, ph, max) => `<textarea class="step-textarea" ${max ? `maxlength="${max}"` : ""} placeholder="${esc(ph || "")}" oninput="wfUpd('${id}','${k}',this.value)">${esc(v || "")}</textarea>`;
+
+function wfHdrHtml(n) {
+  const d = n.data, id = n.id, isList = n.type === "list";
+  const ht = d.header_type || (d.header ? "text" : "none");
+  const opts = isList ? [["none", "No header"], ["text", "Text"]]
+    : [["none", "No header"], ["text", "Text"], ["image", "Image"], ["video", "Video"], ["document", "File / PDF"]];
+  let h = wfF("Header", `<select class="step-select" onchange="wfHdrType('${id}',this.value)">${opts.map(o => `<option value="${o[0]}" ${ht === o[0] ? "selected" : ""}>${o[1]}</option>`).join("")}</select>`,
+    isList ? "WhatsApp lists only allow a text header." : "Shown at the top of the message, above the body text.");
+  if (ht === "text") h += wfF("Header text", wfIn(id, "header", d.header, "", 60));
+  if (["image", "video", "document"].includes(ht)) {
+    const acc = { image: "image/jpeg,image/png", video: "video/mp4,video/3gpp", document: ".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt" }[ht];
+    h += wfF("Header file", `<input type="file" class="step-input" accept="${acc}" onchange="wfUploadHdr('${id}',this)">`,
+      `<span id="wf-hup-status">${d.header_url ? "✓ " + esc(d.header_name || "Uploaded") + " — choose another to replace." : "Max 5 MB image · 16 MB video · 25 MB document."}</span>`);
+    if (d.header_url && ht === "image") h += `<img src="${esc(d.header_url)}" style="max-width:100%;max-height:120px;border-radius:8px;margin-bottom:10px;">`;
+    if (d.header_url && ht === "video") h += `<video src="${esc(d.header_url)}" controls style="max-width:100%;max-height:120px;border-radius:8px;margin-bottom:10px;"></video>`;
+  }
+  return h;
+}
+function wfHdrType(id, v) {
+  const n = wfNode(id); if (!n) return;
+  n.data.header_type = v; n.data.header_url = ""; n.data.header_name = "";
+  wfRender(); wfInsp();
+}
+async function wfUploadHdr(id, inp) {
+  const f = inp.files && inp.files[0]; if (!f) return;
+  const n = wfNode(id); if (!n) return;
+  const st = wfEl("wf-hup-status"); if (st) st.textContent = "Uploading…";
+  const fd = new FormData(); fd.append("file", f); fd.append("kind", n.data.header_type);
+  try {
+    const res = await fetch("/api/wa-flows/upload-media", { method: "POST", body: fd });
+    const d = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(d.error || "Upload failed");
+    n.data.header_url = d.url; n.data.header_name = d.filename;
+    wfRender(); wfInsp(); showToast("Uploaded ✓ — click Save to keep it", "success");
+  } catch (e) { if (st) st.textContent = ""; inp.value = ""; showToast(e.message, "error"); }
+}
+const WF_VARS = "Variables: {name} {first_name} {phone} {api_result}";
+function wfInsp() {
+  const n = wfNode(WF.sel); if (!n) return wfInspClose();
+  const d = n.data, id = n.id, T = WF_T[n.type];
+  let h = `<div class="inspector-title">${ico(T.ic)} ${T.l}</div>`;
+  if (n.type === "trigger") {
+    h += wfF("When should this run?", `<select class="step-select" onchange="wfUpd('${id}','mode',this.value);wfInsp()"><option value="any" ${d.mode !== "keywords" ? "selected" : ""}>Any message from a customer</option><option value="keywords" ${d.mode === "keywords" ? "selected" : ""}>Message matches keywords</option></select>`);
+    if (d.mode === "keywords") {
+      h += wfF("Keywords (one per line)", `<textarea class="step-textarea" placeholder="price\ndemo\nbudget" oninput="wfUpd('${id}','keywords',this.value.split(/[\\n,]+/).map(s=>s.trim()).filter(Boolean))">${esc((d.keywords || []).join("\n"))}</textarea>`, "Spelling mistakes are tolerated based on the match % below.");
+      h += wfF("Match accuracy", `<select class="step-select" onchange="wfUpd('${id}','threshold',+this.value)">${[70, 75, 80, 85, 90, 95, 100].map(v => `<option value="${v}" ${(+d.threshold || 80) === v ? "selected" : ""}>${v}% or higher</option>`).join("")}</select>`, "100% = exact word only. 80% allows small typos.");
+    }
+    h += wfF("Run only once per customer every (hours)", `<input class="step-input" type="number" min="0" value="${d.cooldown_hours ?? 24}" oninput="wfUpd('${id}','cooldown_hours',+this.value)">`, "Default 24. A customer who triggers it won't get it again inside this time. 0 = every time.");
+  } else if (n.type === "text") {
+    h += wfF("Message", wfTa(id, "body", d.body, "Hi {first_name}, welcome!", 4096), WF_VARS);
+  } else if (n.type === "buttons" || n.type === "list") {
+    h += wfHdrHtml(n);
+    h += wfF("Body text *", wfTa(id, "body", d.body, "How can we help you today?", 1024), WF_VARS);
+    h += wfF("Footer (optional)", wfIn(id, "footer", d.footer, "", 60));
+    if (n.type === "list") h += wfF("Menu button label", wfIn(id, "button_label", d.button_label, "Choose", 20));
+    const L = n.type === "buttons" ? "buttons" : "rows";
+    h += `<div class="step-field"><label>${n.type === "buttons" ? "Buttons (max 3, title ≤ 20 chars)" : "List items (max 10, title ≤ 24 chars)"}</label>` +
+      (d[L] || []).map((b, i) => `<div class="wf-pi-row"><input class="step-input" maxlength="${n.type === "buttons" ? 20 : 24}" value="${esc(b.title)}" oninput="wfListSet('${id}','${L}',${i},'title',this.value)">
+        ${n.type === "list" ? `<input class="step-input" maxlength="72" placeholder="description" value="${esc(b.description || "")}" oninput="wfListSet('${id}','rows',${i},'description',this.value)">` : ""}
+        <button class="wf-mini" onclick="wfListDel('${id}','${L}',${i})">✕</button></div>`).join("") +
+      `<button class="btn btn-ghost btn-sm" onclick="wfListAdd('${id}','${L}')">＋ Add ${n.type === "buttons" ? "button" : "item"}</button>
+       <div class="vars-hint">Drag from the dot beside each ${n.type === "buttons" ? "button" : "item"} to the step that should run when it is tapped.</div></div>`;
+  } else if (["image", "video", "audio", "document"].includes(n.type)) {
+    const acc = { image: "image/jpeg,image/png", video: "video/mp4,video/3gpp", audio: "audio/mpeg,audio/ogg,audio/aac,audio/amr,audio/mp4,.mp3,.ogg,.aac,.amr,.m4a", document: ".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt" }[n.type];
+    h += wfF("File", `<input type="file" class="step-input" accept="${acc}" onchange="wfUpload('${id}',this)">`, `<span id="wf-up-status">${d.url ? "✓ " + esc(d.media_name || "Uploaded") + " — choose another file to replace." : "Max 5 MB image · 16 MB video/audio · 25 MB document."}</span>`);
+    if (d.url && n.type === "image") h += `<img src="${esc(d.url)}" style="max-width:100%;max-height:140px;border-radius:8px;margin-bottom:10px;">`;
+    if (d.url && n.type === "video") h += `<video src="${esc(d.url)}" controls style="max-width:100%;max-height:140px;border-radius:8px;margin-bottom:10px;"></video>`;
+    if (d.url && n.type === "audio") h += `<audio src="${esc(d.url)}" controls style="width:100%;margin-bottom:10px;"></audio>`;
+    if (n.type !== "audio") h += wfF("Caption (optional)", wfTa(id, "caption", d.caption, "", 1024), WF_VARS);
+    else h += `<div class="vars-hint">WhatsApp audio can't have a caption. Use a Text step before or after it.</div>`;
+  } else if (n.type === "cta") {
+    h += wfHdrHtml(n);
+    h += wfF("Body text *", wfTa(id, "body", d.body, "Tap below to see our brochure", 1024), WF_VARS);
+    h += wfF("Footer (optional)", wfIn(id, "footer", d.footer, "", 60));
+    h += wfF("Button label * (≤ 20)", wfIn(id, "label", d.label, "Open link", 20));
+    h += wfF("URL *", wfIn(id, "url", d.url, "https://example.com"));
+  } else if (n.type === "api") {
+    h += wfF("Method", `<select class="step-select" onchange="wfUpd('${id}','method',this.value)"><option ${d.method !== "GET" ? "selected" : ""}>POST</option><option ${d.method === "GET" ? "selected" : ""}>GET</option></select>`);
+    h += wfF("URL *", wfIn(id, "url", d.url, "https://your-server.com/hook"), "Must be a public https address.");
+    h += wfF("Headers (JSON, optional)", wfTa(id, "headers", d.headers, '{"Authorization":"Bearer xyz"}'));
+    h += wfF("Body (JSON, optional)", wfTa(id, "body", d.body, '{"phone":"{phone}","name":"{name}"}'), "Empty POST body sends phone + name automatically. Variables work here.");
+    h += wfF("Pick value from response (optional)", wfIn(id, "response_field", d.response_field, "data.price"), "Dot path into the JSON reply. Use it in later messages as {api_result}.");
+    h += `<div class="vars-hint">Connect the green dot (✓ Success) and red dot (✕ Failed) to the steps that should follow.</div>`;
+  }
+  wfEl("wf-insp-body").innerHTML = h;
+  wfEl("wf-insp").classList.add("open");
+}
 
 document.querySelectorAll('.modal-overlay').forEach(overlay => {
   overlay.addEventListener('click', e => { if (e.target === overlay) overlay.classList.remove('open'); });

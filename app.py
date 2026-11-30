@@ -1632,7 +1632,7 @@ ROUTE_PERMISSIONS = {
     "/api/agents": ("eva", "settings"), "/api/voice-clones": "eva", "/api/test-call": "eva",
     "/api/call-campaigns": "eva", "/api/widgets": "eva", "/eva": "eva",
     "/api/calls/orphans": None, "/api/calls/link-orphans": None, "/api/calls": "eva",
-    "/api/campaigns": "campaigns", "/api/ai/generate": "campaigns",
+    "/api/campaigns": "campaigns", "/api/wa-flows": "campaigns", "/api/ai/generate": "campaigns",
     "/api/meeting-template": "meetings", "/api/meetings": "meetings",
     "/api/site-visits": "site_visits", "/api/inventory": "inventory",
     "/api/integrations": "settings", "/api/meta-api/templates": ("campaigns", "settings"), "/api/whatsapp-bot": "settings", "/api/wirebase-api": "settings",
@@ -10928,7 +10928,7 @@ def webhook_receive(token):
 # Each user gets a unique URL: /webhook/wirebase/<their_wirebase_webhook_token>
 # ==================================================================
 
-def _process_incoming_wirebase(owner_id: str, phone_raw: str, text: str, push_name: str = "", wa_msg_id: str = "", channel: str = "wirebase"):
+def _process_incoming_wirebase(owner_id: str, phone_raw: str, text: str, push_name: str = "", wa_msg_id: str = "", channel: str = "wirebase", skip_ai: bool = False):
     """Runs in a background thread. Saves the inbound message (auto-creating
     the lead if it's a brand new number, so it shows up in the inbox right
     away), scores + assigns it, then sends an AI reply if the bot is on."""
@@ -10995,6 +10995,9 @@ def _process_incoming_wirebase(owner_id: str, phone_raw: str, text: str, push_na
         leads_col.update_one({"_id": lead["_id"]}, {"$set": update})
         fresh_lead = leads_col.find_one({"_id": lead["_id"]})
         fire_status_trigger(owner_id, fresh_lead, old_status, new_status)   # 🔔 trigger campaigns
+
+        if skip_ai:          # a WhatsApp Automation flow is handling this message
+            return
 
         # 3. AI auto-reply, only if the single unified agent has WhatsApp
         # enabled, this specific number hasn't been muted, and the plan is active.
@@ -11790,7 +11793,17 @@ def _handle_meta_payload(owner_id, payload):
                         continue
                     text = _meta_message_text(m)
                     if text:
-                        _process_incoming_wirebase(owner_id, frm, text, names.get(frm, ""), wamid, "meta")
+                        decision = None
+                        try:
+                            decision = wa_flow_decide(owner_id, m, text)
+                        except Exception as _e:
+                            log("WA-FLOW", f"owner {owner_id}: decide failed — {_e}")
+                        _process_incoming_wirebase(owner_id, frm, text, names.get(frm, ""), wamid, "meta", skip_ai=bool(decision))
+                        if decision:
+                            try:
+                                wa_flow_run(owner_id, frm, decision)
+                            except Exception as _e:
+                                log("WA-FLOW", f"owner {owner_id}: run failed — {_e}")
                 for s in (v.get("statuses") or []):
                     if s.get("status") == "failed":
                         errs = s.get("errors") or [{}]
@@ -12897,6 +12910,566 @@ def api_meta_webhook_logs():
 def api_meta_webhook_logs_clear():
     meta_webhook_logs_col.delete_many({"owner_id": current_user_id()})
     return jsonify({"cleared": True})
+
+
+# ==================================================================
+# WHATSAPP AUTOMATION — canvas flows (Meta Cloud API / Coexistence)
+# ==================================================================
+import difflib as _difflib
+
+wa_flows_col = db["pravah-wa-flows"]
+wa_flow_state_col = db["pravah-wa-flow-state"]     # once-per-24h tracking
+try:
+    wa_flows_col.create_index([("owner_id", 1), ("status", 1)])
+    wa_flow_state_col.create_index([("owner_id", 1), ("phone_key", 1), ("flow_id", 1)], unique=True)
+except Exception:
+    pass
+
+WF_NODE_TYPES = {"trigger", "text", "buttons", "list", "image", "video", "audio", "document", "cta", "api"}
+WF_MEDIA_TYPES = ("image", "video", "audio", "document")
+WF_MEDIA_EXT = {
+    "jpg": "image", "jpeg": "image", "png": "image",
+    "mp4": "video", "3gp": "video",
+    "mp3": "audio", "ogg": "audio", "aac": "audio", "amr": "audio", "m4a": "audio",
+    "pdf": "document", "doc": "document", "docx": "document", "xls": "document",
+    "xlsx": "document", "ppt": "document", "pptx": "document", "txt": "document",
+}
+WF_MEDIA_MAX_MB = {"image": 5, "video": 16, "audio": 16, "document": 25}
+WF_STEP_GAP_SECS = float(os.getenv("WF_STEP_GAP_SECS", "0.8"))   # keeps messages in order
+
+
+def _wf_default_trigger():
+    return {"id": "trigger", "type": "trigger", "x": 40, "y": 120,
+            "data": {"mode": "any", "keywords": [], "threshold": 80, "cooldown_hours": 24}}
+
+
+def _wf_trigger(flow):
+    for n in (flow.get("nodes") or []):
+        if n.get("type") == "trigger":
+            return n
+    return {}
+
+
+def _wf_clean_graph(nodes, edges):
+    ids, types, out = set(), {}, []
+    for n in (nodes or [])[:80]:
+        if not isinstance(n, dict):
+            continue
+        nid, typ = str(n.get("id") or ""), n.get("type")
+        if typ not in WF_NODE_TYPES or not re.fullmatch(r"[A-Za-z0-9_]{1,40}", nid) or nid in ids:
+            continue
+        if typ == "trigger" and "trigger" in types.values():
+            continue
+        data = n.get("data") if isinstance(n.get("data"), dict) else {}
+        if len(_json.dumps(data, default=str)) > 20000:
+            data = {}
+        try:
+            x, y = float(n.get("x", 0)), float(n.get("y", 0))
+        except (TypeError, ValueError):
+            x = y = 0.0
+        ids.add(nid); types[nid] = typ
+        out.append({"id": nid, "type": typ, "x": x, "y": y, "data": data})
+    if "trigger" not in types.values():
+        t = _wf_default_trigger()
+        if t["id"] in ids:
+            t["id"] = "trg_" + secrets.token_hex(3)
+        out.insert(0, t); ids.add(t["id"]); types[t["id"]] = "trigger"
+    eo, used = [], set()
+    for e in (edges or [])[:200]:
+        if not isinstance(e, dict):
+            continue
+        s, t, h = str(e.get("source") or ""), str(e.get("target") or ""), str(e.get("source_handle") or "")
+        if (s in ids and t in ids and s != t and types.get(t) != "trigger"
+                and re.fullmatch(r"[A-Za-z0-9_]{0,40}", h) and (s, h) not in used):
+            used.add((s, h))
+            eo.append({"id": str(e.get("id") or secrets.token_hex(4))[:40], "source": s, "target": t, "source_handle": h})
+    return out, eo
+
+
+def _wf_validate(nodes, edges):
+    trig = next((n for n in nodes if n["type"] == "trigger"), None)
+    td = (trig or {}).get("data") or {}
+    if td.get("mode") == "keywords" and not [k for k in (td.get("keywords") or []) if str(k).strip()]:
+        return "Add at least one keyword to the trigger (or switch it to 'Any message')."
+    if not any(e["source"] == (trig or {}).get("id") for e in edges):
+        return "Connect the Trigger to your first message."
+    for n in nodes:
+        d, t = n.get("data") or {}, n["type"]
+        if t == "text" and not (d.get("body") or "").strip():
+            return "A Text message step is empty."
+        if t in WF_MEDIA_TYPES and not (d.get("url") or "").strip():
+            return f"A {t.capitalize()} step has no file."
+        if t in ("buttons", "list", "cta") and not (d.get("body") or "").strip():
+            return f"A {t} step needs body text."
+        if t in ("buttons", "cta") and d.get("header_type") in ("image", "video", "document") and not (d.get("header_url") or "").strip():
+            return f"A {t} step has a {d.get('header_type')} header but no file uploaded."
+        if t == "buttons" and not [b for b in (d.get("buttons") or []) if (b.get("title") or "").strip()]:
+            return "A Buttons step needs at least one button."
+        if t == "list" and not [r for r in (d.get("rows") or []) if (r.get("title") or "").strip()]:
+            return "A List step needs at least one item."
+        if t == "cta" and (not (d.get("url") or "").strip() or not (d.get("label") or "").strip()):
+            return "A Link button step needs a label and a URL."
+        if t == "api" and not (d.get("url") or "").strip():
+            return "An API request step needs a URL."
+    return ""
+
+
+def serialize_wa_flow(f, full=False):
+    td = _wf_trigger(f).get("data") or {}
+    o = {
+        "_id": str(f["_id"]), "name": f.get("name", ""), "description": f.get("description", ""),
+        "status": f.get("status", "draft"),
+        "trigger_mode": td.get("mode", "any"), "keywords": td.get("keywords") or [],
+        "threshold": td.get("threshold", 80),
+        "node_count": max(0, len(f.get("nodes") or []) - 1),
+        "stats": f.get("stats") or {"triggered": 0, "messages": 0},
+        "updated_at": f["updated_at"].isoformat() if f.get("updated_at") else None,
+    }
+    if full:
+        o["nodes"], o["edges"] = f.get("nodes") or [], f.get("edges") or []
+    return o
+
+
+# ---------- trigger matching ----------
+def _wf_norm(t):
+    t = (t or "").lower().translate(str.maketrans({c: " " for c in string.punctuation}))
+    return re.sub(r"\s+", " ", t).strip()
+
+
+def wa_flow_keyword_score(text, keywords):
+    """0-100. 100 = keyword appears as whole word(s); otherwise fuzzy ratio on same-length word windows."""
+    t = _wf_norm(text)
+    words = t.split()
+    best = 0
+    for kw in keywords or []:
+        k = _wf_norm(str(kw))
+        if not k:
+            continue
+        if re.search(r"(?<!\S)" + re.escape(k) + r"(?!\S)", t):
+            return 100
+        n = len(k.split())
+        cands = [t] + [" ".join(words[i:i + n]) for i in range(max(1, len(words) - n + 1))]
+        for c in cands:
+            if c:
+                best = max(best, int(_difflib.SequenceMatcher(None, k, c).ratio() * 100))
+    return best
+
+
+def _wf_claim(owner_id, phone_key, flow_id, hours):
+    """True if this customer may trigger this flow now (once per `hours`)."""
+    if hours <= 0:
+        return True
+    now = datetime.utcnow()
+    q = {"owner_id": owner_id, "phone_key": phone_key, "flow_id": flow_id}
+    if wa_flow_state_col.find_one_and_update(
+            {**q, "last_triggered_at": {"$lt": now - timedelta(hours=hours)}},
+            {"$set": {"last_triggered_at": now}}):
+        return True
+    try:
+        wa_flow_state_col.insert_one({**q, "last_triggered_at": now})
+        return True
+    except Exception:
+        return False
+
+
+def wa_flow_decide(owner_id, m, text):
+    """None = no flow handles this message. Else {'flow', 'kind': 'start'|'click', 'node', 'handle'}."""
+    try:
+        owner = users_col.find_one({"_id": ObjectId(owner_id)})
+    except (InvalidId, TypeError):
+        return None
+    if not owner or not is_meta_provider(owner):
+        return None
+    st = get_plan_status(owner)
+    if not st["active"] or not st["feature_flags"].get("campaigns_automation", True):
+        return None
+
+    rid = ""
+    if m.get("type") == "interactive":
+        i = m.get("interactive") or {}
+        rid = ((i.get("button_reply") or i.get("list_reply") or {}).get("id") or "")
+    if rid.startswith("wf:"):
+        parts = rid.split(":", 3)
+        if len(parts) == 4 and ObjectId.is_valid(parts[1]):
+            flow = wa_flows_col.find_one({"_id": ObjectId(parts[1]), "owner_id": owner_id, "status": "active"})
+            if flow:
+                return {"flow": flow, "kind": "click", "node": parts[2], "handle": parts[3]}
+        return None
+
+    if m.get("type") != "text" or not text:
+        return None
+    flows = list(wa_flows_col.find({"owner_id": owner_id, "status": "active"}))
+    flows.sort(key=lambda f: 0 if (_wf_trigger(f).get("data") or {}).get("mode") == "keywords" else 1)
+    phone_key = normalize_phone(m.get("from", ""))
+    for f in flows:
+        d = _wf_trigger(f).get("data") or {}
+        if d.get("mode", "any") == "keywords":
+            try:
+                thr = max(50, min(100, int(d.get("threshold", 80))))
+            except (TypeError, ValueError):
+                thr = 80
+            if wa_flow_keyword_score(text, d.get("keywords") or []) < thr:
+                continue
+        try:
+            hours = max(0.0, float(d.get("cooldown_hours", 24)))
+        except (TypeError, ValueError):
+            hours = 24.0
+        if not _wf_claim(owner_id, phone_key, str(f["_id"]), hours):
+            return None          # matched but already ran in the last 24h -> stay quiet
+        wa_flows_col.update_one({"_id": f["_id"]}, {"$inc": {"stats.triggered": 1}})
+        return {"flow": f, "kind": "start"}
+    return None
+
+
+# ---------- sending ----------
+def _wf_render(text, lead, api_result=""):
+    t = render_template_vars(text or "", lead or {})
+    return t.replace("{{api_result}}", api_result).replace("{api_result}", api_result)
+
+
+def wf_build_payload(node, to, lead, api_result="", flow_id=""):
+    t, d = node.get("type"), node.get("data") or {}
+    R = lambda s: _wf_render(s, lead, api_result)
+    base = {"messaging_product": "whatsapp", "recipient_type": "individual", "to": to}
+    if t == "text":
+        body = R(d.get("body")).strip()
+        if not body:
+            return None, "Text message is empty"
+        base.update(type="text", text={"preview_url": True, "body": body[:4096]})
+        return base, ""
+    if t in WF_MEDIA_TYPES:
+        url = (d.get("url") or "").strip()
+        if not url.startswith("https://"):
+            return None, f"{t} step has no file"
+        obj = {"link": url}
+        cap = R(d.get("caption")).strip()
+        if cap and t != "audio":
+            obj["caption"] = cap[:1024]
+        if t == "document" and d.get("media_name"):
+            obj["filename"] = str(d["media_name"])[:100]
+        base["type"] = t
+        base[t] = obj
+        return base, ""
+    body = R(d.get("body")).strip()
+    if not body:
+        return None, f"{t} step has no body text"
+    inter = {"body": {"text": body[:1024]}}
+    hdr, ftr = R(d.get("header")).strip(), R(d.get("footer")).strip()
+    htype = d.get("header_type") or ("text" if hdr else "none")
+    if htype == "text" and hdr:
+        inter["header"] = {"type": "text", "text": hdr[:60]}
+    elif htype in WF_MEDIA_TYPES and htype != "audio" and t != "list":   # lists allow text headers only
+        hurl = (d.get("header_url") or "").strip()
+        if not hurl.startswith("https://"):
+            return None, f"{t} step: header {htype} has no file"
+        obj = {"link": hurl}
+        if htype == "document" and d.get("header_name"):
+            obj["filename"] = str(d["header_name"])[:100]
+        inter["header"] = {"type": htype, htype: obj}
+    if ftr:
+        inter["footer"] = {"text": ftr[:60]}
+    if t == "cta":
+        url, label = R(d.get("url")).strip(), R(d.get("label")).strip()
+        if not url.startswith(("http://", "https://")) or not label:
+            return None, "Link button needs a label and a URL"
+        inter["type"] = "cta_url"
+        inter["action"] = {"name": "cta_url", "parameters": {"display_text": label[:20], "url": url}}
+    elif t == "buttons":
+        btns = [b for b in (d.get("buttons") or []) if isinstance(b, dict) and (b.get("title") or "").strip() and b.get("id")][:3]
+        if not btns:
+            return None, "Buttons step has no buttons"
+        inter["type"] = "button"
+        inter["action"] = {"buttons": [{"type": "reply", "reply": {
+            "id": f"wf:{flow_id}:{node['id']}:{b['id']}", "title": b["title"].strip()[:20]}} for b in btns]}
+    elif t == "list":
+        rows = []
+        for r in (d.get("rows") or [])[:10]:
+            if isinstance(r, dict) and (r.get("title") or "").strip() and r.get("id"):
+                row = {"id": f"wf:{flow_id}:{node['id']}:{r['id']}", "title": r["title"].strip()[:24]}
+                if (r.get("description") or "").strip():
+                    row["description"] = r["description"].strip()[:72]
+                rows.append(row)
+        if not rows:
+            return None, "List step has no items"
+        inter["type"] = "list"
+        inter["action"] = {"button": ((d.get("button_label") or "Choose").strip() or "Choose")[:20],
+                           "sections": [{"title": "Options", "rows": rows}]}
+    else:
+        return None, "Unsupported step"
+    base.update(type="interactive", interactive=inter)
+    return base, ""
+
+
+def _wf_preview(node, payload):
+    t, d = node["type"], node.get("data") or {}
+    if t == "text":
+        return payload["text"]["body"]
+    if t in WF_MEDIA_TYPES:
+        return (payload[t].get("caption") or f"[{t.capitalize()}]")
+    i = payload["interactive"]
+    txt = i["body"]["text"]
+    if t == "buttons":
+        txt += "\n" + "\n".join("• " + b["reply"]["title"] for b in i["action"]["buttons"])
+    elif t == "list":
+        txt += "\n" + "\n".join("• " + r["title"] for r in i["action"]["sections"][0]["rows"])
+    elif t == "cta":
+        txt += "\n🔗 " + i["action"]["parameters"]["display_text"]
+    return txt
+
+
+def _wf_call_api(d, lead):
+    """-> (ok, result_text, error)"""
+    url = _wf_render(d.get("url"), lead).strip()
+    if not _is_public_http_url(url):
+        return False, "", "API URL must be a public http(s) address"
+    headers = {}
+    raw_h = (d.get("headers") or "").strip()
+    if raw_h:
+        try:
+            hh = _json.loads(_wf_render(raw_h, lead))
+            headers = {str(k): str(v) for k, v in hh.items()} if isinstance(hh, dict) else {}
+        except ValueError:
+            return False, "", "Headers must be valid JSON"
+    method = "GET" if d.get("method") == "GET" else "POST"
+    kw = {}
+    if method == "POST":
+        raw_b = _wf_render(d.get("body"), lead).strip()
+        if raw_b:
+            try:
+                kw["json"] = _json.loads(raw_b)
+            except ValueError:
+                kw["data"] = raw_b.encode()
+        else:
+            kw["json"] = {"phone": (lead or {}).get("phone", ""), "name": (lead or {}).get("name", "")}
+    try:
+        r = requests.request(method, url, headers=headers, timeout=10, **kw)
+    except requests.exceptions.RequestException as e:
+        return False, "", str(e)[:200]
+    ok = 200 <= r.status_code < 300
+    result = (r.text or "")[:500]
+    path = (d.get("response_field") or "").strip()
+    if path and ok:
+        try:
+            cur = r.json()
+            for part in path.split("."):
+                cur = cur[int(part)] if isinstance(cur, list) else cur[part]
+            result = str(cur)[:500]
+        except Exception:
+            pass
+    return ok, result, ("" if ok else f"HTTP {r.status_code}")
+
+
+def wa_flow_run(owner_id, phone, decision):
+    """Walks the flow graph and sends each step. Stops at buttons/list (waits for the customer's tap).
+    Returns (ok, error)."""
+    owner = users_col.find_one({"_id": ObjectId(owner_id)})
+    if not owner or not is_meta_provider(owner):
+        return False, "Meta WhatsApp (Embedded Signup / Cloud API) must be the active sender"
+    creds = meta_active_creds(owner)
+    flow = decision["flow"]
+    fid = str(flow["_id"])
+    nodes = {n["id"]: n for n in (flow.get("nodes") or [])}
+    edge = {(e["source"], e.get("source_handle") or ""): e["target"] for e in (flow.get("edges") or [])}
+    to = meta_wa_number(phone)
+    if not to:
+        return False, "Invalid phone number"
+    lead = _find_lead_by_phone_fast(owner_id, phone) or {"name": "", "phone": phone}
+    lead_id = str(lead["_id"]) if lead.get("_id") else ""
+
+    if decision["kind"] == "click":
+        cur = edge.get((decision["node"], decision["handle"]))
+    else:
+        trig = _wf_trigger(flow)
+        cur = edge.get((trig.get("id"), ""))
+
+    api_result, hops = "", 0
+    while cur and hops < 40:
+        hops += 1
+        node = nodes.get(cur)
+        if not node:
+            break
+        t, d = node["type"], node.get("data") or {}
+        if t == "api":
+            ok, api_result, err = _wf_call_api(d, lead)
+            if err:
+                log("WA-FLOW", f"owner {owner_id} flow {fid}: API step — {err}")
+            cur = edge.get((cur, "ok" if ok else "fail"))
+            continue
+        payload, err = wf_build_payload(node, to, lead, api_result, fid)
+        if not payload:
+            log("WA-FLOW", f"owner {owner_id} flow {fid}: {err}")
+            return False, err
+        res = meta_send_payload(creds, payload)
+        if not res.get("success"):
+            log("WA-FLOW", f"owner {owner_id} flow {fid}: send failed — {res.get('error')}")
+            log_webhook_event(owner_id, "meta", "outbound", "error", note="Automation send failed", response=res)
+            return False, res.get("error", "Send failed")
+        wa_flows_col.update_one({"_id": flow["_id"]}, {"$inc": {"stats.messages": 1}})
+        if lead_id:
+            doc = {"owner_id": owner_id, "lead_id": lead_id, "direction": "out", "channel": "meta",
+                   "text": _wf_preview(node, payload), "flow": True, "created_at": datetime.utcnow()}
+            if t in WF_MEDIA_TYPES:
+                doc.update(media_url=d.get("url", ""), media_type=t, media_name=d.get("media_name", ""),
+                           caption=(payload[t].get("caption") or ""))
+            messages_col.insert_one(doc)
+        if t in ("buttons", "list"):
+            break                       # wait for the customer's choice
+        cur = edge.get((cur, ""))
+        time.sleep(WF_STEP_GAP_SECS)
+    if lead_id:
+        try:
+            trim_message_history(owner_id, lead_id, keep=30)
+        except Exception:
+            pass
+    return True, ""
+
+
+# ---------- API ----------
+@app.route("/api/wa-flows", methods=["GET"])
+@login_required
+@owner_required
+def api_wa_flows_list():
+    rows = list(wa_flows_col.find({"owner_id": current_user_id()}).sort("created_at", -1))
+    owner = users_col.find_one({"_id": ObjectId(current_user_id())}) or {}
+    return jsonify({"flows": [serialize_wa_flow(f) for f in rows], "meta_active": is_meta_provider(owner)})
+
+
+@app.route("/api/wa-flows", methods=["POST"])
+@login_required
+@owner_required
+@require_feature("campaigns_automation")
+def api_wa_flows_create():
+    data = request.get_json(silent=True) or {}
+    name = (data.get("name") or "").strip()[:80]
+    if not name:
+        return jsonify({"error": "Automation name is required"}), 400
+    if wa_flows_col.count_documents({"owner_id": current_user_id()}) >= 50:
+        return jsonify({"error": "You can keep up to 50 automations"}), 400
+    now = datetime.utcnow()
+    res = wa_flows_col.insert_one({
+        "owner_id": current_user_id(), "name": name, "status": "draft",
+        "description": (data.get("description") or "").strip()[:300],
+        "nodes": [_wf_default_trigger()], "edges": [],
+        "stats": {"triggered": 0, "messages": 0}, "created_at": now, "updated_at": now,
+    })
+    return jsonify({"flow": serialize_wa_flow(wa_flows_col.find_one({"_id": res.inserted_id}), True)}), 201
+
+
+def _wf_get(flow_id):
+    try:
+        return wa_flows_col.find_one({"_id": ObjectId(flow_id), "owner_id": current_user_id()})
+    except InvalidId:
+        return None
+
+
+@app.route("/api/wa-flows/<flow_id>", methods=["GET"])
+@login_required
+@owner_required
+def api_wa_flows_get(flow_id):
+    f = _wf_get(flow_id)
+    if not f:
+        return jsonify({"error": "Automation not found"}), 404
+    return jsonify({"flow": serialize_wa_flow(f, True)})
+
+
+@app.route("/api/wa-flows/<flow_id>", methods=["PATCH", "PUT"])
+@login_required
+@owner_required
+def api_wa_flows_update(flow_id):
+    f = _wf_get(flow_id)
+    if not f:
+        return jsonify({"error": "Automation not found"}), 404
+    data = request.get_json(silent=True) or {}
+    upd = {"updated_at": datetime.utcnow()}
+    nodes, edges = f.get("nodes") or [], f.get("edges") or []
+    if "name" in data:
+        nm = (data.get("name") or "").strip()[:80]
+        if not nm:
+            return jsonify({"error": "Name cannot be empty"}), 400
+        upd["name"] = nm
+    if "nodes" in data:
+        nodes, edges = _wf_clean_graph(data.get("nodes"), data.get("edges"))
+        upd["nodes"], upd["edges"] = nodes, edges
+    if "status" in data:
+        if data["status"] not in ("active", "paused", "draft"):
+            return jsonify({"error": "Invalid status"}), 400
+        if data["status"] == "active":
+            err = _wf_validate(nodes, edges)
+            if err:
+                return jsonify({"error": err}), 400
+        upd["status"] = data["status"]
+    wa_flows_col.update_one({"_id": f["_id"]}, {"$set": upd})
+    return jsonify({"flow": serialize_wa_flow(wa_flows_col.find_one({"_id": f["_id"]}), True)})
+
+
+@app.route("/api/wa-flows/<flow_id>", methods=["DELETE"])
+@login_required
+@owner_required
+def api_wa_flows_delete(flow_id):
+    f = _wf_get(flow_id)
+    if not f:
+        return jsonify({"error": "Automation not found"}), 404
+    wa_flows_col.delete_one({"_id": f["_id"]})
+    wa_flow_state_col.delete_many({"owner_id": current_user_id(), "flow_id": flow_id})
+    return jsonify({"deleted": True})
+
+
+@app.route("/api/wa-flows/<flow_id>/test", methods=["POST"])
+@login_required
+@owner_required
+@limiter.limit("20 per hour")
+def api_wa_flows_test(flow_id):
+    """Runs the flow from the start to a number (ignores the 24h rule). The number must have messaged you in the last 24h."""
+    f = _wf_get(flow_id)
+    if not f:
+        return jsonify({"error": "Automation not found"}), 404
+    phone = ((request.get_json(silent=True) or {}).get("phone") or "").strip()
+    if len(re.sub(r"\D", "", phone)) < 10:
+        return jsonify({"error": "Enter a valid phone number"}), 400
+    err = _wf_validate(f.get("nodes") or [], f.get("edges") or [])
+    if err:
+        return jsonify({"error": err}), 400
+    owner = users_col.find_one({"_id": ObjectId(current_user_id())}) or {}
+    if not is_meta_provider(owner):
+        return jsonify({"error": "Meta WhatsApp (Embedded Signup / Cloud API) must be your active sender"}), 400
+    oid = current_user_id()
+    threading.Thread(target=lambda: wa_flow_run(oid, phone, {"flow": f, "kind": "start"}), daemon=True).start()
+    return jsonify({"started": True})
+
+
+@app.route("/api/wa-flows/upload-media", methods=["POST"])
+@login_required
+@owner_required
+@limiter.limit("60 per hour")
+def api_wa_flows_upload_media():
+    f = request.files.get("file")
+    if not f or not f.filename:
+        return jsonify({"error": "No file selected"}), 400
+    ext = f.filename.rsplit(".", 1)[-1].lower() if "." in f.filename else ""
+    mtype = WF_MEDIA_EXT.get(ext)
+    if not mtype:
+        return jsonify({"error": "Unsupported file. Use JPG/PNG, MP4/3GP, MP3/OGG/AAC/AMR/M4A or PDF/DOC/XLS/PPT/TXT"}), 400
+    want = (request.form.get("kind") or "").strip()
+    if want in WF_MEDIA_TYPES and want != mtype:
+        return jsonify({"error": f"This step expects a {want} file"}), 400
+    f.stream.seek(0, os.SEEK_END); size = f.stream.tell(); f.stream.seek(0)
+    if size <= 0:
+        return jsonify({"error": "File is empty"}), 400
+    if size > WF_MEDIA_MAX_MB[mtype] * 1024 * 1024:
+        return jsonify({"error": f"{mtype.capitalize()} files can be at most {WF_MEDIA_MAX_MB[mtype]} MB on WhatsApp"}), 400
+    if not _ensure_cloudinary_ready():
+        return jsonify({"error": "Cloudinary is not configured on the server"}), 500
+    try:
+        kw = {"folder": "pravah-wa-flows"}
+        if mtype == "document":
+            kw.update(resource_type="raw", use_filename=True, unique_filename=True)
+        else:
+            kw["resource_type"] = "image" if mtype == "image" else "video"   # Cloudinary stores audio as 'video'
+        result = cloudinary.uploader.upload(f, **kw)
+    except Exception as e:
+        return jsonify({"error": f"Upload failed: {e}"}), 400
+    return jsonify({"url": result.get("secure_url", ""), "media_type": mtype,
+                    "filename": os.path.basename(f.filename)[:120]})
 
 # ==================================================================
 # MEETING BOOKING WEBHOOK  (called by Eva mid-call, X-Eva-Secret auth)
