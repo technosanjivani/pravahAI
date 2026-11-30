@@ -2927,6 +2927,7 @@ def wait_for_call_slot(owner_id: str, window: dict, campaign_oid=None):
     announced = False
     while True:
         wait_for_send_window(window, campaigns_col, campaign_oid)
+        wait_for_send_window(get_call_window(), campaigns_col, campaign_oid)   # hard 09:00–18:00 IST for calls
         if campaign_oid is not None and not campaign_pause_gate(campaign_oid):
             raise CampaignStopped()
         ok, wait, why = _call_try_reserve(owner_id)
@@ -3118,6 +3119,17 @@ def get_send_window(src=None) -> dict:
     return {"start": start, "end": end, "days": days}
 
 
+# ==== HARD CALL WINDOW (IST) — NON-NEGOTIABLE ====
+# Outbound AI calls / follow-ups / callbacks happen ONLY 09:00–18:00 IST.
+# Nothing (campaign window, test call, API) can widen this.
+CALL_WINDOW_START_MIN = 9 * 60     # 09:00
+CALL_WINDOW_END_MIN   = 18 * 60    # 18:00 (exclusive)
+
+
+def get_call_window() -> dict:
+    return {"start": CALL_WINDOW_START_MIN, "end": CALL_WINDOW_END_MIN, "days": list(_ALL_WEEKDAYS)}
+
+
 def describe_send_window(window: dict) -> str:
     return f"{fmt_minutes(window['start'])}–{fmt_minutes(window['end'])} IST"
 
@@ -3148,7 +3160,7 @@ def shift_into_send_window(dt_utc, window=None):
     """Takes a naive-UTC datetime. If it falls outside the send window (default 09:00–19:00 IST),
     returns the next moment the window opens; otherwise returns it unchanged.
     Used so every follow-up is scheduled inside business hours."""
-    window = window or get_send_window(None)
+    window = window or get_call_window()
     dt_ist = dt_utc + IST_OFFSET
     if is_within_send_window(window, dt_ist):
         return dt_utc
@@ -14292,7 +14304,7 @@ except Exception:
 
 
 def _callback_window():
-    return get_send_window({"send_window_start": CALLBACK_WINDOW_START, "send_window_end": CALLBACK_WINDOW_END})
+    return get_call_window()   # callbacks obey the same hard 09:00–18:00 IST rule
 
 
 def _parse_ist_naive(s):
@@ -14968,10 +14980,10 @@ def place_outbound_call(owner_id, lead, agent, voip, campaigns_col, calls_col, c
     if not to_number_e164:
         return {"success": False, "error": "Missing phone number"}
 
-    # HARD RULE: no outreach call is ever placed outside the send window (default 09:00–19:00 IST).
-    # Test calls pass ignore_window=True and may be placed at any time.
-    _window = send_window or get_send_window(None)
-    if not ignore_window and not is_within_send_window(_window):
+    # HARD RULE: NO outbound call is EVER placed outside 09:00–18:00 IST.
+    # send_window / ignore_window are deliberately ignored — nothing can override this.
+    _window = get_call_window()
+    if not is_within_send_window(_window):
         return {
             "success": False, "outside_window": True,
             "error": f"Calls are only placed between {describe_send_window(_window)}. No call was placed now.",
@@ -15957,7 +15969,7 @@ def init_eva(app, db, users_col, leads_col):
             threading.Thread(target=_heartbeat_loop, args=(campaigns_col, campaign["_id"], stop_evt),
                              daemon=True, name=f"CallCampaignHB-{campaign_id}").start()
             try:
-                window = get_send_window(campaign)
+                window = get_call_window()   # hard 09:00–18:00 IST, campaign override ignored for calls
                 in_batch = 0
                 out_of_minutes = False
                 for lead in leads:
@@ -16377,8 +16389,8 @@ def init_eva(app, db, users_col, leads_col):
                 log("FOLLOWUP", f"scan error: {e}")
                 continue
             for call_doc in due:
-                if not is_within_send_window(get_send_window(None)):
-                    break   # leave follow-ups pending; they fire after the window opens
+                if not is_within_send_window(get_call_window()):
+                    break   # leave follow-ups pending; they fire after 09:00 IST
                 calls_col.update_one({"_id": call_doc["_id"]}, {"$set": {"followup_done": True}})
                 owner_id = call_doc.get("owner_id")
                 user = users_col.find_one({"_id": ObjectId(owner_id)}) if owner_id else None
@@ -16525,8 +16537,8 @@ def _run_auto_call_tick(owner_id):
             {"$set": {"status": "cancelled", "note": "Auto-call turned off"}},
         )
         return
-    if not is_within_send_window(get_send_window(None)) or not is_within_office_hours(agent):
-        return   # items stay pending, resume when hours open
+    if not is_within_send_window(get_call_window()) or not is_within_office_hours(agent):
+        return   # items stay pending, resume when hours open (09:00–18:00 IST only)
 
     state = _auto_call_state(owner_id)
     day = state["day"]
