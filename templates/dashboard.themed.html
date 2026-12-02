@@ -932,6 +932,25 @@ table.logs-table td:first-child{color:var(--text-h);font-weight:600}
 .org-type-card:hover{box-shadow:var(--inset-sm);color:var(--accent-1)}
 @media(max-width:560px){.org-type-grid{grid-template-columns:1fr}}
 
+/* ── UPDATE & LOG / RECOMMENDATIONS / INVENTORY v2 ── */
+.up-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.up-sel{width:auto;min-width:150px}
+.up-badge{font-size:11.5px;font-weight:700;padding:5px 12px;border-radius:99px;background:var(--bg-base);box-shadow:var(--inset-sm);color:var(--accent-2)}
+.up-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+@media(max-width:800px){.up-grid{grid-template-columns:1fr 1fr}}
+.up-thread{max-height:360px;overflow-y:auto;margin-top:14px}
+.up-item{display:flex;gap:11px;padding:10px 0;border-bottom:1px solid var(--border);font-size:12.5px}
+.up-item:last-child{border-bottom:none}
+.up-ic{width:30px;height:30px;border-radius:10px;background:var(--bg-base);box-shadow:var(--inset-sm);display:grid;place-items:center;flex-shrink:0}
+.up-asg{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:14px;background:var(--bg-card);box-shadow:var(--raise-sm);margin-bottom:8px;flex-wrap:wrap}
+.rec-card{display:flex;gap:14px;padding:12px;border-radius:18px;background:var(--bg-card);box-shadow:var(--raise-sm);margin-bottom:12px}
+.rec-img{width:110px;height:92px;border-radius:12px;background:var(--bg-base) center/cover;box-shadow:var(--inset-sm);flex-shrink:0}
+.rec-score{font-size:11px;font-weight:800;padding:3px 10px;border-radius:99px;background:#dbeafe;color:var(--accent-2)}
+.rec-why{font-size:11px;color:var(--text-b);margin-top:3px}
+.inv-unit-row{display:grid;grid-template-columns:1.4fr .7fr .6fr 1fr .8fr auto;gap:6px;margin-bottom:6px}
+.inv-spec-row{display:grid;grid-template-columns:1fr 1.4fr auto;gap:6px;margin-bottom:6px}
+.inv-chip{display:inline-block;font-size:10.5px;font-weight:700;padding:2px 9px;border-radius:99px;background:var(--bg-base);box-shadow:var(--inset-sm);color:var(--accent-2);margin:0 4px 4px 0}
+
 /* ── RESPONSIVE ── */
 @media(max-width:1200px){.stats-row{grid-template-columns:repeat(2,1fr)}.settings-grid{grid-template-columns:1fr}}
 @media(max-width:900px){
@@ -1532,6 +1551,7 @@ table.logs-table td:first-child{color:var(--text-h);font-weight:600}
          </div>
          <div class="ld-actions">
   <button class="btn btn-primary" onclick="ldCall()"><i data-ico="phone"></i> Call</button>
+  <button class="btn btn-wa" onclick="upCall()"><i data-ico="phone"></i> Call (my phone)</button>
   <button class="btn btn-wa" onclick="ldOpenWhatsApp()"><i data-ico="msg"></i> WhatsApp</button>
   <button class="btn btn-ghost" onclick="document.getElementById('ld-status-select').focus()"><i data-ico="refresh"></i> Update status</button>
 </div>
@@ -1541,6 +1561,7 @@ table.logs-table td:first-child{color:var(--text-h);font-weight:600}
      <div class="ld-stats ld-needs-lead" id="ld-stats"></div>
 
      <div class="ld-tabs" id="ld-tabs">
+       <div class="ld-tab ld-needs-lead" data-tab="update" onclick="ldSwitchTab('update')">Update &amp; Log</div>      
        <div class="ld-tab ld-needs-lead active" data-tab="overview" onclick="ldSwitchTab('overview')">Overview</div>
        <div class="ld-tab ld-needs-lead" data-tab="transcription" onclick="ldSwitchTab('transcription')">Call Transcription</div>
        <div class="ld-tab ld-needs-lead" data-tab="calls" onclick="ldSwitchTab('calls')">Call Logs</div>
@@ -1550,6 +1571,58 @@ table.logs-table td:first-child{color:var(--text-h);font-weight:600}
        <div class="ld-tab ld-needs-lead" data-tab="email" onclick="ldSwitchTab('email')">Email</div>
        <div class="ld-tab ld-needs-lead" data-tab="followups" onclick="ldSwitchTab('followups')">Followups</div>
        <div class="ld-tab" data-tab="leads" onclick="ldSwitchTab('leads')">👥 Leads &amp; Filters</div>
+     </div>
+
+          <!-- Update & Log -->
+     <div class="ld-pane" id="ld-pane-update">
+       <div class="ld-card">
+         <h4>Call &amp; quick update</h4>
+         <div class="up-row">
+           <button class="btn btn-wa" onclick="upCall()">📱 Call now (opens my dialer)</button>
+           <span class="up-badge" id="up-attempts">0 attempts</span>
+           <select class="form-input up-sel" id="up-status" onchange="upQuick()">
+             <option value="pending">🕓 Pending</option><option value="cold">❄️ Cold</option>
+             <option value="warm">🌤 Warm</option><option value="hot">🔥 Hot</option></select>
+           <select class="form-input up-sel" id="up-stage" onchange="upQuick()">
+             <option value="new_lead">New Lead</option><option value="contacted">Contacted</option>
+             <option value="interested">Interested</option><option value="qualified">Qualified</option>
+             <option value="proposal">Proposal</option><option value="follow_up">Follow Up</option>
+             
+             <option value="booked">Booked</option><option value="closed">Closed</option></select>
+         </div>
+         <div class="ev-hint" style="margin-top:8px;">Changing status or stage saves instantly. Each tap on Call counts as one attempt by you.</div>
+       </div>
+
+       <div class="ld-card">
+         <h4>Property requirement</h4>
+         <div class="up-grid">
+           <div class="form-row"><label>Purpose</label><select class="form-input" id="up-purpose"><option value="">—</option><option value="buy">Buy</option><option value="rent">Rent</option><option value="invest">Invest</option></select></div>
+           <div class="form-row"><label>Property type</label><select class="form-input" id="up-ptype"><option value="">—</option><option>Flat</option><option>Villa</option><option>Plot</option><option>Commercial</option><option>Office</option><option>Shop</option></select></div>
+           <div class="form-row"><label>BHK</label><select class="form-input" id="up-bhk"><option value="">—</option><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option></select></div>
+           <div class="form-row"><label>Preferred location</label><input class="form-input" id="up-location" placeholder="Gurgaon, Sector 82"></div>
+           <div class="form-row"><label>Budget from</label><input class="form-input" id="up-bmin" placeholder="e.g. 50 lakh"></div>
+           <div class="form-row"><label>Budget up to</label><input class="form-input" id="up-bmax" placeholder="e.g. 1.2 cr"></div>
+           <div class="form-row"><label>Timeline</label><select class="form-input" id="up-timeline"><option value="">—</option><option>Immediate</option><option>Within 1 month</option><option>Within 3 months</option><option>Within 6 months</option><option>Just exploring</option></select></div>
+           <div class="form-row" style="grid-column:span 2;"><label>Notes</label><input class="form-input" id="up-notes" placeholder="High floor, vastu, near metro…"></div>
+         </div>
+         <div class="up-row">
+           <button class="btn btn-primary" id="up-req-btn" onclick="upSaveReq()">💾 Save &amp; find properties</button>
+           <button class="btn btn-ghost" onclick="recOpen('rec')">🏠 Recommended</button>
+           <button class="btn btn-ghost" onclick="recOpen('browse')">🔎 Browse inventory</button>
+         </div>
+       </div>
+
+       <div class="ld-card"><h4>Properties assigned to this lead</h4><div id="up-assigned"></div></div>
+
+       <div class="ld-card">
+         <h4>Conversation log &amp; history</h4>
+         <textarea class="form-input" id="up-log-text" rows="3" style="resize:vertical;" placeholder="What did you discuss with the lead?"></textarea>
+         <div class="up-row" style="margin-top:8px;">
+           <select class="form-input up-sel" id="up-log-outcome"><option value="">Outcome (optional)</option><option value="connected">Connected</option><option value="not_picked">Not picked</option><option value="busy">Busy</option><option value="callback">Callback asked</option><option value="interested">Interested</option><option value="not_interested">Not interested</option></select>
+           <button class="btn btn-primary btn-sm" onclick="upAddLog()">＋ Add to log</button>
+         </div>
+         <div class="up-thread" id="up-thread"></div>
+       </div>
      </div>
 
      <!-- Overview -->
@@ -1943,7 +2016,12 @@ table.logs-table td:first-child{color:var(--text-h);font-weight:600}
         </div>
       </div>
       <div class="toolbar">
-        <button class="btn btn-primary" onclick="openAddInventoryModal()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg> Add Property</button>
+        <button class="btn btn-primary" onclick="openAddInventoryModal()">＋ Add Property / Project</button>
+        <div class="segmented" id="inv-view-seg">
+          <div class="segmented-opt active" data-val="available" onclick="invSetView('available')">✅ Available <span id="inv-c-avail"></span></div>
+          <div class="segmented-opt" data-val="booked" onclick="invSetView('booked')">🏁 Booked / Sold <span id="inv-c-booked"></span></div>
+        </div>
+        <input class="search-box-mini" id="inv-search" placeholder="Search…" oninput="invOnSearch()">
       </div>
       <div class="campaigns-grid" id="inventory-grid">
         <div class="empty-state">No properties yet. Add your first one!</div>
@@ -3549,6 +3627,19 @@ table.logs-table td:first-child{color:var(--text-h);font-weight:600}
     <div class="form-row"><label>Description</label><input class="form-input" id="m-description" placeholder="What are they looking for?" /></div>
     <div class="form-row"><label>AI Task <span style="color:var(--text-dim);font-size:11px;">(optional — goal for the auto-reply bot)</span></label><input class="form-input" id="m-aitask" placeholder="e.g. Push our bulk basmati rice offer" /></div>
     <div class="form-row">
+
+    <div style="font-size:12px;font-weight:800;color:var(--text-b);text-transform:uppercase;letter-spacing:.05em;margin:6px 0 8px;">Property requirement (optional)</div>
+    <div class="filter-row">
+      <div class="form-row"><label>Purpose</label><select class="form-input" id="m-purpose"><option value="">—</option><option value="buy">Buy</option><option value="rent">Rent</option><option value="invest">Invest</option></select></div>
+      <div class="form-row"><label>Property type</label><select class="form-input" id="m-ptype"><option value="">—</option><option>Flat</option><option>Villa</option><option>Plot</option><option>Commercial</option><option>Office</option><option>Shop</option></select></div>
+      <div class="form-row"><label>BHK</label><select class="form-input" id="m-bhk"><option value="">—</option><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option></select></div>
+    </div>
+    <div class="filter-row">
+      <div class="form-row"><label>Budget from</label><input class="form-input" id="m-bmin" placeholder="50 lakh"></div>
+      <div class="form-row"><label>Budget up to</label><input class="form-input" id="m-bmax" placeholder="1.2 cr"></div>
+    </div>
+    <div class="form-row"><label>Preferred location</label><input class="form-input" id="m-location" placeholder="Gurgaon, Sector 82"></div>
+      
       <label>Segment <span style="color:var(--text-dim);font-size:11px;">(optional)</span></label>
       <select class="form-input" id="m-segment"><option value="">— No Segment —</option></select>
     </div>
@@ -4015,38 +4106,65 @@ table.logs-table td:first-child{color:var(--text-h);font-weight:600}
   </div>
 </div>
 
+<!-- Recommended / browse inventory popup -->
+<div class="modal-overlay" id="rec-modal">
+  <div class="modal-box wide" style="max-width:860px;">
+    <div class="modal-title" id="rec-title">Properties for this lead</div>
+    <div class="modal-sub" id="rec-sub"></div>
+    <div class="segmented" id="rec-seg" style="margin-bottom:12px;">
+      <div class="segmented-opt active" data-val="rec" onclick="recSwitch('rec')">⭐ Recommended</div>
+      <div class="segmented-opt" data-val="browse" onclick="recSwitch('browse')">🔎 Browse all inventory</div>
+    </div>
+    <input class="form-input" id="rec-search" placeholder="Search title, city, area…" style="display:none;margin-bottom:12px;" oninput="recSearch()">
+    <div id="rec-list" style="max-height:52vh;overflow-y:auto;padding:4px;"></div>
+    <div class="modal-actions"><button class="btn btn-ghost" onclick="closeModal('rec-modal')">Close</button></div>
+  </div>
+</div>
 
 <!-- Add/Edit Inventory -->
 <div class="modal-overlay" id="inventory-modal">
-  <div class="modal-box wide">
+  <div class="modal-box wide" style="max-width:760px;">
     <div class="modal-title" id="inventory-modal-title">Add Property</div>
-    <div class="modal-sub">Images/videos upload to Cloudinary, the brochure PDF uploads to Supabase.</div>
-    <div class="form-row"><label>Headline</label><input class="form-input" id="inv-headline" placeholder="3BHK Sea View Apartment" /></div>
-    <div class="form-row"><label>Price</label><input class="form-input" id="inv-price" placeholder="e.g. AED 1,200,000" /></div>
+    <div class="modal-sub">Files are stored on your server's media folder (not in the project folder).</div>
+    <div class="segmented" id="inv-kind-seg" style="margin-bottom:14px;">
+      <div class="segmented-opt active" data-val="single" onclick="invSetKind('single')">🏠 Single property</div>
+      <div class="segmented-opt" data-val="project" onclick="invSetKind('project')">🏢 Project (multiple unit types)</div>
+    </div>
+    <div class="form-row"><label>Title *</label><input class="form-input" id="inv-headline" placeholder="Green Valley Residency / 3BHK Sea View"></div>
     <div class="filter-row">
-      <div class="form-row"><label>City *</label><input class="form-input" id="inv-city" placeholder="Dubai" /></div>
-      <div class="form-row"><label>Area / Locality</label><input class="form-input" id="inv-area" placeholder="Downtown" /></div>
+      <div class="form-row"><label>City *</label><input class="form-input" id="inv-city" placeholder="Gurgaon"></div>
+      <div class="form-row"><label>Area / Locality</label><input class="form-input" id="inv-area" placeholder="Sector 82"></div>
+      <div class="form-row"><label>Property type</label><select class="form-input" id="inv-ptype"><option value="">—</option><option>Flat</option><option>Villa</option><option>Plot</option><option>Commercial</option><option>Office</option><option>Shop</option></select></div>
     </div>
     <div class="form-row"><label>Description</label><textarea class="form-input" id="inv-description" rows="3" style="resize:vertical;"></textarea></div>
-    <div class="form-row"><label>Other Features <span style="color:var(--text-dim);font-size:11px;">(comma separated)</span></label><input class="form-input" id="inv-features" placeholder="Pool, Gym, Parking, Balcony" /></div>
-    <div class="form-row">
-      <label>Images</label>
-      <input type="file" accept="image/*" multiple id="inv-images-file" onchange="uploadInvFiles('inv-images-file','image')" />
-      <div id="inv-images-preview" style="margin-top:6px;"></div>
+
+    <div id="inv-single-box">
+      <div class="filter-row">
+        <div class="form-row"><label>Budget / price</label><input class="form-input" id="inv-bmin" placeholder="e.g. 85 lakh"></div>
+        <div class="form-row"><label>Price up to <span style="color:var(--text-dim);font-size:11px;">(optional)</span></label><input class="form-input" id="inv-bmax" placeholder="e.g. 95 lakh"></div>
+        <div class="form-row"><label>Quantity available</label><input class="form-input" type="number" min="1" id="inv-qty" value="1"></div>
+        <div class="form-row"><label>BHK</label><input class="form-input" id="inv-bhk" placeholder="2"></div>
+      </div>
     </div>
-    <div class="form-row">
-      <label>Videos</label>
-      <input type="file" accept="video/*" multiple id="inv-videos-file" onchange="uploadInvFiles('inv-videos-file','video')" />
-      <div id="inv-videos-preview" style="margin-top:6px;"></div>
+    <div id="inv-project-box" style="display:none;">
+      <label style="font-size:12px;font-weight:700;color:var(--text-b);">Unit types</label>
+      <div class="ev-hint" style="margin:2px 0 8px;">Label · BHK · Qty · Price · Area (sq ft). Add as many as you need (1 BHK, 2 BHK, Penthouse…).</div>
+      <div id="inv-units"></div>
+      <button class="btn btn-ghost btn-sm" onclick="invUnitAdd()">＋ Add unit type</button>
     </div>
-    <div class="form-row">
-      <label>Brochure / Details PDF</label>
-      <input type="file" accept="application/pdf" id="inv-pdf-file" onchange="uploadInvPdf()" />
-      <div id="inv-pdf-preview" style="margin-top:6px;"></div>
-    </div>
+
+    <div class="form-row" style="margin-top:14px;"><label>Key specifications</label>
+      <div id="inv-specs"></div>
+      <button class="btn btn-ghost btn-sm" onclick="invSpecAdd()">＋ Add specification</button></div>
+    <div class="form-row"><label>Other features <span style="color:var(--text-dim);font-size:11px;">(comma separated)</span></label><input class="form-input" id="inv-features" placeholder="Pool, Gym, Parking"></div>
+
+    <div class="form-row"><label>Images</label><input type="file" accept="image/*" multiple id="inv-images-file" onchange="invUpload('inv-images-file')"><div id="inv-images-preview" style="margin-top:6px;"></div></div>
+    <div class="form-row"><label>Videos</label><input type="file" accept="video/*" multiple id="inv-videos-file" onchange="invUpload('inv-videos-file')"><div id="inv-videos-preview" style="margin-top:6px;"></div></div>
+    <div class="form-row"><label>Brochures / documents</label><input type="file" multiple id="inv-docs-file" accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.csv" onchange="invUpload('inv-docs-file')"><div id="inv-files-preview" style="margin-top:6px;"></div></div>
+
     <div class="modal-actions">
       <button class="btn btn-ghost" onclick="closeModal('inventory-modal')">Cancel</button>
-      <button class="btn btn-primary" onclick="saveInventory()">Save Property</button>
+      <button class="btn btn-primary" onclick="saveInventory()">Save</button>
     </div>
   </div>
 </div>
@@ -4307,7 +4425,7 @@ const Q_COLOR = {hot:'#16a34a', warm:'#eab308', cold:'#2563eb', pending:'#93a3c2
 const pct = (a, b) => b ? Math.round(a / b * 100) : 0;
 // Use <i data-ico="phone"></i> anywhere in static HTML instead of an emoji
 function hydrateIcons(root) { (root || document).querySelectorAll('[data-ico]').forEach(e => e.outerHTML = ico(e.dataset.ico)); }
-const LD_TAB_ICO = {overview:'grid', transcription:'doc', calls:'phone', requirements:'list', recordings:'mic', whatsapp:'msg', email:'mail', followups:'clock', leads:'users'};
+const LD_TAB_ICO = {overview:'grid', transcription:'doc', calls:'phone', requirements:'list', recordings:'mic', whatsapp:'msg', email:'mail', followups:'clock', leads:'users', update:'refresh',};
 function ldDecorateTabs() {
   document.querySelectorAll('#ld-tabs .ld-tab').forEach(t => {
     if (t.querySelector('.ico')) return;
@@ -6654,7 +6772,7 @@ let plData = null;
 
 const PL_STAGES = [
   ["new_lead", "New Lead", "users"], ["contacted", "Contacted", "phone"], ["interested", "Interested", "flame"],
-  ["qualified", "Qualified", "check"], ["proposal", "Proposal", "doc"], ["follow_up", "Follow Up", "clock"], ["closed", "Closed", "crown"],
+  ["qualified", "Qualified", "check"], ["proposal", "Proposal", "doc"], ["follow_up", "Follow Up", "clock"], ["booked", "Booked", "pin"], ["closed", "Closed", "crown"],
 ];
 const PL_ST = [["hot", "Hot"], ["warm", "Warm"], ["cold", "Cold"], ["pending", "Pending"]];
 const plN = n => Number(n || 0).toLocaleString("en-IN");
@@ -6950,6 +7068,7 @@ function rowHtml(lead, idx) {
     </td>
     <td style="padding:10px;">${assignCellHtml(lead)}</td>
     <td class="col-actions"><div class="row-actions">
+            <div class="row-act-btn" title="Update, requirements &amp; log" onclick="openLeadDetail('${lead._id}','update')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4z"/></svg></div>
       <div class="row-act-btn" title="Call" onclick="quickCallLead('${lead._id}')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.13.96.36 1.9.68 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.91.32 1.85.55 2.81.68A2 2 0 0 1 22 16.92z"/></svg></div>
       <div class="row-act-btn" title="WhatsApp / Conversation" onclick="openLeadChat('${lead._id}')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg></div>
       <div class="row-act-btn" title="Edit" onclick="openEditLeadModal('${lead._id}')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.12 2.12 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg></div>
@@ -6973,6 +7092,21 @@ async function quickCallLead(leadId) {
 }
 
 let editingLeadId = null;
+const M_REQ = {purpose:"m-purpose", property_type:"m-ptype", bhk:"m-bhk", location:"m-location"};
+function mFillReq(r) {
+  r = r || {};
+  Object.entries(M_REQ).forEach(([k, id]) => document.getElementById(id).value = r[k] || "");
+  document.getElementById("m-bmin").value = r.budget_min ? upFmt(r.budget_min) : "";
+  document.getElementById("m-bmax").value = r.budget_max ? upFmt(r.budget_max) : "";
+}
+function mReadReq() {
+  const o = {};
+  Object.entries(M_REQ).forEach(([k, id]) => o[k] = document.getElementById(id).value.trim());
+  o.budget_min = document.getElementById("m-bmin").value.trim();
+  o.budget_max = document.getElementById("m-bmax").value.trim();
+  return o;
+}
+
 function openEditLeadModal(leadId) {
   const lead = leads.find(l => l._id === leadId);
   if (!lead) return;
@@ -6985,6 +7119,7 @@ function openEditLeadModal(leadId) {
   document.getElementById("m-description").value = lead.description || "";
   document.getElementById("m-aitask").value = lead.ai_task_prompt || "";
   document.getElementById("m-segment").innerHTML = segmentOptionsHtml(lead.segment_id || "");
+  mFillReq(lead.req);
   document.querySelector("#add-modal .modal-title").textContent = "Edit Lead";
   document.getElementById("add-modal").classList.add("open");
 }
@@ -7029,6 +7164,7 @@ function openAddModal() {
   editingLeadId = null;
   ["m-name","m-business","m-email","m-phone","m-website","m-description","m-aitask"].forEach(id=>document.getElementById(id).value="");
   document.getElementById("m-segment").innerHTML = segmentOptionsHtml("");
+  mFillReq(null);
   document.querySelector("#add-modal .modal-title").textContent = "Add a Lead";
   document.getElementById("add-modal").classList.add("open");
 }
@@ -7044,6 +7180,7 @@ async function submitAddModal() {
     description:   document.getElementById("m-description").value.trim(),
     ai_task_prompt: document.getElementById("m-aitask").value.trim(),
     segment_id:    document.getElementById("m-segment").value,
+    req:           mReadReq(),
   };
   if (!payload.name) { showToast("Name is required.", "error"); return; }
   if (!payload.phone) { showToast("Phone is required.", "error"); return; }
@@ -7327,6 +7464,15 @@ const LEAD_TARGET_FIELDS = [
   { value: "phone",         label: "Phone *" },
   { value: "website",       label: "Website" },
   { value: "description",   label: "Description" },
+  { value: "budget",        label: "Requirement: Budget (e.g. 50-80 lakh)" },
+  { value: "budget_min",    label: "Requirement: Budget from" },
+  { value: "budget_max",    label: "Requirement: Budget up to" },
+  { value: "location",      label: "Requirement: Location" },
+  { value: "bhk",           label: "Requirement: BHK" },
+  { value: "property_type", label: "Requirement: Property type" },
+  { value: "purpose",       label: "Requirement: Purpose" },
+  { value: "timeline",      label: "Requirement: Timeline" },
+  { value: "requirement_notes", label: "Requirement: Notes" },
 ];
 
 let pendingImportFile = null;
@@ -8186,149 +8332,159 @@ function onWlogAutoRefreshToggle() {
 ════════════════════════════════════════════════ */
 let inventoryItems = [];
 let editingInventoryId = null;
-window._invImages = []; window._invVideos = []; window._invPdf = "";
+const INV = { kind: "single", units: [], specs: [], images: [], videos: [], files: [], view: "available", timer: null };
 
 async function loadInventory() {
   try {
-    const res = await fetch("/api/inventory");
-    const data = await res.json();
-    inventoryItems = data.inventory;
+    const d = await evApi(`/api/inventory?view=${INV.view}&q=${encodeURIComponent((upEl("inv-search") || {}).value || "")}`);
+    inventoryItems = d.inventory;
+    upEl("inv-c-avail").textContent = d.counts ? `(${d.counts.available})` : "";
+    upEl("inv-c-booked").textContent = d.counts ? `(${d.counts.booked})` : "";
     renderInventory();
   } catch { showToast("Could not load inventory", "error"); }
 }
+function invSetView(v) {
+  INV.view = v;
+  document.querySelectorAll("#inv-view-seg .segmented-opt").forEach(el => el.classList.toggle("active", el.dataset.val === v));
+  loadInventory();
+}
+function invOnSearch() { clearTimeout(INV.timer); INV.timer = setTimeout(loadInventory, 300); }
 
 function renderInventory() {
-  const grid = document.getElementById("inventory-grid");
-  if (!inventoryItems.length) { grid.innerHTML = `<div class="empty-state">No properties yet. Add your first one!</div>`; return; }
+  const grid = upEl("inventory-grid");
+  if (!inventoryItems.length) { grid.innerHTML = `<div class="empty-state">${INV.view === "booked" ? "No booked or sold properties yet." : "No properties yet. Add your first one!"}</div>`; return; }
   grid.innerHTML = inventoryItems.map(i => `
-    <div class="campaign-card">
+    <div class="campaign-card" style="cursor:default;">
       <div class="camp-header">
         <div class="camp-name">${esc(i.headline)}</div>
-        <span class="badge badge-active">${esc(i.status)}</span>
+        <span class="badge ${i.status === "sold" ? "badge-completed" : "badge-active"}">${i.status === "sold" ? "SOLD OUT" : esc(i.status)}</span>
       </div>
-      <div class="camp-desc">📍 ${esc(i.city)}${i.area?', '+esc(i.area):''} &nbsp; 💰 ${esc(i.price||'—')}</div>
-      <div class="camp-desc">${esc((i.description||'').slice(0,120))}</div>
+      <div class="camp-desc"><span class="inv-chip">${i.kind === "project" ? "Project" : "Single"}</span>${i.property_type ? `<span class="inv-chip">${esc(i.property_type)}</span>` : ""}
+        📍 ${esc(i.city)}${i.area ? ", " + esc(i.area) : ""} &nbsp; 💰 ${esc(i.budget_text || "—")}</div>
+      <div class="camp-desc">${esc((i.description || "").slice(0, 110))}</div>
+      <div class="camp-desc">${(i.units || []).map(u => `<span class="inv-chip">${esc(u.label)}: ${u.left}/${u.qty} left${u.price_text ? " · " + esc(u.price_text) : ""}</span>`).join("")}</div>
       <div class="camp-meta">
-        <span class="camp-stat">🖼 ${i.images.length} photos</span>
-        <span class="camp-stat">🎬 ${i.videos.length} videos</span>
-        <span class="camp-stat">${i.pdf_url ? "📄 Brochure attached" : "📄 No brochure"}</span>
+        <span class="camp-stat ok">✅ ${i.qty_left} available</span>
+        <span class="camp-stat bad">🏁 ${i.qty_booked} booked</span>
+        <span class="camp-stat">🖼 ${i.images.length} · 🎬 ${i.videos.length} · 📎 ${(i.files || []).length + (i.pdf_url ? 1 : 0)}</span>
       </div>
       <div class="camp-actions">
         <a class="btn btn-ghost btn-sm" href="${i.view_url}" target="_blank">👁 View</a>
         <button class="btn btn-ghost btn-sm" onclick="openEditInventory('${i._id}')">✏️ Edit</button>
-        <button class="btn btn-danger btn-sm" onclick="deleteInventory('${i._id}')">🗑 Delete</button>
+        <button class="btn btn-ghost btn-sm" onclick="invToggleSold('${i._id}','${i.status === "sold" ? "active" : "sold"}')">${i.status === "sold" ? "↩ Reopen" : "🏁 Mark sold"}</button>
+        <button class="btn btn-danger btn-sm" onclick="deleteInventory('${i._id}')">🗑</button>
       </div>
     </div>`).join("");
 }
+async function invToggleSold(id, status) {
+  try { await evApi(`/api/inventory/${id}`, { method: "PATCH", body: JSON.stringify({ status }) }); loadInventory(); }
+  catch (e) { showToast(e.message, "error"); }
+}
 
+/* ── modal ── */
+function invSetKind(k) {
+  INV.kind = k;
+  document.querySelectorAll("#inv-kind-seg .segmented-opt").forEach(el => el.classList.toggle("active", el.dataset.val === k));
+  upEl("inv-single-box").style.display = k === "single" ? "block" : "none";
+  upEl("inv-project-box").style.display = k === "project" ? "block" : "none";
+  if (k === "project" && !INV.units.length) invUnitAdd();
+}
+function invReset(item) {
+  INV.units = item ? item.units.map(u => ({ key: u.key, label: u.label, bhk: u.bhk, qty: u.qty, price: u.price ? upFmt(u.price) : "", area_sqft: u.area_sqft || "" })) : [];
+  INV.specs = item ? item.specs.map(s => ({ ...s })) : [];
+  INV.images = item ? [...item.images] : []; INV.videos = item ? [...item.videos] : [];
+  INV.files = item ? [...(item.files || [])] : [];
+  if (item && item.pdf_url && !INV.files.some(f => f.url === item.pdf_url)) INV.files.push({ url: item.pdf_url, name: "Brochure" });
+  upEl("inv-headline").value = item ? item.headline : "";
+  upEl("inv-city").value = item ? item.city : ""; upEl("inv-area").value = item ? item.area : "";
+  upEl("inv-ptype").value = item ? item.property_type : "";
+  upEl("inv-description").value = item ? item.description : "";
+  upEl("inv-features").value = item ? (item.features || []).join(", ") : "";
+  upEl("inv-bmin").value = item && item.budget_min ? upFmt(item.budget_min) : "";
+  upEl("inv-bmax").value = item && item.budget_max && item.budget_max !== item.budget_min ? upFmt(item.budget_max) : "";
+  upEl("inv-qty").value = item && item.kind === "single" ? (item.units[0] ? item.units[0].qty : 1) : 1;
+  upEl("inv-bhk").value = item && item.kind === "single" && item.units[0] ? item.units[0].bhk : "";
+  invRenderUnits(); invRenderSpecs(); invRenderFiles();
+  invSetKind(item ? item.kind : "single");
+}
 function openAddInventoryModal() {
-  editingInventoryId = null;
-  ["inv-headline","inv-price","inv-city","inv-area","inv-description","inv-features"].forEach(id=>document.getElementById(id).value="");
-  window._invImages = []; window._invVideos = []; window._invPdf = "";
-  renderMediaPreviews();
-  document.getElementById("inventory-modal-title").textContent = "Add Property";
-  document.getElementById("inventory-modal").classList.add("open");
+  editingInventoryId = null; invReset(null);
+  upEl("inventory-modal-title").textContent = "Add Property";
+  upEl("inventory-modal").classList.add("open");
 }
-
 function openEditInventory(id) {
-  const item = inventoryItems.find(i=>i._id===id);
-  if (!item) return;
-  editingInventoryId = id;
-  document.getElementById("inv-headline").value = item.headline;
-  document.getElementById("inv-price").value = item.price;
-  document.getElementById("inv-city").value = item.city;
-  document.getElementById("inv-area").value = item.area;
-  document.getElementById("inv-description").value = item.description;
-  document.getElementById("inv-features").value = (item.features||[]).join(", ");
-  window._invImages = [...(item.images||[])];
-  window._invVideos = [...(item.videos||[])];
-  window._invPdf = item.pdf_url || "";
-  renderMediaPreviews();
-  document.getElementById("inventory-modal-title").textContent = "Edit Property";
-  document.getElementById("inventory-modal").classList.add("open");
+  const item = inventoryItems.find(i => i._id === id); if (!item) return;
+  editingInventoryId = id; invReset(item);
+  upEl("inventory-modal-title").textContent = "Edit Property";
+  upEl("inventory-modal").classList.add("open");
 }
 
-function renderMediaPreviews() {
-  document.getElementById("inv-images-preview").innerHTML = (window._invImages||[]).map((u,idx)=>
-    `<span class="badge badge-active" style="margin:2px;display:inline-flex;gap:4px;">Image ${idx+1} <span style="cursor:pointer;" onclick="removeInvMedia('image',${idx})">✕</span></span>`).join("");
-  document.getElementById("inv-videos-preview").innerHTML = (window._invVideos||[]).map((u,idx)=>
-    `<span class="badge badge-active" style="margin:2px;display:inline-flex;gap:4px;">Video ${idx+1} <span style="cursor:pointer;" onclick="removeInvMedia('video',${idx})">✕</span></span>`).join("");
-  document.getElementById("inv-pdf-preview").innerHTML = window._invPdf
-    ? `<span class="badge badge-active" style="display:inline-flex;gap:4px;">Brochure attached <span style="cursor:pointer;" onclick="window._invPdf='';renderMediaPreviews();">✕</span></span>` : "";
+function invRenderUnits() {
+  upEl("inv-units").innerHTML = INV.units.map((u, i) => `
+    <div class="inv-unit-row">
+      <input class="form-input" placeholder="2 BHK" value="${esc(u.label)}" oninput="INV.units[${i}].label=this.value">
+      <input class="form-input" placeholder="BHK" value="${esc(u.bhk || "")}" oninput="INV.units[${i}].bhk=this.value">
+      <input class="form-input" type="number" min="1" placeholder="Qty" value="${u.qty || 1}" oninput="INV.units[${i}].qty=this.value">
+      <input class="form-input" placeholder="Price e.g. 85 lakh" value="${esc(u.price || "")}" oninput="INV.units[${i}].price=this.value">
+      <input class="form-input" placeholder="sq ft" value="${esc(u.area_sqft || "")}" oninput="INV.units[${i}].area_sqft=this.value">
+      <button class="row-act-btn danger" onclick="invUnitDel(${i})">✕</button>
+    </div>`).join("");
 }
-function removeInvMedia(type, idx) {
-  if (type === 'image') window._invImages.splice(idx,1); else window._invVideos.splice(idx,1);
-  renderMediaPreviews();
-}
+function invUnitAdd() { INV.units.push({ key: "", label: "", bhk: "", qty: 1, price: "", area_sqft: "" }); invRenderUnits(); }
+function invUnitDel(i) { INV.units.splice(i, 1); invRenderUnits(); }
 
-async function uploadInvFiles(inputId, resourceType) {
-  const input = document.getElementById(inputId);
-  if (!input.files.length) return;
+function invRenderSpecs() {
+  upEl("inv-specs").innerHTML = INV.specs.map((s, i) => `
+    <div class="inv-spec-row">
+      <input class="form-input" placeholder="e.g. Possession" value="${esc(s.k)}" oninput="INV.specs[${i}].k=this.value">
+      <input class="form-input" placeholder="e.g. Dec 2027" value="${esc(s.v)}" oninput="INV.specs[${i}].v=this.value">
+      <button class="row-act-btn danger" onclick="INV.specs.splice(${i},1);invRenderSpecs()">✕</button>
+    </div>`).join("");
+}
+function invSpecAdd() { INV.specs.push({ k: "", v: "" }); invRenderSpecs(); }
+
+function invRenderFiles() {
+  const chip = (label, arr, i) => `<span class="badge badge-active" style="margin:2px;display:inline-flex;gap:4px;">${esc(label)} <span style="cursor:pointer;" onclick="invRemove('${arr}',${i})">✕</span></span>`;
+  upEl("inv-images-preview").innerHTML = INV.images.map((u, i) => chip("Image " + (i + 1), "images", i)).join("");
+  upEl("inv-videos-preview").innerHTML = INV.videos.map((u, i) => chip("Video " + (i + 1), "videos", i)).join("");
+  upEl("inv-files-preview").innerHTML = INV.files.map((f, i) => chip(f.name || "File " + (i + 1), "files", i)).join("");
+}
+function invRemove(arr, i) { INV[arr].splice(i, 1); invRenderFiles(); }
+
+async function invUpload(inputId) {
+  const input = upEl(inputId); if (!input.files.length) return;
   showToast("Uploading…");
   for (const f of input.files) {
     const fd = new FormData(); fd.append("file", f);
     try {
-      const res = await fetch("/api/inventory/upload/media", {method:"POST", body: fd});
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "Upload failed");
-      if (resourceType === "video") window._invVideos.push(data.url); else window._invImages.push(data.url);
-    } catch(err) { showToast(err.message, "error"); }
+      const res = await fetch("/api/inventory/upload/file", { method: "POST", body: fd });
+      const d = await res.json();
+      if (!res.ok) throw new Error(d.error || "Upload failed");
+      if (d.kind === "image") INV.images.push(d.url);
+      else if (d.kind === "video") INV.videos.push(d.url);
+      else INV.files.push({ url: d.url, name: d.name });
+    } catch (err) { showToast(err.message, "error"); }
   }
-  input.value = "";
-  renderMediaPreviews();
-  showToast("Uploaded ✓", "success");
-}
-
-async function uploadInvPdf() {
-  const input = document.getElementById("inv-pdf-file");
-  if (!input.files.length) return;
-  const fd = new FormData(); fd.append("file", input.files[0]);
-  showToast("Uploading PDF…");
-  try {
-    const res = await fetch("/api/inventory/upload/pdf", {method:"POST", body: fd});
-    const data = await res.json();
-    if (!res.ok) throw new Error(data.error || "Upload failed");
-    window._invPdf = data.url;
-    renderMediaPreviews();
-    showToast("PDF uploaded ✓", "success");
-  } catch(err) { showToast(err.message, "error"); }
-  input.value = "";
+  input.value = ""; invRenderFiles(); showToast("Uploaded ✓", "success");
 }
 
 async function saveInventory() {
   const payload = {
-    headline: document.getElementById("inv-headline").value.trim(),
-    price: document.getElementById("inv-price").value.trim(),
-    city: document.getElementById("inv-city").value.trim(),
-    area: document.getElementById("inv-area").value.trim(),
-    description: document.getElementById("inv-description").value.trim(),
-    features: document.getElementById("inv-features").value.split(",").map(s=>s.trim()).filter(Boolean),
-    images: window._invImages || [],
-    videos: window._invVideos || [],
-    pdf_url: window._invPdf || "",
+    kind: INV.kind, headline: upEl("inv-headline").value.trim(), city: upEl("inv-city").value.trim(),
+    area: upEl("inv-area").value.trim(), property_type: upEl("inv-ptype").value,
+    description: upEl("inv-description").value.trim(), features: upEl("inv-features").value,
+    specs: INV.specs, images: INV.images, videos: INV.videos, files: INV.files,
+    units: INV.units, budget_min: upEl("inv-bmin").value.trim(), budget_max: upEl("inv-bmax").value.trim(),
+    quantity: upEl("inv-qty").value, bhk: upEl("inv-bhk").value.trim(),
   };
-  if (!payload.headline) { showToast("Headline is required", "error"); return; }
+  if (INV.kind === "project") { payload.budget_min = ""; payload.budget_max = ""; }   // derived from unit prices
+  if (!payload.headline) { showToast("Title is required", "error"); return; }
   if (!payload.city) { showToast("City is required", "error"); return; }
   try {
-    const url = editingInventoryId ? `/api/inventory/${editingInventoryId}` : "/api/inventory";
-    const method = editingInventoryId ? "PATCH" : "POST";
-    const res = await fetch(url, {method, headers:{"Content-Type":"application/json"}, body: JSON.stringify(payload)});
-    const data = await res.json();
-    if (!res.ok) throw new Error(data.error || "Save failed");
-    closeModal("inventory-modal");
-    showToast("Property saved ✓", "success");
-    loadInventory();
-  } catch(err) { showToast(err.message, "error"); }
-}
-
-async function deleteInventory(id) {
-  if (!confirm("Delete this property listing? Its public view link will stop working.")) return;
-  try {
-    const res = await fetch(`/api/inventory/${id}`, {method:"DELETE"});
-    if (!res.ok) throw new Error();
-    showToast("Property deleted");
-    loadInventory();
-  } catch { showToast("Could not delete property", "error"); }
+    await evApi(editingInventoryId ? `/api/inventory/${editingInventoryId}` : "/api/inventory",
+      { method: editingInventoryId ? "PATCH" : "POST", body: JSON.stringify(payload) });
+    closeModal("inventory-modal"); showToast("Saved ✓", "success"); loadInventory();
+  } catch (err) { showToast(err.message, "error"); }
 }
 
 /* ════════════════════════════════════════════════
@@ -9737,11 +9893,190 @@ function toggleNav() {
   localStorage.setItem('navCollapsed', c ? '1' : '0');
 }
 
+
+/* ════════════════════════════════════════════════
+   UPDATE & LOG  +  RECOMMENDATIONS
+════════════════════════════════════════════════ */
+const upEl = id => document.getElementById(id);
+function upFmt(n) {
+  n = Number(n || 0); if (!n) return "";
+  const t = x => String(+x.toFixed(2));
+  if (n >= 1e7) return t(n / 1e7) + " cr";
+  if (n >= 1e5) return t(n / 1e5) + " lakh";
+  return String(Math.round(n));
+}
+const UP_ICON = {call_attempt:"📞", log:"📝", requirement:"🏠", inventory:"🏷", update:"⟳", stage:"⟳", status:"⟳"};
+
+function upRender() {
+  const L = ldData && ldData.lead; if (!L) return;
+  const r = L.req || {};
+  upEl("up-status").value = L.status || "pending";
+  upEl("up-stage").value = ldData.stage || "new_lead";
+  upEl("up-attempts").textContent = (L.call_attempts || 0) + " call attempt" + ((L.call_attempts || 0) === 1 ? "" : "s");
+  upEl("up-purpose").value = r.purpose || "";
+  upEl("up-ptype").value = r.property_type || "";
+  upEl("up-bhk").value = r.bhk || "";
+  upEl("up-location").value = r.location || "";
+  upEl("up-bmin").value = r.budget_min ? upFmt(r.budget_min) : "";
+  upEl("up-bmax").value = r.budget_max ? upFmt(r.budget_max) : "";
+  upEl("up-timeline").value = r.timeline || "";
+  upEl("up-notes").value = r.notes || "";
+  const as = L.inventory_assignments || [];
+  upEl("up-assigned").innerHTML = as.length ? as.map(a => `
+    <div class="up-asg">
+      <div style="flex:1;min-width:160px;"><b>${esc(a.headline)}</b><div class="rec-why">${esc(a.unit_label)} · assigned by ${esc(a.assigned_by || "—")}</div></div>
+      ${a.booked ? `<span class="up-badge" style="color:var(--green);">✓ Booked</span>`
+        : `<button class="btn btn-primary btn-sm" onclick="upBook('${a.inventory_id}','${a.unit_key}')">Mark booked</button>
+           <button class="btn btn-ghost btn-sm" onclick="upUnassign('${a.inventory_id}','${a.unit_key}')">Remove</button>`}
+    </div>`).join("") : ldEmpty("No property assigned yet. Save the requirement or use Browse inventory.");
+  upLoadActivity();
+}
+
+async function upLoadActivity() {
+  if (!ldLeadId) return;
+  try {
+    const d = await evApi(`/api/leads/${ldLeadId}/activity`);
+    upEl("up-thread").innerHTML = d.activity.length ? d.activity.map(a => `
+      <div class="up-item"><div class="up-ic">${UP_ICON[a.kind] || "•"}</div>
+        <div style="flex:1;min-width:0;"><div style="font-weight:600;color:var(--text-h);white-space:pre-wrap;">${esc(a.text)}</div>
+          <div class="rec-why">${esc(a.by || "")}${a.by_role ? " · " + esc(a.by_role) : ""} · ${ldFmt(a.created_at)}${a.outcome ? ` · <span class="inv-chip">${esc(a.outcome.replace("_", " "))}</span>` : ""}</div></div></div>`).join("")
+      : ldEmpty("No history yet. Calls, notes, requirement changes and property assignments appear here.");
+  } catch (e) { /* silent */ }
+}
+
+async function upCall() {
+  const L = ldData && ldData.lead;
+  if (!L || !L.phone) { showToast("This lead has no phone number", "error"); return; }
+  try {
+    const d = await evApi(`/api/leads/${ldLeadId}/call-attempt`, { method: "POST", body: "{}" });
+    showToast(`Call attempt #${d.attempt_no} logged`, "success");
+    L.call_attempts = d.total;
+    upEl("up-attempts").textContent = d.total + " call attempts";
+    upLoadActivity();
+    window.location.href = "tel:" + d.phone;      // opens the phone's own dialer / SIM
+  } catch (e) { showToast(e.message, "error"); }
+}
+
+async function upQuick() {
+  try {
+    await evApi(`/api/leads/${ldLeadId}/update-status`, { method: "POST", body: JSON.stringify({
+      status: upEl("up-status").value, stage: upEl("up-stage").value }) });
+    showToast("Lead updated ✓", "success");
+    await ldLoad(); loadLeads();
+  } catch (e) { showToast(e.message, "error"); await ldLoad(); }   // reload resets the dropdown to the real value
+}
+
+async function upSaveReq() {
+  const btn = upEl("up-req-btn"); btn.disabled = true;
+  try {
+    const d = await evApi(`/api/leads/${ldLeadId}/requirements`, { method: "PATCH", body: JSON.stringify({ req: {
+      purpose: upEl("up-purpose").value, property_type: upEl("up-ptype").value, bhk: upEl("up-bhk").value,
+      location: upEl("up-location").value.trim(), budget_min: upEl("up-bmin").value.trim(),
+      budget_max: upEl("up-bmax").value.trim(), timeline: upEl("up-timeline").value, notes: upEl("up-notes").value.trim() } }) });
+    showToast("Requirement saved ✓", "success");
+    await ldLoad();
+    if (d.has_criteria) {
+      REC.items = d.recommendations || []; REC.tab = "rec"; recOpen("rec", true);
+      if (!REC.items.length) showToast("No matching inventory yet — try Browse inventory.", "error");
+    }
+  } catch (e) { showToast(e.message, "error"); }
+  finally { btn.disabled = false; }
+}
+
+async function upAddLog() {
+  const text = upEl("up-log-text").value.trim();
+  if (!text) { showToast("Write what you discussed first", "error"); return; }
+  try {
+    await evApi(`/api/leads/${ldLeadId}/activity`, { method: "POST", body: JSON.stringify({ text, outcome: upEl("up-log-outcome").value }) });
+    upEl("up-log-text").value = ""; upEl("up-log-outcome").value = "";
+    upLoadActivity(); showToast("Added to log ✓", "success");
+  } catch (e) { showToast(e.message, "error"); }
+}
+
+async function upBook(invId, unitKey) {
+  if (!confirm("Mark this property as booked by the lead? It will be deducted from inventory.")) return;
+  try {
+    await evApi(`/api/leads/${ldLeadId}/book-inventory`, { method: "POST", body: JSON.stringify({ inventory_id: invId, unit_key: unitKey }) });
+    showToast("Booked ✓ — inventory updated", "success"); await ldLoad(); loadLeads();
+  } catch (e) { showToast(e.message, "error"); }
+}
+async function upUnassign(invId, unitKey) {
+  try {
+    await evApi(`/api/leads/${ldLeadId}/unassign-inventory`, { method: "POST", body: JSON.stringify({ inventory_id: invId, unit_key: unitKey }) });
+    await ldLoad();
+  } catch (e) { showToast(e.message, "error"); }
+}
+
+/* ── recommendation / browse popup ── */
+const REC = { tab: "rec", items: [], timer: null };
+function recOpen(tab, haveItems) {
+  const L = ldData && ldData.lead; if (!L) return;
+  upEl("rec-title").textContent = `${L.name || "Lead"} · ${L.phone || ""}`;
+  upEl("rec-modal").classList.add("open");
+  recSwitch(tab || "rec", haveItems);
+}
+async function recSwitch(t, haveItems) {
+  REC.tab = t;
+  document.querySelectorAll("#rec-seg .segmented-opt").forEach(el => el.classList.toggle("active", el.dataset.val === t));
+  upEl("rec-search").style.display = t === "browse" ? "block" : "none";
+  upEl("rec-sub").textContent = t === "rec"
+    ? "Best matches from your inventory for this lead's requirement. Assigning does not reduce stock — stock drops only when the lead is Booked."
+    : "Everything currently available. Assign any property or unit to this lead.";
+  if (!haveItems) {
+    upEl("rec-list").innerHTML = `<div class="empty-state">Loading…</div>`;
+    try {
+      const d = t === "rec" ? await evApi(`/api/leads/${ldLeadId}/recommendations`)
+                            : await evApi(`/api/leads/${ldLeadId}/inventory-browse?q=${encodeURIComponent(upEl("rec-search").value.trim())}`);
+      REC.items = t === "rec" ? d.recommendations : d.items;
+      REC.noCriteria = t === "rec" && !d.has_criteria;
+    } catch (e) { showToast(e.message, "error"); REC.items = []; }
+  }
+  recRender();
+}
+function recSearch() { clearTimeout(REC.timer); REC.timer = setTimeout(() => recSwitch("browse"), 300); }
+
+function recRender() {
+  const box = upEl("rec-list");
+  if (!REC.items.length) {
+    box.innerHTML = `<div class="empty-state">${REC.tab === "rec"
+      ? (REC.noCriteria ? "Fill the lead's requirement (budget, location, BHK or type) to get recommendations." : "No matching inventory found. Try “Browse all inventory”.")
+      : "No available inventory."}</div>`;
+    return;
+  }
+  box.innerHTML = REC.items.map((r, i) => {
+    const inv = r.inventory, img = (inv.images || [])[0];
+    const btns = (inv.units || []).filter(u => u.left > 0).map(u => {
+      const on = (r.assigned_keys || []).includes(u.key);
+      return `<button class="btn btn-sm ${on ? "btn-ghost" : "btn-primary"}" ${on ? "disabled" : ""} onclick="recAssign(${i},'${u.key}')">${on ? "✓ Assigned" : "Assign"}${inv.kind === "project" ? " " + esc(u.label) : ""}${u.price_text ? " · " + esc(u.price_text) : ""} <span style="opacity:.7;">(${u.left} left)</span></button>`;
+    }).join(" ");
+    return `<div class="rec-card">
+      <div class="rec-img" style="${img ? `background-image:url('${esc(img)}')` : ""}"></div>
+      <div style="flex:1;min-width:0;">
+        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;"><b>${esc(inv.headline)}</b>
+          ${r.score != null ? `<span class="rec-score">${r.score}% match</span>` : ""}
+          <span class="inv-chip">${inv.kind === "project" ? "Project" : "Single"}</span></div>
+        <div class="rec-why">📍 ${esc(inv.city)}${inv.area ? ", " + esc(inv.area) : ""} · 💰 ${esc(inv.budget_text || "—")}${inv.property_type ? " · " + esc(inv.property_type) : ""}</div>
+        ${(r.reasons || []).length ? `<div class="rec-why">✓ ${r.reasons.map(esc).join(" · ")}</div>` : ""}
+        <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;">${btns}
+          <a class="btn btn-ghost btn-sm" href="${esc(inv.view_url)}" target="_blank">👁 View</a></div>
+      </div></div>`;
+  }).join("");
+}
+
+async function recAssign(i, unitKey) {
+  const r = REC.items[i]; if (!r) return;
+  try {
+    await evApi(`/api/leads/${ldLeadId}/assign-inventory`, { method: "POST", body: JSON.stringify({ inventory_id: r.inventory._id, unit_key: unitKey }) });
+    r.assigned_keys = (r.assigned_keys || []).concat([unitKey]);
+    recRender(); showToast("Property assigned to lead ✓", "success"); ldLoad();
+  } catch (e) { showToast(e.message, "error"); }
+}
+
 /* ════════════════════════════════════════════════
    LEAD WORKSPACE
 ════════════════════════════════════════════════ */
 let ldLeadId = null, ldData = null;
-const LD_STAGES = [["new_lead","New Lead"],["contacted","Contacted"],["interested","Interested"],["qualified","Qualified"],["proposal","Proposal"],["follow_up","Follow Up"],["closed","Closed"]];
+const LD_STAGES = [["new_lead","New Lead"],["contacted","Contacted"],["interested","Interested"],["qualified","Qualified"],["proposal","Proposal"],["follow_up","Follow Up"],["booked","Booked"],["closed","Closed"]];
 const LD_STATUS_LABEL = {pending:"Pending", cold:"Cold", warm:"Warm", hot:"Hot"};
 const LD_FU_ICON = {call: ico("phone"), whatsapp: ico("msg"), email: ico("mail"), meeting: ico("cal")};
 
@@ -9767,12 +10102,12 @@ function ldOnEnter() {
   else ldLoadLeadList();
 }
 
-async function openLeadDetail(id) {
+async function openLeadDetail(id, tab) {
   ldLeadId = id; ldData = null;
   showPage("lead-detail", document.getElementById("nav-lead-detail"));
   document.getElementById("ld-wrap").classList.remove("ld-noLead");
   await ldLoad();
-  ldSwitchTab("overview");
+  ldSwitchTab(tab || "overview");
 }
 
 function ldBack() {
@@ -9787,6 +10122,7 @@ async function ldLoad() {
     if (!res.ok) throw new Error(d.error || "Could not load lead");
     ldData = d;
     ldRender();
+    
     ldLoadLeadList();
   } catch (err) { showToast(err.message, "error"); }
 }
@@ -9796,6 +10132,7 @@ function ldSwitchTab(tab) {
   document.querySelectorAll(".ld-pane").forEach(p => p.classList.toggle("active", p.id === "ld-pane-" + tab));
   if (tab === "leads") ldLoadLeadList();
   if (tab === "whatsapp") { const b = document.getElementById("ld-wa-thread"); if (b) b.scrollTop = b.scrollHeight; }
+  if (tab === "update") upLoadActivity();
 }
 
 function ldTranscriptHtml(c, leadName) {
@@ -9936,7 +10273,8 @@ function ldRender() {
     <div class="ld-item"><div class="ld-item-ic">${n.kind === "status_change" ? "⟳" : "📝"}</div><div style="flex:1;">
       <div class="ld-item-title" style="font-weight:500;">${esc(n.text)}</div>
       <div class="ld-item-sub">${esc(n.by || "")} · ${ldFmt(n.created_at)}</div></div></div>`).join("") : ldEmpty("No notes yet."));
-}
+  upRender();
+    }
 
 const LD_RESULT = {
   answered:          ["Answered", "answered"],

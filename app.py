@@ -61,6 +61,12 @@ from modules.hierarchy import (                          # 🏢 Team hierarchy m
     hierarchy_pick_assignee, ORG_TYPES,
 )
 
+from modules.recommendation import (                     # 🏠 Requirement → inventory matching
+    build_req, req_has_data, req_has_criteria, req_summary, parse_amount, fmt_money, fmt_range,
+    recommend_inventory, browse_inventory, item_units, unit_left, item_left, item_status,
+)
+
+
 import cloudinary
 import cloudinary.uploader
 import razorpay
@@ -74,7 +80,7 @@ import ssl
 from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
 from email.utils import formataddr
-
+load_dotenv()
 
 CLOUDINARY_CLOUD_NAME = os.getenv("CLOUDINARY_CLOUD_NAME", "")
 CLOUDINARY_API_KEY    = os.getenv("CLOUDINARY_API_KEY", "")
@@ -246,27 +252,94 @@ def upload_pdf_to_supabase(file_storage, owner_id):
         return {"success": False, "error": str(e)}
 
 
+# ----------------------------------
+# LOCAL MEDIA STORAGE (outside the project folder, survives git pull / rebuild)
+# Docker: mount a volume to MEDIA_ROOT, e.g.  - /srv/pravah-media:/data/pravah-media
+# ----------------------------------
+MEDIA_ROOT = os.path.abspath(os.getenv("MEDIA_ROOT", "/data/pravah-media"))
+MEDIA_EXT = {
+    "image": {"jpg", "jpeg", "png", "webp", "gif"},
+    "video": {"mp4", "webm", "mov", "m4v"},
+    "file":  {"pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "txt", "csv"},
+}
+MEDIA_MAX_MB = {"image": 15, "video": 90, "file": 30}
+
+
+def save_local_media(file_storage, owner_id, folder="inventory"):
+    name = file_storage.filename or "file"
+    ext = name.rsplit(".", 1)[-1].lower() if "." in name else ""
+    kind = next((k for k, s in MEDIA_EXT.items() if ext in s), None)
+    if not kind:
+        return {"success": False, "error": "Unsupported file type. Allowed: images, mp4/webm/mov videos, pdf/doc/xls/ppt/txt/csv"}
+    file_storage.stream.seek(0, os.SEEK_END)
+    size = file_storage.stream.tell()
+    file_storage.stream.seek(0)
+    if size <= 0:
+        return {"success": False, "error": "File is empty"}
+    if size > MEDIA_MAX_MB[kind] * 1024 * 1024:
+        return {"success": False, "error": f"{kind.capitalize()} files can be at most {MEDIA_MAX_MB[kind]} MB"}
+    safe = re.sub(r"[^a-zA-Z0-9_.-]", "_", name)[-80:]
+    rel = f"{folder}/{owner_id}/{secrets.token_urlsafe(8)}_{safe}"
+    full = os.path.join(MEDIA_ROOT, *rel.split("/"))
+    try:
+        os.makedirs(os.path.dirname(full), exist_ok=True)
+        file_storage.save(full)
+    except Exception as e:
+        return {"success": False, "error": f"Could not save file: {e}"}
+    return {"success": True, "url": "/media/" + rel, "kind": kind, "name": name}
+
+
+
 def generate_view_id():
     return secrets.token_urlsafe(9).replace("-", "").replace("_", "")[:12]
 
 
 def serialize_inventory(inv):
+    units = []
+    for u in item_units(inv):
+        qty, booked = int(u.get("qty", 0) or 0), int(u.get("booked", 0) or 0)
+        units.append({
+            "key": u.get("key", ""), "label": u.get("label", ""), "bhk": u.get("bhk", ""),
+            "qty": qty, "booked": booked, "left": max(0, qty - booked),
+            "price": u.get("price"), "price_text": fmt_money(u.get("price")),
+            "area_sqft": u.get("area_sqft"),
+        })
+    total = sum(u["qty"] for u in units)
+    booked_total = sum(u["booked"] for u in units)
+    budget = fmt_range(inv.get("budget_min"), inv.get("budget_max")) or inv.get("price", "")
     return {
         "_id": str(inv["_id"]),
         "view_id": inv.get("view_id", ""),
+        "kind": inv.get("kind", "single"),
         "headline": inv.get("headline", ""),
         "description": inv.get("description", ""),
-        "price": inv.get("price", ""),
+        "price": inv.get("price", "") or budget,
+        "budget_text": budget,
+        "budget_min": inv.get("budget_min"), "budget_max": inv.get("budget_max"),
+        "property_type": inv.get("property_type", ""),
         "city": inv.get("city", ""),
         "area": inv.get("area", ""),
+        "specs": inv.get("specs", []),
         "features": inv.get("features", []),
         "images": inv.get("images", []),
         "videos": inv.get("videos", []),
+        "files": inv.get("files", []),
         "pdf_url": inv.get("pdf_url", ""),
+        "units": units,
+        "qty_total": total, "qty_booked": booked_total, "qty_left": max(0, total - booked_total),
         "status": inv.get("status", "active"),
         "view_url": public_https_url(f"/view/{inv.get('view_id','')}"),
         "created_at": inv.get("created_at").isoformat() if inv.get("created_at") else None,
         "updated_at": inv.get("updated_at").isoformat() if inv.get("updated_at") else None,
+    }
+
+
+def _ser_assignment(a):
+    return {
+        "inventory_id": a.get("inventory_id", ""), "unit_key": a.get("unit_key", ""),
+        "unit_label": a.get("unit_label", ""), "headline": a.get("headline", ""),
+        "assigned_by": a.get("assigned_by", ""), "booked": bool(a.get("booked")),
+        "assigned_at": a["assigned_at"].isoformat() if a.get("assigned_at") else None,
     }
 
 
@@ -726,6 +799,20 @@ def ratelimit_handler(e):
     return redirect(request.referrer or "/login")
 
 # ----------------------------------
+# Media files (served from MEDIA_ROOT)
+# ----------------------------------
+@app.route("/media/<path:subpath>")
+@limiter.exempt
+def serve_media(subpath):
+    resp = send_from_directory(MEDIA_ROOT, subpath, conditional=True)   # safe against ../ traversal
+    resp.headers["X-Content-Type-Options"] = "nosniff"
+    resp.headers["Cache-Control"] = "public, max-age=86400"
+    return resp
+
+
+
+
+# ----------------------------------
 # MongoDB
 # ----------------------------------
 
@@ -1013,6 +1100,7 @@ ALLOWED_IMPORT_EXTENSIONS = {"csv", "xlsx", "xls"}
 
 LEAD_TEMPLATE_HEADERS = [
     "Name", "Business Name", "Email", "Phone", "Website", "Description",
+    "Budget", "Location", "BHK", "Property Type", "Purpose", "Timeline", "Requirement Notes",
 ]
 
 IMPORT_HEADER_ALIASES = {
@@ -1025,6 +1113,13 @@ IMPORT_HEADER_ALIASES = {
     "website": "website", "url": "website", "site": "website",
     "description": "description", "notes": "description",
     "note": "description", "details": "description",
+        # ---- add inside IMPORT_HEADER_ALIASES ----
+    "budget": "budget", "budgetrange": "budget", "budgetmin": "budget_min", "minbudget": "budget_min",
+    "budgetmax": "budget_max", "maxbudget": "budget_max",
+    "location": "location", "preferredlocation": "location", "preferredarea": "location",
+    "bhk": "bhk", "configuration": "bhk", "propertytype": "property_type",
+    "purpose": "purpose", "timeline": "timeline", "requirement": "requirement_notes",
+    "requirements": "requirement_notes", "requirementnotes": "requirement_notes",
 }
 
 LEAD_STATUSES = {"pending", "cold", "warm", "hot", "abusive"}
@@ -1799,14 +1894,22 @@ def serialize_lead(lead):
         "stage": lead.get("stage", ""),
         "ai_disabled": bool(lead.get("ai_disabled", False)),
         "requirements": lead.get("requirements", ""),
+        "req": lead.get("req") or {},
+        "call_attempts": int(lead.get("call_attempts", 0) or 0),
+        "last_call_attempt_at": lead["last_call_attempt_at"].isoformat() if lead.get("last_call_attempt_at") else None,
+        "inventory_assignments": [_ser_assignment(a) for a in (lead.get("inventory_assignments") or [])],
         "created_at": lead.get("created_at").isoformat() if lead.get("created_at") else None,
         "updated_at": lead.get("updated_at").isoformat() if lead.get("updated_at") else None,
         "ai_score": lead.get("ai_score", 0),
     }
 
 
+REQ_INPUT_KEYS = ("purpose", "property_type", "bhk", "location", "budget", "budget_min", "budget_max",
+                  "timeline", "notes", "requirement_notes")
+
+
 def clean_lead_payload(data):
-    return {
+    out = {
         "name": (data.get("name") or "").strip(),
         "business_name": (data.get("business_name") or "").strip(),
         "email": (data.get("email") or "").strip().lower(),
@@ -1816,6 +1919,15 @@ def clean_lead_payload(data):
         "ai_task_prompt": (data.get("ai_task_prompt") or "").strip(),
         "segment_id": (data.get("segment_id") or "").strip(),
     }
+    nested = data.get("req") if isinstance(data.get("req"), dict) else None
+    src = nested if nested is not None else ({k: data.get(k) for k in REQ_INPUT_KEYS if k in data} or None)
+    if src is not None:
+        req = build_req(src)
+        out["req"] = req
+        summary = req_summary(req)
+        if summary:                       # never wipe AI-captured text with an empty form
+            out["requirements"] = summary
+    return out
 
 
 def serialize_campaign(c, include_ids=False):
@@ -6832,7 +6944,9 @@ def api_bulk_delete_leads():
     return jsonify({"deleted": result.deleted_count})
 
 
-TARGET_LEAD_FIELDS = {"name", "business_name", "email", "phone", "website", "description"}
+TARGET_LEAD_FIELDS = {"name", "business_name", "email", "phone", "website", "description",
+                      "budget", "budget_min", "budget_max", "location", "bhk", "property_type",
+                      "purpose", "timeline", "requirement_notes"}
 
 
 @app.route("/api/leads/import/preview", methods=["POST"])
@@ -6944,6 +7058,9 @@ def api_import_leads():
         return v
 
     inserted, skipped, now, docs = 0, 0, datetime.utcnow(), []
+    REQ_IMPORT = ("budget", "budget_min", "budget_max", "location", "bhk", "property_type",
+                  "purpose", "timeline", "requirement_notes")
+    inserted, skipped, now, docs = 0, 0, datetime.utcnow(), []
     for row in df.to_dict("records"):
         phone = _clean_phone(row.get(field_to_col["phone"]))
         if not phone:
@@ -6951,7 +7068,7 @@ def api_import_leads():
             continue
         name = _clean(row.get(field_to_col["name"])) if "name" in field_to_col else ""
         business = _clean(row.get(field_to_col["business_name"])) if "business_name" in field_to_col else ""
-        docs.append({
+        doc = {
             "owner_id": owner_id,
             "name": name or business or phone,
             "business_name": business,
@@ -6961,7 +7078,14 @@ def api_import_leads():
             "description": _clean(row.get(field_to_col["description"])) if "description" in field_to_col else "",
             "source": "import", "status": "pending", "assigned_to": None, "ai_task_prompt": "",
             "segment_id": segment_id, "created_at": now, "updated_at": now,
-        })
+        }
+        req_src = {f: _clean(row.get(field_to_col[f])) for f in REQ_IMPORT if f in field_to_col}
+        if req_src:
+            req = build_req(req_src)
+            if req_has_data(req):
+                doc["req"] = req
+                doc["requirements"] = req_summary(req)
+        docs.append(doc)
 
     capped = 0
     _left = lead_capacity_left(owner_id)
@@ -7015,7 +7139,8 @@ def api_leads_template():
     nicely and keeps column formatting."""
     df = pd.DataFrame(
         [["Bhuvi Patel", "Al Noor Spices Trading LLC", "info@alnoorspices.ae",
-          "+971 50 123 4567", "https://alnoorspices.ae", "Importer looking for bulk basmati rice"]],
+          "+971 50 123 4567", "https://alnoorspices.ae", "Looking for a flat",
+          "50-80 lakh", "Gurgaon, Sector 82", "2", "Flat", "buy", "within 3 months", "Prefers high floor"]],
         columns=LEAD_TEMPLATE_HEADERS,
     )
     buffer = io.BytesIO()
@@ -7213,7 +7338,7 @@ def api_lead_messages(lead_id):
 # LEAD WORKSPACE (single-lead dashboard)  — detail / update / followups
 # ==================================================================
 
-LEAD_STAGES = ["new_lead", "contacted", "interested", "qualified", "proposal", "follow_up", "closed"]
+LEAD_STAGES = ["new_lead", "contacted", "interested", "qualified", "proposal", "follow_up", "booked", "closed"]
 lead_notes_col = db["pravah-lead-notes"]
 
 
@@ -7337,12 +7462,306 @@ def api_lead_detail(lead_id):
     })
 
 
+# ==================================================================
+# LEAD ACTIVITY THREAD + CALL ATTEMPTS + REQUIREMENTS + INVENTORY RECOMMENDATIONS
+# ==================================================================
+lead_activity_col = db["pravah-lead-activity"]
+try:
+    lead_activity_col.create_index([("owner_id", 1), ("lead_id", 1), ("created_at", -1)])
+except Exception:
+    pass
+
+
+def _lead_for_actor(lead_id):
+    """Lead the logged-in person is allowed to touch (owner = all, member = hierarchy scope)."""
+    try:
+        oid = ObjectId(lead_id)
+    except (InvalidId, TypeError):
+        return None
+    return leads_col.find_one(apply_member_scope({"_id": oid, "owner_id": current_user_id()}))
+
+
+def log_lead_activity(lead_id, kind, text, **extra):
+    role = "Owner" if session.get("role") == "owner" else ((_current_member() or {}).get("role_name") or "Team Member")
+    doc = {"owner_id": current_user_id(), "lead_id": str(lead_id), "kind": kind, "text": (text or "")[:2000],
+           "by_id": current_actor_id(), "by": session.get("username", ""), "by_role": role,
+           "created_at": datetime.utcnow(), **extra}
+    lead_activity_col.insert_one(doc)
+    return doc
+
+
+def _ser_activity(a):
+    return {"_id": str(a["_id"]), "kind": a.get("kind", ""), "text": a.get("text", ""), "by": a.get("by", ""),
+            "by_role": a.get("by_role", ""), "outcome": a.get("outcome", ""), "attempt_no": a.get("attempt_no"),
+            "created_at": a["created_at"].isoformat() if a.get("created_at") else None}
+
+
+@app.route("/api/leads/<lead_id>/call-attempt", methods=["POST"])
+@login_required
+def api_lead_call_attempt(lead_id):
+    """Counts one call attempt for THIS user on THIS lead, then the browser opens tel:<number>."""
+    lead = _lead_for_actor(lead_id)
+    if not lead:
+        return jsonify({"error": "Lead not found"}), 404
+    if not lead.get("phone"):
+        return jsonify({"error": "This lead has no phone number"}), 400
+    n = lead_activity_col.count_documents({"owner_id": current_user_id(), "lead_id": lead_id,
+                                           "kind": "call_attempt", "by_id": current_actor_id()}) + 1
+    total = int(lead.get("call_attempts", 0) or 0) + 1
+    now = datetime.utcnow()
+    leads_col.update_one({"_id": lead["_id"]}, {"$set": {
+        "call_attempts": total, "last_call_attempt_at": now,
+        "last_call_attempt_by": session.get("username", ""), "updated_at": now}})
+    log_lead_activity(lead_id, "call_attempt", f"Call attempt #{n} by {session.get('username', '')}", attempt_no=n)
+    return jsonify({"attempt_no": n, "total": total, "phone": re.sub(r"[^\d+]", "", lead["phone"])})
+
+
+@app.route("/api/leads/<lead_id>/activity", methods=["GET"])
+@login_required
+def api_lead_activity_list(lead_id):
+    if not _lead_for_actor(lead_id):
+        return jsonify({"error": "Lead not found"}), 404
+    rows = list(lead_activity_col.find({"owner_id": current_user_id(), "lead_id": lead_id}).sort("created_at", -1).limit(200))
+    return jsonify({"activity": [_ser_activity(r) for r in rows]})
+
+
+@app.route("/api/leads/<lead_id>/activity", methods=["POST"])
+@login_required
+def api_lead_activity_add(lead_id):
+    """The human conversation log: what the employee talked about with the lead."""
+    if not _lead_for_actor(lead_id):
+        return jsonify({"error": "Lead not found"}), 404
+    data = request.get_json(silent=True) or {}
+    text = (data.get("text") or "").strip()
+    if not text:
+        return jsonify({"error": "Write what you discussed with the lead"}), 400
+    outcome = (data.get("outcome") or "").strip()[:30]
+    doc = log_lead_activity(lead_id, "log", text, outcome=outcome)
+    leads_col.update_one({"_id": ObjectId(lead_id)}, {"$set": {"updated_at": datetime.utcnow()}})
+    return jsonify({"entry": _ser_activity(doc)}), 201
+
+
+def _lead_recommendations(lead, limit=8):
+    owner_id = current_user_id()
+    assigned = {}
+    for a in (lead.get("inventory_assignments") or []):
+        assigned.setdefault(a.get("inventory_id"), []).append(a.get("unit_key"))
+    out = []
+    for r in recommend_inventory(inventory_col, owner_id, lead.get("req") or {}, limit=limit):
+        it = r["item"]
+        out.append({"inventory": serialize_inventory(it), "score": r["score"], "reasons": r["reasons"],
+                    "matched_unit": r["unit_key"], "assigned_keys": assigned.get(str(it["_id"]), [])})
+    return out
+
+
+@app.route("/api/leads/<lead_id>/requirements", methods=["PATCH", "PUT"])
+@login_required
+def api_lead_requirements(lead_id):
+    lead = _lead_for_actor(lead_id)
+    if not lead:
+        return jsonify({"error": "Lead not found"}), 404
+    data = request.get_json(silent=True) or {}
+    req = build_req(data.get("req") if isinstance(data.get("req"), dict) else data)
+    summary = req_summary(req)
+    upd = {"req": req, "updated_at": datetime.utcnow()}
+    if summary:
+        upd["requirements"] = summary
+    leads_col.update_one({"_id": lead["_id"]}, {"$set": upd})
+    log_lead_activity(lead_id, "requirement", "Requirements updated: " + (summary.replace("\n", " · ") or "cleared"))
+    fresh = leads_col.find_one({"_id": lead["_id"]})
+    return jsonify({"req": req, "has_criteria": req_has_criteria(req), "recommendations": _lead_recommendations(fresh)})
+
+
+@app.route("/api/leads/<lead_id>/recommendations", methods=["GET"])
+@login_required
+def api_lead_recommendations(lead_id):
+    lead = _lead_for_actor(lead_id)
+    if not lead:
+        return jsonify({"error": "Lead not found"}), 404
+    return jsonify({"has_criteria": req_has_criteria(lead.get("req")), "recommendations": _lead_recommendations(lead)})
+
+
+@app.route("/api/leads/<lead_id>/inventory-browse", methods=["GET"])
+@login_required
+def api_lead_inventory_browse(lead_id):
+    lead = _lead_for_actor(lead_id)
+    if not lead:
+        return jsonify({"error": "Lead not found"}), 404
+    assigned = {}
+    for a in (lead.get("inventory_assignments") or []):
+        assigned.setdefault(a.get("inventory_id"), []).append(a.get("unit_key"))
+    items, total = browse_inventory(inventory_col, current_user_id(), request.args.get("q", "").strip(), request.args.get("city", "").strip(), limit=30)
+    return jsonify({"total": total, "items": [
+        {"inventory": serialize_inventory(i), "score": None, "reasons": [], "matched_unit": "",
+         "assigned_keys": assigned.get(str(i["_id"]), [])} for i in items]})
+
+
+# ---------- inventory stock helpers (assign never deducts; BOOKED deducts) ----------
+def _inv_refresh_status(oid):
+    inv = inventory_col.find_one({"_id": oid})
+    if not inv or inv.get("status") in ("paused", "deleted"):
+        return
+    new = item_status(item_units(inv))
+    if new != inv.get("status"):
+        inventory_col.update_one({"_id": oid}, {"$set": {"status": new, "updated_at": datetime.utcnow()}})
+
+
+def inventory_book_unit(owner_id, inv_id, unit_key):
+    try:
+        oid = ObjectId(inv_id)
+    except (InvalidId, TypeError):
+        return False, "Property not found"
+    for _ in range(3):
+        inv = inventory_col.find_one({"_id": oid, "owner_id": owner_id})
+        if not inv or inv.get("status") == "deleted":
+            return False, "Property not found"
+        if not inv.get("units"):      # old listing -> give it one unit first
+            inventory_col.update_one({"_id": oid}, {"$set": {"units": [
+                {"key": "main", "label": inv.get("headline", "Property"), "bhk": "", "qty": 1, "booked": 0, "price": None, "area_sqft": None}]}})
+            inv = inventory_col.find_one({"_id": oid})
+        u = next((x for x in inv["units"] if x.get("key") == unit_key), None)
+        if not u:
+            return False, "That unit type no longer exists"
+        if unit_left(u) <= 0:
+            return False, "This unit type is sold out"
+        res = inventory_col.update_one(
+            {"_id": oid, "units": {"$elemMatch": {"key": unit_key, "booked": int(u.get("booked", 0) or 0)}}},
+            {"$inc": {"units.$.booked": 1}, "$set": {"updated_at": datetime.utcnow()}})
+        if res.modified_count:
+            _inv_refresh_status(oid)
+            return True, ""
+    return False, "Stock changed, please try again"
+
+
+def inventory_unbook_unit(owner_id, inv_id, unit_key):
+    try:
+        oid = ObjectId(inv_id)
+    except (InvalidId, TypeError):
+        return
+    inventory_col.update_one(
+        {"_id": oid, "owner_id": owner_id, "units": {"$elemMatch": {"key": unit_key, "booked": {"$gt": 0}}}},
+        {"$inc": {"units.$.booked": -1}, "$set": {"updated_at": datetime.utcnow()}})
+    _inv_refresh_status(oid)
+
+
+def _lead_booked(lead):
+    return next((a for a in (lead.get("inventory_assignments") or []) if a.get("booked")), None)
+
+
+def book_lead_inventory(lead, inventory_id, unit_key):
+    """Deducts one unit and marks the lead as stage 'booked'."""
+    owner_id = current_user_id()
+    if _lead_booked(lead):
+        return False, "This lead already has a booked property. Move the stage away from Booked first to release it."
+    inv = inventory_col.find_one({"_id": ObjectId(inventory_id), "owner_id": owner_id}) if ObjectId.is_valid(inventory_id) else None
+    if not inv:
+        return False, "Property not found"
+    ok, err = inventory_book_unit(owner_id, inventory_id, unit_key)
+    if not ok:
+        return False, err
+    now = datetime.utcnow()
+    unit = next((u for u in item_units(inv) if u.get("key") == unit_key), {})
+    res = leads_col.update_one(
+        {"_id": lead["_id"], "inventory_assignments": {"$elemMatch": {"inventory_id": inventory_id, "unit_key": unit_key}}},
+        {"$set": {"inventory_assignments.$.booked": True, "inventory_assignments.$.booked_at": now}})
+    if res.matched_count == 0:
+        leads_col.update_one({"_id": lead["_id"]}, {"$push": {"inventory_assignments": {
+            "inventory_id": inventory_id, "unit_key": unit_key, "unit_label": unit.get("label", ""),
+            "headline": inv.get("headline", ""), "assigned_by": session.get("username", ""),
+            "assigned_at": now, "booked": True, "booked_at": now}}})
+    leads_col.update_one({"_id": lead["_id"]}, {"$set": {"stage": "booked", "updated_at": now}})
+    log_lead_activity(str(lead["_id"]), "inventory", f"BOOKED: {inv.get('headline', '')} — {unit.get('label', '')}")
+    return True, ""
+
+
+def release_lead_inventory(lead):
+    owner_id = current_user_id()
+    changed, items = False, []
+    for a in (lead.get("inventory_assignments") or []):
+        if a.get("booked"):
+            inventory_unbook_unit(owner_id, a.get("inventory_id"), a.get("unit_key"))
+            a = {**a, "booked": False}
+            changed = True
+            log_lead_activity(str(lead["_id"]), "inventory", f"Booking released: {a.get('headline', '')} — {a.get('unit_label', '')}")
+        items.append(a)
+    if changed:
+        leads_col.update_one({"_id": lead["_id"]}, {"$set": {"inventory_assignments": items}})
+
+
+def auto_book_for_stage(lead):
+    """Used when someone just picks stage = Booked."""
+    if _lead_booked(lead):
+        return True, ""
+    if inventory_col.count_documents({"owner_id": current_user_id(), "status": {"$ne": "deleted"}}) == 0:
+        return True, ""                       # account doesn't use inventory
+    pend = lead.get("inventory_assignments") or []
+    if not pend:
+        return False, "Assign a property to this lead first (Update & Log → Find properties), then mark it Booked."
+    if len(pend) > 1:
+        return False, "Several properties are assigned — click “Mark booked” next to the one this lead booked."
+    return book_lead_inventory(lead, pend[0]["inventory_id"], pend[0]["unit_key"])
+
+
+@app.route("/api/leads/<lead_id>/assign-inventory", methods=["POST"])
+@login_required
+def api_lead_assign_inventory(lead_id):
+    lead = _lead_for_actor(lead_id)
+    if not lead:
+        return jsonify({"error": "Lead not found"}), 404
+    data = request.get_json(silent=True) or {}
+    inv_id, unit_key = (data.get("inventory_id") or "").strip(), (data.get("unit_key") or "").strip()
+    inv = inventory_col.find_one({"_id": ObjectId(inv_id), "owner_id": current_user_id()}) if ObjectId.is_valid(inv_id) else None
+    if not inv or inv.get("status") in ("deleted", "sold"):
+        return jsonify({"error": "This property is not available"}), 400
+    unit = next((u for u in item_units(inv) if u.get("key") == unit_key), None)
+    if not unit or unit_left(unit) <= 0:
+        return jsonify({"error": "This unit type is sold out"}), 400
+    if any(a.get("inventory_id") == inv_id and a.get("unit_key") == unit_key for a in (lead.get("inventory_assignments") or [])):
+        return jsonify({"error": "Already assigned to this lead"}), 400
+    leads_col.update_one({"_id": lead["_id"]}, {"$push": {"inventory_assignments": {
+        "inventory_id": inv_id, "unit_key": unit_key, "unit_label": unit.get("label", ""),
+        "headline": inv.get("headline", ""), "assigned_by": session.get("username", ""),
+        "assigned_by_id": current_actor_id(), "assigned_at": datetime.utcnow(), "booked": False}},
+        "$set": {"updated_at": datetime.utcnow()}})
+    log_lead_activity(lead_id, "inventory", f"Assigned property: {inv.get('headline', '')} — {unit.get('label', '')}")
+    return jsonify({"assigned": True})
+
+
+@app.route("/api/leads/<lead_id>/unassign-inventory", methods=["POST"])
+@login_required
+def api_lead_unassign_inventory(lead_id):
+    lead = _lead_for_actor(lead_id)
+    if not lead:
+        return jsonify({"error": "Lead not found"}), 404
+    data = request.get_json(silent=True) or {}
+    inv_id, unit_key = data.get("inventory_id", ""), data.get("unit_key", "")
+    a = next((x for x in (lead.get("inventory_assignments") or []) if x.get("inventory_id") == inv_id and x.get("unit_key") == unit_key), None)
+    if not a:
+        return jsonify({"error": "Not assigned"}), 404
+    if a.get("booked"):
+        return jsonify({"error": "This property is booked. Move the stage away from Booked to release it first."}), 400
+    leads_col.update_one({"_id": lead["_id"]}, {"$pull": {"inventory_assignments": {"inventory_id": inv_id, "unit_key": unit_key}}})
+    log_lead_activity(lead_id, "inventory", f"Removed property: {a.get('headline', '')} — {a.get('unit_label', '')}")
+    return jsonify({"removed": True})
+
+
+@app.route("/api/leads/<lead_id>/book-inventory", methods=["POST"])
+@login_required
+def api_lead_book_inventory(lead_id):
+    lead = _lead_for_actor(lead_id)
+    if not lead:
+        return jsonify({"error": "Lead not found"}), 404
+    data = request.get_json(silent=True) or {}
+    ok, err = book_lead_inventory(lead, (data.get("inventory_id") or "").strip(), (data.get("unit_key") or "").strip())
+    if not ok:
+        return jsonify({"error": err}), 400
+    return jsonify({"booked": True})
+
+
 @app.route("/api/leads/<lead_id>/update-status", methods=["POST"])
 @login_required
 def api_lead_update_status_with_note(lead_id):
-    """One-click manual update: status and/or stage and/or a short note."""
-    try: oid = ObjectId(lead_id)
-    except InvalidId: return jsonify({"error": "Invalid lead id"}), 400
+    """One-click manual update: status and/or stage and/or a short note. Stage 'booked' deducts inventory."""
     data = request.get_json(silent=True) or {}
     status = (data.get("status") or "").strip().lower()
     stage = (data.get("stage") or "").strip().lower()
@@ -7355,22 +7774,31 @@ def api_lead_update_status_with_note(lead_id):
     if not (status or stage or note):
         return jsonify({"error": "Pick a status/stage or write a note"}), 400
 
-    query = _scoped_lead_query(oid)
-    lead = leads_col.find_one(query)
+    lead = _lead_for_actor(lead_id)
     if not lead:
         return jsonify({"error": "Lead not found"}), 404
+    oid = lead["_id"]
+    query = {"_id": oid, "owner_id": current_user_id()}
 
     old_status = lead.get("status", "pending")
+    old_stage = lead.get("stage") or ""
     update = {"updated_at": datetime.utcnow()}
     changes = []
+
+    if stage and stage != old_stage:
+        if stage == "booked":
+            ok, err = auto_book_for_stage(lead)
+            if not ok:
+                return jsonify({"error": err}), 400
+        elif old_stage == "booked":
+            release_lead_inventory(lead)
+        update["stage"] = stage
+        changes.append(f"Stage → {stage.replace('_', ' ')}")
+        notify_lead_event(current_user_id(), lead, "stage", "Lead stage changed", f"→ {stage.replace('_', ' ').title()}")
     if status and status != old_status:
         update["status"] = status
         update["status_changed_at"] = datetime.utcnow()
         changes.append(f"Status: {old_status} → {status}")
-    if stage and stage != lead.get("stage"):
-        update["stage"] = stage
-        changes.append(f"Stage → {stage.replace('_', ' ')}")
-        notify_lead_event(current_user_id(), lead, "stage", "Lead stage changed", f"→ {stage.replace('_', ' ').title()}")
     leads_col.update_one(query, {"$set": update})
 
     text = " · ".join(changes + ([note] if note else []))
@@ -7380,6 +7808,7 @@ def api_lead_update_status_with_note(lead_id):
             "kind": "status_change" if changes else "note",
             "by": session.get("username", ""), "created_at": datetime.utcnow(),
         })
+        log_lead_activity(lead_id, "update" if changes else "log", text)
 
     if "status" in update:
         fresh = leads_col.find_one({"_id": oid})
@@ -7531,12 +7960,96 @@ def api_delete_segment(segment_id):
 # REAL ESTATE — INVENTORY API  (owner only)
 # ==================================================================
 
+def _clean_units(raw_units, existing_units):
+    old = {u.get("key"): u for u in (existing_units or [])}
+    out = []
+    for u in (raw_units or [])[:50]:
+        if not isinstance(u, dict):
+            continue
+        label = (u.get("label") or "").strip()[:60]
+        if not label:
+            continue
+        try:
+            qty = max(1, min(100000, int(float(u.get("qty") or 1))))
+        except (TypeError, ValueError):
+            qty = 1
+        key = u.get("key") if u.get("key") in old else secrets.token_hex(3)
+        booked = int(old.get(key, {}).get("booked", 0) or 0)
+        qty = max(qty, booked)
+        try:
+            area = float(u.get("area_sqft")) if str(u.get("area_sqft") or "").strip() else None
+        except (TypeError, ValueError):
+            area = None
+        out.append({"key": key, "label": label, "bhk": str(u.get("bhk") or "").strip()[:10],
+                    "qty": qty, "booked": booked, "price": parse_amount(u.get("price")), "area_sqft": area})
+    return out
+
+
+def clean_inventory_payload(data, existing=None):
+    kind = "project" if data.get("kind") == "project" else "single"
+    headline = (data.get("headline") or "").strip()[:150]
+    old_units = (existing or {}).get("units") or []
+    if kind == "project":
+        units = _clean_units(data.get("units"), old_units)
+    else:
+        try:
+            qty = max(1, int(float(data.get("quantity") or 1)))
+        except (TypeError, ValueError):
+            qty = 1
+        keep = old_units[0] if old_units else {}
+        booked = int(keep.get("booked", 0) or 0)
+        units = [{"key": keep.get("key") or "main", "label": headline or "Property", "bhk": str(data.get("bhk") or "")[:10],
+                  "qty": max(qty, booked), "booked": booked, "price": None, "area_sqft": None}]
+    bmin, bmax = parse_amount(data.get("budget_min")), parse_amount(data.get("budget_max"))
+    prices = [u["price"] for u in units if u.get("price")]
+    if prices and bmin is None and bmax is None:
+        bmin, bmax = min(prices), max(prices)
+    if bmin and bmax and bmin > bmax:
+        bmin, bmax = bmax, bmin
+    specs = [{"k": str(s.get("k") or "").strip()[:60], "v": str(s.get("v") or "").strip()[:200]}
+             for s in (data.get("specs") or []) if isinstance(s, dict) and (s.get("k") or "").strip()][:30]
+    feats = data.get("features") or []
+    if isinstance(feats, str):
+        feats = feats.split(",")
+    files = [{"url": str(f.get("url") or ""), "name": str(f.get("name") or "")[:120]}
+             for f in (data.get("files") or []) if isinstance(f, dict) and f.get("url")][:30]
+    return {
+        "kind": kind, "headline": headline, "description": (data.get("description") or "").strip()[:5000],
+        "city": (data.get("city") or "").strip()[:80], "area": (data.get("area") or "").strip()[:120],
+        "property_type": (data.get("property_type") or "").strip()[:40],
+        "budget_min": bmin, "budget_max": bmax, "price": fmt_range(bmin, bmax),
+        "specs": specs, "features": [str(x).strip() for x in feats if str(x).strip()][:40],
+        "images": [str(x) for x in (data.get("images") or [])][:40],
+        "videos": [str(x) for x in (data.get("videos") or [])][:20],
+        "files": files, "units": units,
+    }
+
+
 @app.route("/api/inventory", methods=["GET"])
 @login_required
 @owner_required
 def api_list_inventory():
-    items = list(inventory_col.find({"owner_id": current_user_id(), "status": {"$ne": "deleted"}}).sort("created_at", -1))
-    return jsonify({"inventory": [serialize_inventory(i) for i in items]})
+    """?view=available (default) | booked   &q=search"""
+    owner_id = current_user_id()
+    view = request.args.get("view", "available")
+    q = request.args.get("q", "").strip()
+    base = {"owner_id": owner_id, "status": {"$ne": "deleted"}}
+    if q:
+        sq = re.escape(q[:80])
+        base["$and"] = [{"$or": [{"headline": {"$regex": sq, "$options": "i"}},
+                                 {"city": {"$regex": sq, "$options": "i"}}, {"area": {"$regex": sq, "$options": "i"}}]}]
+    booked_cond = {"$or": [{"status": "sold"}, {"units.booked": {"$gt": 0}}]}
+    query = dict(base)
+    if view == "booked":
+        query.setdefault("$and", []).append(booked_cond)
+    else:
+        query["status"] = {"$in": ["active", "paused"]}
+    items = list(inventory_col.find(query).sort("created_at", -1))
+    counts = {
+        "available": inventory_col.count_documents({"owner_id": owner_id, "status": {"$in": ["active", "paused"]}}),
+        "booked": inventory_col.count_documents({"owner_id": owner_id, "status": {"$ne": "deleted"}, **booked_cond}),
+    }
+    return jsonify({"inventory": [serialize_inventory(i) for i in items], "counts": counts})
 
 
 @app.route("/api/inventory", methods=["POST"])
@@ -7545,29 +8058,16 @@ def api_list_inventory():
 @require_feature("inventory")
 def api_create_inventory():
     data = request.get_json(silent=True) or {}
-    city = (data.get("city") or "").strip()
-    headline = (data.get("headline") or "").strip()
-    if not headline:
-        return jsonify({"error": "Headline is required"}), 400
-    if not city:
-        return jsonify({"error": "City is required"}), 400
-    doc = {
-        "owner_id": current_user_id(),
-        "view_id": generate_view_id(),
-        "headline": headline,
-        "description": (data.get("description") or "").strip(),
-        "price": (data.get("price") or "").strip(),
-        "city": city,
-        "area": (data.get("area") or "").strip(),
-        "features": data.get("features") or [],
-        "images": data.get("images") or [],
-        "videos": data.get("videos") or [],
-        "pdf_url": (data.get("pdf_url") or "").strip(),
-        "status": "active",
-        "created_at": datetime.utcnow(),
-        "updated_at": datetime.utcnow(),
-    }
-    result = inventory_col.insert_one(doc)
+    f = clean_inventory_payload(data)
+    if not f["headline"]:
+        return jsonify({"error": "Title is required"}), 400
+    if not f["city"]:
+        return jsonify({"error": "Location (city) is required"}), 400
+    if f["kind"] == "project" and not f["units"]:
+        return jsonify({"error": "Add at least one unit type (e.g. 2 BHK) to this project"}), 400
+    f.update({"owner_id": current_user_id(), "view_id": generate_view_id(), "status": item_status(f["units"]),
+              "created_at": datetime.utcnow(), "updated_at": datetime.utcnow()})
+    result = inventory_col.insert_one(f)
     return jsonify({"inventory": serialize_inventory(inventory_col.find_one({"_id": result.inserted_id}))}), 201
 
 
@@ -7577,18 +8077,23 @@ def api_create_inventory():
 def api_update_inventory(inv_id):
     try: oid = ObjectId(inv_id)
     except InvalidId: return jsonify({"error": "Invalid inventory id"}), 400
+    existing = inventory_col.find_one({"_id": oid, "owner_id": current_user_id()})
+    if not existing:
+        return jsonify({"error": "Property not found"}), 404
     data = request.get_json(silent=True) or {}
     update = {"updated_at": datetime.utcnow()}
-    for f in ("headline", "description", "price", "city", "area", "pdf_url"):
-        if f in data: update[f] = (data.get(f) or "").strip()
-    if "status" in data and data["status"] in ("active", "paused", "deleted"):
-        update["status"] = data["status"]
-    if "features" in data: update["features"] = data["features"] or []
-    if "images" in data: update["images"] = data["images"] or []
-    if "videos" in data: update["videos"] = data["videos"] or []
-    result = inventory_col.update_one({"_id": oid, "owner_id": current_user_id()}, {"$set": update})
-    if result.matched_count == 0:
-        return jsonify({"error": "Property not found"}), 404
+    if "headline" in data or "units" in data or "quantity" in data:      # full edit from the form
+        f = clean_inventory_payload({**existing, **data}, existing)
+        if not f["headline"] or not f["city"]:
+            return jsonify({"error": "Title and location are required"}), 400
+        update.update(f)
+        if existing.get("status") not in ("paused", "deleted"):
+            update["status"] = item_status(f["units"])
+    if "status" in data and data["status"] in ("active", "paused", "deleted", "sold"):
+        update["status"] = data["status"]            # manual override (e.g. Mark sold / Reopen)
+    inventory_col.update_one({"_id": oid}, {"$set": update})
+    if data.get("status") == "active":
+        _inv_refresh_status(oid)
     return jsonify({"inventory": serialize_inventory(inventory_col.find_one({"_id": oid}))})
 
 
@@ -7605,30 +8110,17 @@ def api_delete_inventory(inv_id):
 
 
 @app.route("/api/inventory/upload/media", methods=["POST"])
-@login_required
-@owner_required
-def api_upload_inventory_media():
-    if "file" not in request.files:
-        return jsonify({"error": "No file uploaded"}), 400
-    f = request.files["file"]
-    if not f.filename:
-        return jsonify({"error": "No file selected"}), 400
-    result = upload_media_to_cloudinary(f)
-    if not result.get("success"):
-        return jsonify({"error": result.get("error", "Upload failed")}), 400
-    return jsonify(result)
-
-
 @app.route("/api/inventory/upload/pdf", methods=["POST"])
+@app.route("/api/inventory/upload/file", methods=["POST"])
 @login_required
 @owner_required
-def api_upload_inventory_pdf():
-    if "file" not in request.files:
-        return jsonify({"error": "No file uploaded"}), 400
-    f = request.files["file"]
-    if not f.filename:
+@limiter.limit("120 per hour")
+def api_upload_inventory_file():
+    """Saves to MEDIA_ROOT (outside the project folder) and returns a /media/... url."""
+    f = request.files.get("file")
+    if not f or not f.filename:
         return jsonify({"error": "No file selected"}), 400
-    result = upload_pdf_to_supabase(f, current_user_id())
+    result = save_local_media(f, current_user_id(), "inventory")
     if not result.get("success"):
         return jsonify({"error": result.get("error", "Upload failed")}), 400
     return jsonify(result)
