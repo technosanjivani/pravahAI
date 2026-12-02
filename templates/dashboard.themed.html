@@ -893,6 +893,44 @@ table.logs-table td:first-child{color:var(--text-h);font-weight:600}
 .wf-mini{border:none;background:var(--bg-base);box-shadow:var(--inset-sm);border-radius:8px;width:28px;height:28px;cursor:pointer;color:var(--red);flex-shrink:0}
 .wf-card-trig{font-size:11.5px;color:var(--text-b);line-height:1.5}
 
+/* ── ATTENDANCE ── */
+.at-today{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);gap:18px;margin-bottom:20px}
+@media(max-width:1000px){.at-today{grid-template-columns:1fr}}
+.at-times{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:0 0 16px}
+.at-time{padding:12px 14px;border-radius:16px;background:var(--bg-card);box-shadow:var(--raise-sm);min-width:0}
+.at-time small{display:block;font-size:11px;font-weight:700;color:var(--text-dim);text-transform:uppercase;letter-spacing:.06em}
+.at-time b{display:block;font-size:20px;font-weight:800;margin:3px 0 4px}
+.at-loc{font-size:11.5px;line-height:1.5;word-break:break-word}
+.at-heat{display:grid;grid-template-columns:repeat(15,1fr);gap:7px}
+@media(max-width:700px){.at-heat{grid-template-columns:repeat(10,1fr)}}
+.at-cell{aspect-ratio:1;border-radius:9px;display:grid;place-items:center;font-size:10px;font-weight:700;color:var(--text-dim);background:var(--bg-base);box-shadow:var(--inset-sm);cursor:default}
+.at-cell.present{background:var(--accent-grad);color:#fff;box-shadow:var(--raise-sm)}
+.at-cell.partial{background:linear-gradient(135deg,#fde68a,#eab308);color:#713f12;box-shadow:var(--raise-sm)}
+.at-cell.missed{background:rgba(220,38,38,.18);color:var(--red)}
+.at-cell.holiday{background:var(--pending-bg);color:var(--text-b)}
+.at-cell.pending{outline:2px dashed var(--accent-1);outline-offset:-3px;color:var(--accent-1)}
+.at-legend{display:flex;gap:14px;flex-wrap:wrap;margin-top:16px;font-size:11.5px;font-weight:600;color:var(--text-b)}
+.at-legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px}
+
+
+/* ── TEAM HIERARCHY ── */
+#org-nodes{position:absolute;top:0;left:0;width:100%;height:100%;pointer-events:none}
+.org-node{position:absolute;width:210px;padding:11px 14px 12px;text-align:center;background:var(--bg-card);border:1.5px solid rgba(147,197,253,.6);border-radius:16px;box-shadow:var(--raise-sm);cursor:grab;user-select:none;pointer-events:auto}
+.org-node.root{background:#e8eef7;border-color:var(--accent-1)}
+.org-node.selected{border-color:var(--accent-1);box-shadow:var(--raise-sm),0 0 0 4px rgba(37,99,235,.12)}
+.org-t{font-size:10px;font-weight:800;letter-spacing:.08em;color:#a0826d}
+.org-name{font-size:14px;font-weight:800;margin-top:2px}
+.org-person{font-size:12px;font-weight:600;color:var(--text-b);margin-top:4px}
+.org-person.empty{color:var(--text-dim);font-style:italic}
+.org-meta{display:flex;flex-wrap:wrap;gap:4px;justify-content:center;margin-top:7px}
+.org-meta span{font-size:9.5px;font-weight:700;padding:2px 8px;border-radius:99px;background:var(--bg-base);box-shadow:var(--inset-sm);color:var(--accent-2)}
+.org-node .port.in{left:50%;top:-8px;margin-left:-7px}
+.org-node .port.out{left:50%;right:auto;top:auto;bottom:-8px;margin-left:-7px}
+.org-node:hover .node-del,.org-node.selected .node-del{opacity:1}
+.org-type-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:6px}
+.org-type-card{padding:16px;border-radius:var(--radius-sm);background:var(--bg-card);box-shadow:var(--raise-sm);cursor:pointer;font-weight:700;font-size:13.5px;transition:box-shadow .15s}
+.org-type-card:hover{box-shadow:var(--inset-sm);color:var(--accent-1)}
+@media(max-width:560px){.org-type-grid{grid-template-columns:1fr}}
 
 /* ── RESPONSIVE ── */
 @media(max-width:1200px){.stats-row{grid-template-columns:repeat(2,1fr)}.settings-grid{grid-template-columns:1fr}}
@@ -949,6 +987,12 @@ table.logs-table td:first-child{color:var(--text-h);font-weight:600}
     <a class="nav-item" href="#" onclick="showPage('team', this)" id="nav-team">
       <span class="nav-icon"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M17 11l2 2 4-4"/></svg></span> Team
     </a>
+
+        <a class="nav-item" href="#" onclick="showPage('org', this)" id="nav-org">
+      <span class="nav-icon"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2" width="6" height="5" rx="1"/><rect x="2" y="17" width="6" height="5" rx="1"/><rect x="16" y="17" width="6" height="5" rx="1"/><path d="M12 7v5M5 17v-5h14v5"/></svg></span> Hierarchy
+    </a>
+
+
     <a class="nav-item" href="#" onclick="showPage('meetings', this)" id="nav-meetings">
       <span class="nav-icon"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg></span> Meetings
     </a>
@@ -977,6 +1021,11 @@ table.logs-table td:first-child{color:var(--text-h);font-weight:600}
     <div class="nav-label" id="nav-label-app" style="display:none;">App</div>
     <a class="nav-item" href="#" id="nav-install-app" onclick="installApp(); return false;" style="display:none;">
       <span class="nav-icon"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="M7 10l5 5 5-5"/><path d="M5 21h14"/></svg></span> Install App
+    </a>
+<div class="nav-label">Attendance</div>
+    <a class="nav-item" href="#" onclick="showPage('attendance', this)" id="nav-attendance">
+      <span class="nav-icon"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/><path d="M9 16l2 2 4-4"/></svg></span> Attendance
+      <span class="role-badge" id="attendance-badge" style="display:none;background:var(--red);color:#fff;">!</span>
     </a>
     <div class="nav-label">Account</div>
     <a class="nav-item" href="#" onclick="showPage('plan', this)">
@@ -1758,6 +1807,48 @@ table.logs-table td:first-child{color:var(--text-h);font-weight:600}
     </div>
 
 
+    <!-- ═══ PAGE: TEAM HIERARCHY ═══ -->
+    <div class="page" id="page-org">
+      <div class="pl-head">
+        <div>
+          <span class="eyebrow"><span class="dot"></span> Employees &amp; Hierarchy</span>
+          <h1 class="hero-title">Team <span class="grad-text">Hierarchy</span></h1>
+          <div class="dx-sub" style="margin:4px 0 0;" id="org-sub">Drag roles onto the canvas, connect them, then put a person in each box and choose what data they can see.</div>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <button class="btn btn-ghost" onclick="openInviteModal()">＋ Invite person</button>
+          <button class="btn btn-ghost" onclick="orgTidy()">✨ Tidy layout</button>
+          <button class="btn btn-ghost" onclick="orgReset()">↺ Start from template</button>
+          <button class="btn btn-primary" onclick="orgSave()">💾 Save hierarchy</button>
+        </div>
+      </div>
+
+      <div class="fb-stage" style="height:calc(100vh - 250px);min-height:520px;">
+        <div class="canvas-viewport" id="org-vp" onmousedown="orgBgDown(event)" ondragover="event.preventDefault()" ondrop="orgDrop(event)">
+          <div class="canvas-inner" id="org-inner">
+            <svg class="edges-svg" id="org-svg"></svg>
+            <div id="org-nodes"></div>
+          </div>
+        </div>
+
+        <aside class="flow-palette" style="top:14px;max-height:calc(100% - 28px);">
+          <div class="fb-pl-h">Add a role<small>Drag onto the canvas, or click</small></div>
+          <div class="palette-item" draggable="true" data-k="manager" ondragstart="orgDragStart(event)" onclick="orgAdd('manager')"><span class="pi-ic"><i data-ico="crown"></i></span><span class="pi-tx"><b>Manager</b><small>Sees whole team</small></span></div>
+          <div class="palette-item" draggable="true" data-k="lead" ondragstart="orgDragStart(event)" onclick="orgAdd('lead')"><span class="pi-ic"><i data-ico="users"></i></span><span class="pi-tx"><b>Team Lead</b><small>Own + team</small></span></div>
+          <div class="palette-item" draggable="true" data-k="agent" ondragstart="orgDragStart(event)" onclick="orgAdd('agent')"><span class="pi-ic"><i data-ico="phone"></i></span><span class="pi-tx"><b>Executive</b><small>Own leads only</small></span></div>
+          <div class="palette-item" draggable="true" data-k="hr" ondragstart="orgDragStart(event)" onclick="orgAdd('hr')"><span class="pi-ic"><i data-ico="doc"></i></span><span class="pi-tx"><b>HR</b><small>People &amp; attendance</small></span></div>
+          <div class="palette-item" draggable="true" data-k="custom" ondragstart="orgDragStart(event)" onclick="orgAdd('custom')"><span class="pi-ic"><i data-ico="grid"></i></span><span class="pi-tx"><b>Custom box</b><small>Define your own</small></span></div>
+        </aside>
+
+        <aside class="node-inspector" id="org-insp" style="top:14px;max-height:calc(100% - 28px);width:330px;">
+          <button class="fb-x" onclick="orgInspClose()" title="Close">✕</button>
+          <div id="org-insp-body"></div>
+        </aside>
+
+        <div class="fb-hint">Drag from a box's bottom dot to another box's top dot. Click ✕ on a line to remove it. Data access is enforced on the server.</div>
+      </div>
+    </div>
+
     <!-- ═══ PAGE: MEETINGS (Manual scheduling + calendar) ═══ -->
     <div class="page" id="page-meetings">
       <div class="page-header reveal">
@@ -2438,6 +2529,67 @@ table.logs-table td:first-child{color:var(--text-h);font-weight:600}
   </div>
 </div>
 
+<!-- ═══ PAGE: ATTENDANCE ═══ -->
+<div class="page" id="page-attendance">
+
+  <div class="pl-head">
+    <div>
+      <span class="eyebrow"><span class="dot"></span> Daily Attendance</span>
+      <h1 class="hero-title">My <span class="grad-text">Attendance</span></h1>
+      <div class="dx-sub" style="margin:4px 0 0;">Check in when you start and check out when you finish. One check-in per day · your location is saved with every punch · the last 90 days are kept.</div>
+    </div>
+  </div>
+
+  <div class="at-today">
+    <div class="pd-card">
+      <div class="pd-card-h"><h3>Today</h3>
+        <span class="pd-pillbtn" id="at-date-label" style="display:inline-flex;align-items:center;cursor:default;">—</span></div>
+      <div class="dl-state-box">
+        <div class="dl-timer" id="at-timer">00:00:00</div>
+        <div class="dl-state" id="at-state">Loading…</div>
+      </div>
+      <div class="at-times">
+        <div class="at-time"><small>Check-in</small><b id="at-in-time">—</b><div class="at-loc" id="at-in-loc"></div></div>
+        <div class="at-time"><small>Check-out</small><b id="at-out-time">—</b><div class="at-loc" id="at-out-loc"></div></div>
+      </div>
+      <div style="display:flex;justify-content:center;">
+        <button class="btn btn-wa" id="at-btn" onclick="atMainClick()" disabled>Loading…</button>
+      </div>
+      <div class="ev-hint" id="at-hint" style="text-align:center;margin-top:12px;"></div>
+    </div>
+
+    <div class="pd-card">
+      <div class="pd-card-h"><h3>Last 90 Days</h3></div>
+      <div class="at-heat" id="at-heat"><div class="pd-empty" style="grid-column:1/-1;">Loading…</div></div>
+      <div class="at-legend">
+        <span><i style="background:var(--accent-1)"></i>Present</span>
+        <span><i style="background:#eab308"></i>No check-out</span>
+        <span><i style="background:rgba(220,38,38,.35)"></i>Missed</span>
+        <span><i style="background:var(--pending)"></i>Holiday / off</span>
+        <span><i style="border:2px dashed var(--accent-1);background:none"></i>Today</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="pd-kpis" id="at-kpis"></div>
+
+  <div class="pd-card">
+    <div class="pd-card-h"><h3>Attendance Log</h3>
+      <select class="pd-select" id="at-filter" onchange="atSetFilter(this.value)">
+        <option value="all">All days</option>
+        <option value="present">Present</option>
+        <option value="missed">Missed</option>
+        <option value="holiday">Holidays / off</option>
+      </select></div>
+    <div class="pd-table-wrap" style="max-height:480px;overflow-y:auto;">
+      <table class="pd-table">
+        <thead><tr><th>Date</th><th>Status</th><th>Check-in</th><th>Check-out</th><th class="pd-n">Hours</th><th>Location</th></tr></thead>
+        <tbody id="at-tbody"><tr><td colspan="6" class="pd-empty">Loading…</td></tr></tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
         <!-- ═══ PAGE: SETTINGS ═══ -->
     <div class="page" id="page-settings">
       <div class="page-header reveal">
@@ -2464,6 +2616,9 @@ table.logs-table td:first-child{color:var(--text-h);font-weight:600}
           </div>
           <div class="st-nav-item" data-tab="developer" onclick="stSwitchTab('developer')">
             <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg> Developer API
+          </div>
+          <div class="st-nav-item" data-tab="whatsappapi" onclick="stSwitchTab('whatsappapi')">
+            <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/><path d="M10 10l-2 2 2 2M14 10l2 2-2 2"/></svg> WhatsApp API
           </div>
           <div class="st-nav-item" data-tab="webhook" onclick="stSwitchTab('webhook')">
             <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg> Webhook
@@ -3083,6 +3238,175 @@ table.logs-table td:first-child{color:var(--text-h);font-weight:600}
             </div>
           </div>
 
+                   <!-- ── WhatsApp API (for developers) ── -->
+          <div class="st-pane" id="st-pane-whatsappapi">
+            <div class="st-panel">
+              <div class="st-title">WhatsApp API</div>
+              <div class="st-sub">Send WhatsApp messages from your own software through your connected <b>Meta Embedded Signup (Coexistence)</b> number: text, image, video, audio, document and templates. Every incoming message on your number is also posted to your own webhook. Call the API from your server only; never put the key in public browser code.</div>
+
+              <div class="ev-danger-box" id="waa-locked" style="display:none;margin-bottom:14px;font-size:12.5px;">
+                Your current plan doesn't include API Access (or your plan is inactive). Upgrade from <b>My Plan</b> to generate a key.
+              </div>
+              <div class="ev-danger-box" id="waa-notconnected" style="display:none;margin-bottom:14px;font-size:12.5px;">
+                Your WhatsApp number isn't connected yet.
+                <a href="#" onclick="stSwitchTab('metaes');return false;" style="color:var(--accent-1);font-weight:700;">Open Meta Embedded Signup</a> and connect your number first.
+              </div>
+
+              <ol class="mw-steps">
+                <li>Connect your number in <b>Meta Embedded Signup</b> (done once).</li>
+                <li>Generate an <b>API key</b> below and keep it on your server.</li>
+                <li>Call <code>POST Base URL / Phone Number ID / messages</code> with the target number in <code>to</code>.</li>
+                <li>Optional: add a <b>webhook URL</b> to receive every incoming message.</li>
+              </ol>
+
+              <!-- 1. credentials -->
+              <div class="st-section" style="margin-top:6px;">
+                <div class="st-subtitle">🔑 1 · Credentials</div>
+                <div class="st-form" style="max-width:720px;">
+                  <div class="form-row"><label>Base URL</label>
+                    <div class="copy-row"><input class="form-input" id="waa-base" readonly><button class="btn btn-ghost btn-sm" onclick="devCopyEl('waa-base')">Copy</button></div></div>
+                  <div class="form-row"><label>WhatsApp number ID (Phone Number ID) <span id="waa-number" style="color:var(--text-dim);font-size:11px;"></span></label>
+                    <div class="copy-row"><input class="form-input" id="waa-pid" readonly><button class="btn btn-ghost btn-sm" onclick="devCopyEl('waa-pid')">Copy</button></div>
+                    <div class="ev-hint">This is the sender. It goes in the URL path of every send request.</div></div>
+                </div>
+                <div class="st-sub" id="waa-key-status" style="margin-top:6px;">Loading…</div>
+                <div id="waa-key-box" style="display:none;margin-bottom:12px;max-width:720px;">
+                  <div class="ev-box">
+                    <div style="font-size:12.5px;color:var(--text-h);"><b>Copy this key now</b>. For security it is shown only once.</div>
+                    <div class="copy-row" style="margin-top:8px;">
+                      <input class="form-input" id="waa-key-input" readonly>
+                      <button class="btn btn-primary btn-sm" onclick="devCopyEl('waa-key-input')">Copy</button>
+                    </div>
+                  </div>
+                </div>
+                <div class="settings-actions">
+                  <button class="btn btn-primary btn-sm" id="waa-gen-btn" onclick="waaGenerateKey()">Generate API key</button>
+                  <button class="btn btn-danger btn-sm" id="waa-revoke-btn" onclick="waaRevokeKey()" style="display:none;">Revoke key</button>
+                </div>
+              </div>
+
+              <!-- 2. send -->
+              <div class="st-section">
+                <div class="st-subtitle">📮 2 · Send a message</div>
+                <div class="st-sub">Send a <b>POST</b> with your key in the <code>X-API-Key</code> header (or <code>Authorization: Bearer …</code>). Pick a message type to see a ready example:</div>
+                <div class="segmented" id="waa-type-seg" style="margin-bottom:14px;">
+                  <div class="segmented-opt active" data-val="text" onclick="waaSetType('text')">Text</div>
+                  <div class="segmented-opt" data-val="image" onclick="waaSetType('image')">Image</div>
+                  <div class="segmented-opt" data-val="video" onclick="waaSetType('video')">Video</div>
+                  <div class="segmented-opt" data-val="audio" onclick="waaSetType('audio')">Audio</div>
+                  <div class="segmented-opt" data-val="document" onclick="waaSetType('document')">Document</div>
+                  <div class="segmented-opt" data-val="template" onclick="waaSetType('template')">Template</div>
+                </div>
+
+                <div style="font-size:12px;font-weight:700;color:var(--text-h);margin-bottom:6px;">cURL</div>
+                <div class="dev-code-wrap"><button class="btn btn-ghost btn-sm" onclick="devCopyEl('waa-curl')">Copy</button><pre class="dev-code" id="waa-curl"></pre></div>
+                <div style="font-size:12px;font-weight:700;color:var(--text-h);margin-bottom:6px;">JavaScript (Node / server)</div>
+                <div class="dev-code-wrap"><button class="btn btn-ghost btn-sm" onclick="devCopyEl('waa-js')">Copy</button><pre class="dev-code" id="waa-js"></pre></div>
+                <div style="font-size:12px;font-weight:700;color:var(--text-h);margin-bottom:6px;">Response (200)</div>
+                <div class="dev-code-wrap"><pre class="dev-code" id="waa-resp"></pre></div>
+
+                <table class="ld-mini-table" style="margin:6px 0 14px;">
+                  <thead><tr><th>Field</th><th>Used by</th><th>Notes</th></tr></thead>
+                  <tbody>
+                    <tr><td><code>to</code></td><td>all</td><td><b>Required.</b> Target number with country code, e.g. <code>919876543210</code>. A plain 10-digit Indian number is treated as +91.</td></tr>
+                    <tr><td><code>type</code></td><td>all</td><td><code>text</code> (default), <code>image</code>, <code>video</code>, <code>audio</code>, <code>document</code>, <code>template</code></td></tr>
+                    <tr><td><code>message</code></td><td>text</td><td>The text, up to 4096 characters. Links get a preview unless <code>preview_url</code> is <code>false</code>.</td></tr>
+                    <tr><td><code>url</code></td><td>image / video / audio / document</td><td>Public <b>https</b> link to the file. Images: JPG/PNG up to 5 MB. Video: MP4 up to 16 MB. Audio: up to 16 MB. Document: up to 100 MB.</td></tr>
+                    <tr><td><code>caption</code></td><td>image / video / document</td><td>Optional text under the file (not supported on audio).</td></tr>
+                    <tr><td><code>filename</code></td><td>document</td><td>Name the customer sees, e.g. <code>Brochure.pdf</code>.</td></tr>
+                    <tr><td><code>template</code></td><td>template</td><td>Name of an <b>approved</b> template.</td></tr>
+                    <tr><td><code>language</code></td><td>template</td><td>Language code of the template, default <code>en_US</code>.</td></tr>
+                    <tr><td><code>body_vars</code></td><td>template</td><td>Array of values for the body variables, in order: the first fills 1, the second fills 2, and so on.</td></tr>
+                    <tr><td><code>header_url</code>, <code>header_text</code>, <code>button_var</code></td><td>template</td><td>Only if the template has a header variable or a URL-button variable. A header image/video/PDF saved with the template is sent automatically.</td></tr>
+                  </tbody>
+                </table>
+
+                <div class="ev-box" style="margin-bottom:14px;">
+                  <div style="font-size:12.5px;color:var(--text-h);line-height:1.7;"><b>24-hour rule.</b> WhatsApp allows free text, image, video, audio and document only within 24 hours after the customer's last message. Outside that window (or to a brand-new number) you must send an approved <b>template</b>. Otherwise you get <code>409</code>.</div>
+                </div>
+
+                <table class="ld-mini-table" style="margin-bottom:6px;">
+                  <thead><tr><th>HTTP</th><th>Meaning</th></tr></thead>
+                  <tbody>
+                    <tr><td><code>200</code></td><td>Accepted by WhatsApp. <code>message_id</code> is returned.</td></tr>
+                    <tr><td><code>400</code></td><td>Bad data, or WhatsApp rejected it (see <code>error</code> and <code>meta_error</code>)</td></tr>
+                    <tr><td><code>401</code></td><td>Missing or invalid API key</td></tr>
+                    <tr><td><code>402</code></td><td>Plan inactive or API Access not included</td></tr>
+                    <tr><td><code>404</code></td><td>The phone number ID in the URL isn't yours</td></tr>
+                    <tr><td><code>409</code></td><td>24-hour window closed (use a template), or WhatsApp isn't connected</td></tr>
+                    <tr><td><code>429</code></td><td>Too many requests (default 120 per minute)</td></tr>
+                  </tbody>
+                </table>
+                <div class="ev-hint">Messages you send through the API also appear in your WhatsApp Inbox when the number is already one of your leads.</div>
+              </div>
+
+              <!-- 3. other endpoints -->
+              <div class="st-section">
+                <div class="st-subtitle">📋 3 · More endpoints</div>
+                <div class="st-sub"><b>List your templates</b> (approved only; add <code>?status=all</code> for everything). Sync templates first in Meta Embedded Signup.</div>
+                <div class="dev-code-wrap"><button class="btn btn-ghost btn-sm" onclick="devCopyEl('waa-tpl-curl')">Copy</button><pre class="dev-code" id="waa-tpl-curl"></pre></div>
+                <div class="st-sub"><b>Download a file</b> a customer sent you. Use the <code>media.id</code> (or <code>media.download_url</code>) from the webhook.</div>
+                <div class="dev-code-wrap"><button class="btn btn-ghost btn-sm" onclick="devCopyEl('waa-media-curl')">Copy</button><pre class="dev-code" id="waa-media-curl"></pre></div>
+              </div>
+
+              <!-- 4. webhook -->
+              <div class="st-section">
+                <div class="st-subtitle">🔔 4 · Incoming message webhook</div>
+                <div class="st-sub">When enabled, PravaahAI sends a <b>POST</b> request with a JSON body to your URL for <b>every message a customer sends to your number</b> (text, images, voice notes, documents, locations, button taps…).</div>
+
+                <label class="ev-check-card" style="max-width:520px;margin-bottom:14px;">
+                  <input type="checkbox" id="waa-wh-enabled">
+                  <span><b>Enable webhook</b><span class="ev-hint">Nothing is sent while this is off.</span></span>
+                </label>
+                <div class="st-form" style="max-width:720px;">
+                  <div class="form-row"><label>Webhook URL</label>
+                    <input class="form-input" id="waa-wh-url" placeholder="https://your-domain.com/whatsapp-webhook">
+                    <div class="ev-hint">Public URL (https recommended). Your server must answer with a 2xx status.</div></div>
+                  <div class="form-row"><label>Signing secret</label>
+                    <div class="copy-row"><input class="form-input" id="waa-wh-secret" readonly placeholder="Generated when you generate a key or save the webhook"><button class="btn btn-ghost btn-sm" onclick="devCopyEl('waa-wh-secret')">Copy</button><button class="btn btn-ghost btn-sm" onclick="waaRegenSecret()">Regenerate</button></div>
+                    <div class="ev-hint">Used to prove a request really came from PravaahAI (see "Verify the signature" below).</div></div>
+                </div>
+                <div class="integration-status" id="waa-wh-status" style="margin:8px 0;"><span class="status-dot off"></span> <span>Not configured</span></div>
+                <div class="settings-actions" style="flex-wrap:wrap;">
+                  <button class="btn btn-primary btn-sm" onclick="waaSaveWebhook()">Save webhook</button>
+                  <button class="btn btn-ghost btn-sm" onclick="waaTestWebhook()">🧪 Send test event</button>
+                </div>
+
+                <div style="font-size:12px;font-weight:700;color:var(--text-h);margin:16px 0 6px;">JSON we POST: text message</div>
+                <div class="dev-code-wrap"><button class="btn btn-ghost btn-sm" onclick="devCopyEl('waa-sample-text')">Copy</button><pre class="dev-code" id="waa-sample-text"></pre></div>
+                <div style="font-size:12px;font-weight:700;color:var(--text-h);margin-bottom:6px;">JSON we POST: image / media message</div>
+                <div class="dev-code-wrap"><button class="btn btn-ghost btn-sm" onclick="devCopyEl('waa-sample-media')">Copy</button><pre class="dev-code" id="waa-sample-media"></pre></div>
+
+                <table class="ld-mini-table" style="margin:6px 0 14px;">
+                  <thead><tr><th>Field</th><th>Meaning</th></tr></thead>
+                  <tbody>
+                    <tr><td><code>event</code>, <code>event_id</code></td><td>Always <code>message.received</code>. <code>event_id</code> is the WhatsApp message id; use it to ignore duplicates.</td></tr>
+                    <tr><td><code>phone_number_id</code>, <code>display_phone_number</code></td><td>Your number that received the message</td></tr>
+                    <tr><td><code>from</code>, <code>contact_name</code></td><td>The customer's number (country code, no +) and WhatsApp profile name</td></tr>
+                    <tr><td><code>message.type</code></td><td><code>text</code>, <code>image</code>, <code>video</code>, <code>audio</code>, <code>document</code>, <code>sticker</code>, <code>location</code>, <code>contacts</code>, <code>interactive</code>, <code>button</code>…</td></tr>
+                    <tr><td><code>message.text</code></td><td>The text (or the caption / tapped button title)</td></tr>
+                    <tr><td><code>message.media</code></td><td>For files: <code>id</code>, <code>mime_type</code>, <code>caption</code>, <code>filename</code> and a <code>download_url</code> you can call with your API key</td></tr>
+                    <tr><td><code>message.reply</code>, <code>message.reply_to</code></td><td>Button / list choice the customer tapped; id of the message they replied to</td></tr>
+                    <tr><td><code>raw</code></td><td>The original, untouched WhatsApp message object</td></tr>
+                  </tbody>
+                </table>
+
+                <table class="ld-mini-table" style="margin-bottom:14px;">
+                  <thead><tr><th>Request header</th><th>Value</th></tr></thead>
+                  <tbody>
+                    <tr><td><code>X-PravaahAI-Event</code></td><td><code>message.received</code></td></tr>
+                    <tr><td><code>X-PravaahAI-Timestamp</code></td><td>Unix time (seconds) when we sent it</td></tr>
+                    <tr><td><code>X-PravaahAI-Signature</code></td><td><code>sha256=</code> + HMAC-SHA256 of <code>timestamp + "." + raw body</code> using your signing secret</td></tr>
+                  </tbody>
+                </table>
+
+                <div style="font-size:12px;font-weight:700;color:var(--text-h);margin-bottom:6px;">Verify the signature (Node.js / Express)</div>
+                <div class="dev-code-wrap"><button class="btn btn-ghost btn-sm" onclick="devCopyEl('waa-verify')">Copy</button><pre class="dev-code" id="waa-verify"></pre></div>
+                <div class="ev-hint">If your server answers with 5xx or 429, or doesn't respond within 10 seconds, we retry up to 3 times. A 4xx answer is not retried. Delivery events (sent / delivered / read) are not forwarded; only incoming customer messages.</div>
+              </div>
+            </div>
+          </div>
+
           <!-- ── Webhook (outbound) ── -->
           <div class="st-pane" id="st-pane-webhook">
             <div class="st-panel">
@@ -3639,6 +3963,15 @@ table.logs-table td:first-child{color:var(--text-h);font-weight:600}
   </div>
 </div>
 
+<!-- Organization type (asked once) -->
+<div class="modal-overlay" id="org-type-modal">
+  <div class="modal-box wide">
+    <div class="modal-title">What best describes your organization?</div>
+    <div class="modal-sub">This sets up your real-estate CRM. You can build your employee hierarchy next.</div>
+    <div class="org-type-grid" id="org-type-grid"></div>
+  </div>
+</div>
+
 <!-- Invite / edit Team Member -->
 <div class="modal-overlay" id="invite-modal">
   <div class="modal-box wide">
@@ -3917,6 +4250,23 @@ table.logs-table td:first-child{color:var(--text-h);font-weight:600}
     <div class="pd-df">
       <button class="btn btn-primary" style="flex:1;justify-content:center;" onclick="pdOpenLead()">Open Lead Workspace</button>
       <button class="btn btn-ghost" onclick="pdCloseCall()">Close</button>
+    </div>
+  </div>
+</div>
+
+<!-- Attendance: check-in popup -->
+<div class="modal-overlay" id="at-modal">
+  <div class="modal-box">
+    <div class="modal-title" id="at-modal-title">Time to check in</div>
+    <div class="modal-sub">You haven't checked in today. Tap <b>Check in now</b> to mark your attendance — your location is saved with the punch. Only one check-in per day.</div>
+    <div class="dl-state-box">
+      <div class="dl-timer" id="at-modal-clock">--:--:--</div>
+      <div class="dl-state">Current time</div>
+    </div>
+    <div class="ev-hint" style="text-align:center;">📍 Your browser will ask for location permission — please allow it.</div>
+    <div class="modal-actions">
+      <button class="btn btn-ghost" onclick="closeModal('at-modal')">Later</button>
+      <button class="btn btn-wa" id="at-modal-btn" onclick="atPunch('in')">📍 Check in now</button>
     </div>
   </div>
 </div>
@@ -5217,6 +5567,10 @@ async function loadMe() {
     myRole = data.role || "owner";
     myCategory = data.category || "";
     MY_PERMS = data.permissions || {};
+    if (myRole === "owner" && !data.org_type) orgAskType();
+    if (myRole !== "owner" && MY_PERMS.leads_assign) {
+      try { const sc = await evApi("/api/org/my-scope"); ORG_ASSIGNABLE = sc.members || []; } catch (e) {}
+    }
     if (myRole !== "owner") {
       document.getElementById("sidebar-role-label").textContent = data.role_name || "Team Member";
       applyMemberNav();
@@ -5247,6 +5601,7 @@ function showPage(name, navEl) {
   if (name === 'campaigns') loadCampaigns();
   if (name === 'wa-flows') wfLoadList();
   if (name === 'team') loadTeam();
+  if (name === 'org') orgOnEnter();
   if (name === 'dashboard') { loadDashboardStats(); loadTodayActivity(); }
   if (name === 'profile') loadProfile();
   if (name === 'plan') { loadPlanStatus(); loadPublicPlans(); }
@@ -5258,6 +5613,7 @@ function showPage(name, navEl) {
   if (name === 'dialer') dlOnEnter();
   if (name === 'inbox') waiOnEnter();
   if (name !== 'inbox') waiStop();
+  if (name === 'attendance') atOnEnter();
   initRevealAnimations();
 }
 
@@ -5265,9 +5621,10 @@ function showPage(name, navEl) {
    TEAM PERMISSIONS + PLAN FEATURE LOCKS
 ════════════════════════════════════════════════ */
 let MY_PERMS = {};
+let ORG_ASSIGNABLE = [];   // people a manager may assign leads to (their own team)
 function can(key) { return myRole === "owner" || !!MY_PERMS[key]; }
 
-const PAGE_PERMS = { leads:'leads', inbox:'leads', 'lead-detail':'leads', campaigns:'campaigns', 'flow-builder':'campaigns', 'wa-flows':'campaigns', 'wa-builder':'campaigns', meetings:'meetings',
+const PAGE_PERMS = { org:'__owner', leads:'leads', inbox:'leads', 'lead-detail':'leads', campaigns:'campaigns', 'flow-builder':'campaigns', 'wa-flows':'campaigns', 'wa-builder':'campaigns', meetings:'meetings',
   inventory:'inventory', sitevisits:'site_visits', eva:'eva', dialer:'dialer', settings:'settings', team:'__owner', plan:'__owner' };
 function pageAllowed(name) {
   if (myRole === "owner") return true;
@@ -5286,8 +5643,8 @@ function applyMemberNav() {
   if (!MY_PERMS.eva) hide('#nav-eva');
   if (!MY_PERMS.dialer) hide('#nav-dialer');
   if (!MY_PERMS.settings) hide('#nav-settings');
-  hide('#nav-team'); hide('.nav-item[onclick*="showPage(\'plan\'"]'); hide('button[onclick="openBulkDeleteModal()"]');
-  hide('.st-nav-item[data-tab="security"]'); hide('.st-nav-item[data-tab="metaes"]'); hide('.st-nav-item[data-tab="developer"]'); hide('.st-nav-item[data-tab="webhook"]'); hide('.st-nav-item[data-tab="metawebhook"]');
+  hide('#nav-team'); hide('#nav-org'); hide('.nav-item[onclick*="showPage(\'plan\'"]'); hide('button[onclick="openBulkDeleteModal()"]');
+  hide('.st-nav-item[data-tab="security"]'); hide('.st-nav-item[data-tab="metaes"]'); hide('.st-nav-item[data-tab="developer"]'); hide('.st-nav-item[data-tab="whatsappapi"]'); hide('.st-nav-item[data-tab="webhook"]'); hide('.st-nav-item[data-tab="metawebhook"]');
 }
 
 // Plan feature -> UI element. You can ALSO lock any element by adding data-feature="your_feature_key" in the HTML.
@@ -5304,6 +5661,7 @@ const FEATURE_GATES = [
   ['.nav-item[href="/leads/scrape"]', 'lead_scrape'],
   ['.ev-nav-item[data-tab="voiceclone"]', 'voice_clone'],
   ['.st-nav-item[data-tab="developer"]', 'api_access'],
+  ['.st-nav-item[data-tab="whatsappapi"]', 'api_access'],
 ];
 function applyFeatureGates(status) {
   const flags = (status && status.feature_flags) || null;
@@ -6549,7 +6907,7 @@ function plRenderConv() {
 
 function assignedLabel(lead) {
   if (!lead.assigned_to) return "Unassigned";
-  const m = teamMembers.find(t => t._id === lead.assigned_to);
+  const m = teamMembers.find(t => t._id === lead.assigned_to) || ORG_ASSIGNABLE.find(t => t._id === lead.assigned_to);
   return m ? m.name : "Assigned";
 }
 
@@ -7340,6 +7698,7 @@ async function loadTeam() {
     teamMembers = data.members || [];
     TEAM_LIMIT = data.limit || 0;
     renderTeam();
+    if (typeof ORG !== "undefined") { orgRender(); if (ORG.sel) orgInsp(); }
         renderSheet();     // lead rows get the assign dropdown once members are known
     if (typeof pdKpis === "function" && pdStats) { pdKpis(); pdPerfRender(); }
   } catch { showToast("Could not load team", "error"); }
@@ -7471,10 +7830,12 @@ async function sendInvite() {
 
 /* manual lead assignment (My Leads → Assigned column) */
 function assignCellHtml(lead) {
-  if (myRole === "owner" && teamMembers.length) {
+  const pool = myRole === "owner" ? teamMembers.filter(m => m.status === "active" || m._id === lead.assigned_to)
+             : (can("leads_assign") ? ORG_ASSIGNABLE : []);
+  if (pool.length) {
     return `<select class="segment-select" onchange="updateLeadAssign('${lead._id}', this.value)">
       <option value="">Unassigned</option>
-      ${teamMembers.filter(m => m.status === "active" || m._id === lead.assigned_to).map(m => `<option value="${m._id}" ${lead.assigned_to === m._id ? "selected" : ""}>${esc(m.name)}</option>`).join("")}
+      ${pool.map(m => `<option value="${m._id}" ${lead.assigned_to === m._id ? "selected" : ""}>${esc(m.name)}</option>`).join("")}
     </select>`;
   }
   return `<span class="assigned-tag">${assignedLabel(lead)}</span>`;
@@ -8100,6 +8461,7 @@ function stSwitchTab(tab) {
   if (tab === 'metaes') mesOnEnter();
   if (tab === 'security') secSetMode(secMode);
   if (tab === 'developer') loadDeveloperApi();
+  if (tab === 'whatsappapi') waaLoad();
   if (tab === 'webhook') loadOutboundWebhook();
   if (tab === 'metawebhook') mwOnEnter(); else mwStopPolling();
 }
@@ -8370,6 +8732,195 @@ async function secResetPassword() {
     showToast("Password reset successfully ✓", "success");
   } catch (err) { showToast(err.message, "error"); }
   finally { btn.disabled = false; btn.textContent = "Reset password"; }
+}
+
+
+/* ════════════════════════════════════════════════
+   WHATSAPP API FOR DEVELOPERS  (Settings → WhatsApp API)
+════════════════════════════════════════════════ */
+const WAA = { info: null, newKey: "", type: "text" };
+const waaEl = id => document.getElementById(id);
+const WAA_TO = "919876543210";
+
+function waaBodies() {
+  return {
+    text:     { to: WAA_TO, type: "text", message: "Hello from PravaahAI" },
+    image:    { to: WAA_TO, type: "image", url: "https://example.com/photo.jpg", caption: "Our new offer" },
+    video:    { to: WAA_TO, type: "video", url: "https://example.com/promo.mp4", caption: "Watch our walkthrough" },
+    audio:    { to: WAA_TO, type: "audio", url: "https://example.com/voice-note.mp3" },
+    document: { to: WAA_TO, type: "document", url: "https://example.com/brochure.pdf", filename: "Brochure.pdf", caption: "Our brochure" },
+    template: { to: WAA_TO, type: "template", template: "order_update", language: "en_US", body_vars: ["Rahul", "#1042"] },
+  };
+}
+
+async function waaLoad() {
+  try { WAA.info = await evApi("/api/wa-api"); waaRender(); }
+  catch (e) { showToast(e.message, "error"); }
+}
+
+function waaSetType(t) {
+  WAA.type = t;
+  document.querySelectorAll("#waa-type-seg .segmented-opt").forEach(el => el.classList.toggle("active", el.dataset.val === t));
+  waaRenderDocs();
+}
+
+function waaRender() {
+  const d = WAA.info; if (!d || !waaEl("waa-base")) return;
+  waaEl("waa-locked").style.display = d.feature_enabled ? "none" : "block";
+  waaEl("waa-notconnected").style.display = d.connected ? "none" : "block";
+  waaEl("waa-base").value = d.base_url || "";
+  waaEl("waa-pid").value = d.phone_number_id || "";
+  waaEl("waa-number").textContent = d.display_phone ? "· " + d.display_phone + (d.verified_name ? " (" + d.verified_name + ")" : "") : "";
+
+  waaEl("waa-gen-btn").disabled = !(d.feature_enabled && d.connected);
+  waaEl("waa-gen-btn").textContent = d.has_key ? "Regenerate API key" : "Generate API key";
+  waaEl("waa-revoke-btn").style.display = d.has_key ? "inline-flex" : "none";
+  waaEl("waa-key-box").style.display = WAA.newKey ? "block" : "none";
+  waaEl("waa-key-input").value = WAA.newKey || "";
+  waaEl("waa-key-status").textContent = d.has_key
+    ? `Active key: ${d.key_prefix}•••••••••• · created ${ldFmt(d.key_created_at)} · last used ${d.last_used_at ? ldFmt(d.last_used_at) : "never"}`
+    : "No API key yet. Generate one to start sending messages.";
+
+  // webhook
+  waaEl("waa-wh-enabled").checked = !!d.webhook_enabled;
+  waaEl("waa-wh-url").value = d.webhook_url || "";
+  waaEl("waa-wh-secret").value = d.webhook_secret || "";
+  let label = "Not configured", state = "off";
+  if (d.webhook_url) {
+    state = d.webhook_enabled ? "ok" : "off";
+    label = d.webhook_enabled ? "Enabled" : "Saved, but disabled";
+    if (d.webhook_last_at) {
+      const good = d.webhook_last_status === "ok";
+      label += " · last delivery " + ldFmt(d.webhook_last_at) + (good ? " ✓ (HTTP " + d.webhook_last_http + ")" : " ✗ " + (d.webhook_last_error || "failed"));
+      if (!good) state = "error";
+    }
+  }
+  setStatus("waa-wh-status", state, label);
+  waaRenderDocs();
+}
+
+function waaRenderDocs() {
+  const d = WAA.info; if (!d) return;
+  const base = d.base_url || "https://your-domain.com/api/wa/v1";
+  const pid = d.phone_number_id || "YOUR_PHONE_NUMBER_ID";
+  const key = WAA.newKey || "YOUR_API_KEY";
+  const body = waaBodies()[WAA.type];
+  const set = (id, txt) => { const el = waaEl(id); if (el) el.textContent = txt; };
+
+  set("waa-curl",
+`curl -X POST "${base}/${pid}/messages" \\
+  -H "X-API-Key: ${key}" \\
+  -H "Content-Type: application/json" \\
+  -d '${JSON.stringify(body, null, 2)}'`);
+
+  set("waa-js",
+`const res = await fetch("${base}/${pid}/messages", {
+  method: "POST",
+  headers: { "X-API-Key": "${key}", "Content-Type": "application/json" },
+  body: JSON.stringify(${JSON.stringify(body, null, 2)}),
+});
+console.log(await res.json());`);
+
+  set("waa-resp", JSON.stringify({ success: true, message_id: "wamid.HBgMOTE5ODc2NTQzMjEw...", to: WAA_TO, type: WAA.type, messages: [{ id: "wamid.HBgMOTE5ODc2NTQzMjEw..." }] }, null, 2));
+
+  set("waa-tpl-curl", `curl "${base}/${pid}/templates" \\\n  -H "X-API-Key: ${key}"`);
+  set("waa-media-curl", `curl "${base}/media/MEDIA_ID" \\\n  -H "X-API-Key: ${key}" \\\n  -o received-file`);
+
+  const common = { event: "message.received", event_id: "wamid.HBgMOTE5ODc2NTQzMjEw...", created_at: "2026-12-02T10:15:04Z",
+    phone_number_id: d.phone_number_id || "1417579451433397", display_phone_number: d.display_phone || "919000000000",
+    from: WAA_TO, contact_name: "Rahul Sharma" };
+  set("waa-sample-text", JSON.stringify({ ...common,
+    message: { id: "wamid.HBgMOTE5ODc2NTQzMjEw...", type: "text", timestamp: "2026-12-02T10:15:02Z", text: "Hi, is the 2BHK still available?" },
+    raw: { from: WAA_TO, id: "wamid.HBgMOTE5ODc2NTQzMjEw...", timestamp: "1764670502", type: "text", text: { body: "Hi, is the 2BHK still available?" } },
+  }, null, 2));
+  set("waa-sample-media", JSON.stringify({ ...common,
+    message: { id: "wamid.HBgMOTE5ODc2NTQzMjEx...", type: "image", timestamp: "2026-12-02T10:16:10Z", text: "Is this the same flat?",
+      media: { id: "1234567890123456", mime_type: "image/jpeg", sha256: "…", caption: "Is this the same flat?", filename: "",
+               download_url: base + "/media/1234567890123456" } },
+    raw: { "...": "original WhatsApp message object" },
+  }, null, 2));
+
+  set("waa-verify",
+`import express from "express";
+import crypto from "crypto";
+
+const app = express();
+
+app.post("/whatsapp-webhook", express.raw({ type: "application/json" }), (req, res) => {
+  const ts  = req.header("X-PravaahAI-Timestamp");
+  const sig = req.header("X-PravaahAI-Signature") || "";
+  const expected = "sha256=" + crypto
+    .createHmac("sha256", process.env.PRAVAAH_WEBHOOK_SECRET)   // the signing secret from this page
+    .update(ts + "." + req.body)                                 // req.body is the raw Buffer
+    .digest("hex");
+
+  if (sig.length !== expected.length ||
+      !crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(expected))) {
+    return res.sendStatus(401);
+  }
+
+  const event = JSON.parse(req.body.toString());
+  console.log("From", event.from, ":", event.message.text);
+  // download a received file: GET event.message.media.download_url with your X-API-Key header
+
+  res.sendStatus(200);   // answer quickly with 2xx
+});
+
+app.listen(3000);`);
+}
+
+async function waaGenerateKey() {
+  if (WAA.info && WAA.info.has_key && !confirm("Generating a new key immediately stops the old one from working. Continue?")) return;
+  try {
+    const d = await evApi("/api/wa-api/key", { method: "POST", body: "{}" });
+    WAA.newKey = d.api_key;
+    await waaLoad();
+    showToast("API key generated. Copy it now ✓", "success");
+  } catch (err) {
+    if (err.status === 402 && err.data && err.data.plan_blocked) showPlanBlockedModal(err.data);
+    else showToast(err.message, "error");
+  }
+}
+
+async function waaRevokeKey() {
+  if (!confirm("Revoke this API key? Anything using it will stop working immediately.")) return;
+  try {
+    await evApi("/api/wa-api/key", { method: "DELETE" });
+    WAA.newKey = "";
+    await waaLoad();
+    showToast("API key revoked");
+  } catch (err) { showToast(err.message, "error"); }
+}
+
+async function waaSaveWebhook(quiet) {
+  try {
+    await evApi("/api/wa-api/webhook", { method: "POST", body: JSON.stringify({
+      enabled: waaEl("waa-wh-enabled").checked, url: waaEl("waa-wh-url").value.trim(),
+    })});
+    if (quiet !== true) showToast("Webhook saved ✓", "success");
+    await waaLoad();
+    return true;
+  } catch (err) { showToast(err.message, "error"); return false; }
+}
+
+async function waaRegenSecret() {
+  if (!confirm("Create a new signing secret? Update it on your server, otherwise signature checks will fail.")) return;
+  try {
+    await evApi("/api/wa-api/webhook", { method: "POST", body: JSON.stringify({
+      enabled: waaEl("waa-wh-enabled").checked, url: waaEl("waa-wh-url").value.trim(), regenerate_secret: true,
+    })});
+    showToast("New signing secret created ✓", "success");
+    await waaLoad();
+  } catch (err) { showToast(err.message, "error"); }
+}
+
+async function waaTestWebhook() {
+  if (!(await waaSaveWebhook(true))) return;
+  try {
+    const d = await evApi("/api/wa-api/webhook/test", { method: "POST", body: "{}" });
+    showToast("Test event sent ✓ Your server answered " + d.http, "success");
+    waaLoad();
+  } catch (err) { showToast(err.message, "error"); waaLoad(); }
 }
 
 /* ── Outbound Webhook (Settings → Webhook) ── */
@@ -12268,6 +12819,429 @@ function wfInsp() {
   }
   wfEl("wf-insp-body").innerHTML = h;
   wfEl("wf-insp").classList.add("open");
+}
+
+
+/* ════════════════════════════════════════════════
+   ATTENDANCE  (modules/attendance.py)
+════════════════════════════════════════════════ */
+const AT = { today: null, hist: null, busy: false, filter: "all" };
+const atEl = id => document.getElementById(id);
+const atPad = n => String(n).padStart(2, "0");
+const atTime = iso => { const d = ldDt(iso); return d ? d.toLocaleTimeString([], {hour: "2-digit", minute: "2-digit"}) : "—"; };
+const atHms = secs => { secs = Math.max(0, Math.floor(secs)); return atPad(Math.floor(secs / 3600)) + ":" + atPad(Math.floor(secs % 3600 / 60)) + ":" + atPad(secs % 60); };
+const atMap = loc => `https://www.google.com/maps?q=${loc.lat},${loc.lng}`;
+const atDayLabel = (iso, long) => new Date(iso + "T00:00:00").toLocaleDateString([], long
+  ? {weekday: "long", day: "numeric", month: "short", year: "numeric"}
+  : {weekday: "short", day: "2-digit", month: "short", year: "numeric"});
+const AT_BADGE = {
+  present: ["Present", "cr-answered"], partial: ["No check-out", "cr-answered_no_reply"],
+  missed: ["Missed", "cr-failed"], holiday: ["Holiday", "cr-not_answered"], pending: ["Today", "cr-cut_by_user"],
+};
+
+function atLocHtml(loc) {
+  if (!loc) return `<span style="color:var(--text-dim);">Location not captured</span>`;
+  return `<a class="ld-link" href="${atMap(loc)}" target="_blank" rel="noopener">📍 ${loc.lat.toFixed(4)}, ${loc.lng.toFixed(4)}</a> <span style="color:var(--text-dim);">±${Math.round(loc.accuracy_m || 0)} m</span>`;
+}
+
+function atGetLocation() {
+  return new Promise((resolve, reject) => {
+    if (!navigator.geolocation) { reject(new Error("This browser doesn't support location. Use Chrome, Edge or Safari on HTTPS.")); return; }
+    navigator.geolocation.getCurrentPosition(
+      p => resolve({ lat: p.coords.latitude, lng: p.coords.longitude, accuracy: p.coords.accuracy }),
+      err => reject(new Error(
+        err.code === 1 ? "Location permission denied. Allow location access in your browser to mark attendance."
+        : err.code === 3 ? "Getting your location timed out. Please try again."
+        : "Could not get your location. Please try again.")),
+      { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 }
+    );
+  });
+}
+
+function atState() {
+  const t = AT.today;
+  if (!t) return "loading";
+  if (!t.checked_in) return "idle";
+  return t.checked_out ? "done" : "working";
+}
+
+async function atLoadToday() {
+  AT.today = await evApi("/api/attendance/today");
+  atRenderToday();
+}
+
+function atRenderToday() {
+  const t = AT.today, st = atState();
+  const badge = atEl("attendance-badge");
+  if (badge) badge.style.display = st === "idle" ? "inline-block" : "none";
+  const btn = atEl("at-btn");
+  if (!btn || !t) return;
+  const rec = t.record || {};
+  atEl("at-date-label").textContent = atDayLabel(t.date, true);
+  atEl("at-in-time").textContent = rec.check_in_at ? atTime(rec.check_in_at) : "—";
+  atEl("at-out-time").textContent = rec.check_out_at ? atTime(rec.check_out_at) : "—";
+  atEl("at-in-loc").innerHTML = rec.check_in_at ? atLocHtml(rec.check_in_location) : "";
+  atEl("at-out-loc").innerHTML = rec.check_out_at ? atLocHtml(rec.check_out_location) : "";
+  const stEl = atEl("at-state");
+  stEl.classList.toggle("live", st === "working");
+  btn.disabled = AT.busy || st === "done";
+  if (st === "idle") {
+    stEl.textContent = "Not checked in yet";
+    btn.className = "btn btn-wa"; btn.textContent = "📍 Check In";
+  } else if (st === "working") {
+    stEl.textContent = "Checked in — working…";
+    btn.className = "btn btn-danger"; btn.textContent = "⏹ Check Out";
+  } else {
+    stEl.textContent = "Day complete — see you tomorrow ✓";
+    btn.className = "btn btn-ghost"; btn.textContent = "Done for today ✓";
+  }
+  atEl("at-hint").textContent = t.require_location
+    ? "Your location is captured on every check-in and check-out. Please allow location access when your browser asks."
+    : "Your location is saved with every punch when your browser allows it.";
+  atTickNow();
+}
+
+function atTickNow() {
+  const modal = atEl("at-modal"), clk = atEl("at-modal-clock");
+  if (clk && modal && modal.classList.contains("open"))
+    clk.textContent = new Date().toLocaleTimeString([], {hour: "2-digit", minute: "2-digit", second: "2-digit"});
+  const el = atEl("at-timer"), t = AT.today;
+  if (!el || !t) return;
+  const rec = t.record || {};
+  if (rec.check_in_at) {
+    const a = ldDt(rec.check_in_at), b = rec.check_out_at ? ldDt(rec.check_out_at) : new Date();
+    el.textContent = atHms((b - a) / 1000);
+  } else el.textContent = "00:00:00";
+}
+setInterval(atTickNow, 1000);
+
+function atModalBtn() {
+  const b = atEl("at-modal-btn");
+  if (b) { b.disabled = false; b.textContent = "📍 Check in now"; }
+}
+
+async function atPunch(kind) {
+  if (AT.busy) return;
+  AT.busy = true;
+  ["at-btn", "at-modal-btn"].forEach(id => { const b = atEl(id); if (b) { b.disabled = true; b.textContent = "Getting location…"; } });
+  try {
+    let loc = null;
+    try { loc = await atGetLocation(); }
+    catch (e) { if (!AT.today || AT.today.require_location) throw e; }   // location optional only if the server allows it
+    await evApi("/api/attendance/check-" + kind, { method: "POST", body: JSON.stringify({ location: loc }) });
+    closeModal("at-modal");
+    showToast(kind === "in" ? "Checked in ✓ — have a great day!" : "Checked out ✓ — see you tomorrow!", "success");
+    await atLoadToday();
+    if (atEl("page-attendance").classList.contains("active")) atLoadHistory();
+  } catch (e) {
+    showToast(e.message, "error");
+    try { await atLoadToday(); } catch (_) {}
+  } finally {
+    AT.busy = false; atRenderToday(); atModalBtn();
+  }
+}
+
+function atMainClick() {
+  const st = atState();
+  if (st === "idle") atPunch("in");
+  else if (st === "working" && confirm("Check out now? You can't check in again today.")) atPunch("out");
+}
+
+/* ── popup when the dashboard opens and you haven't checked in today ── */
+function atOpenPopup() {
+  const h = new Date().getHours();
+  atEl("at-modal-title").textContent = (h < 12 ? "☀️ Good morning" : (h < 17 ? "🌤 Good afternoon" : "🌙 Good evening")) + " — time to check in";
+  atModalBtn();
+  atEl("at-modal").classList.add("open");
+  atTickNow();
+}
+async function atInit() {
+  try {
+    await atLoadToday();
+    if (AT.today && !AT.today.checked_in) {
+      const key = "at_popup_" + AT.today.date;
+      if (!sessionStorage.getItem(key)) {        // once per browser session per day (the red badge stays until you check in)
+        sessionStorage.setItem(key, "1");
+        atOpenPopup();
+      }
+    }
+  } catch (e) { /* silent */ }
+}
+document.addEventListener("DOMContentLoaded", atInit);
+
+/* ── attendance page: stats + 90-day grid + log ── */
+function atOnEnter() { atLoadToday().catch(() => {}); atLoadHistory(); }
+
+async function atLoadHistory() {
+  try { AT.hist = await evApi("/api/attendance/history"); atRenderHistory(); }
+  catch (e) { showToast(e.message, "error"); }
+}
+
+function atSetFilter(v) { AT.filter = v; atRenderLog(); }
+
+function atRenderHistory() {
+  const H = AT.hist; if (!H) return;
+  const s = H.stats;
+  const off = (H.weekly_off || []).map(d => d[0].toUpperCase() + d.slice(1)).join(", ") || "None";
+  const card = (ic, color, v, l, pill, sub) => `
+    <div class="pd-kpi"><div class="pd-kpi-ic" style="color:${color}">${ico(ic)}</div>
+      <div class="pd-kpi-body"><div class="pd-kpi-v">${v}</div><div class="pd-kpi-l">${l}</div>
+        <div class="pd-kpi-s"><span class="pd-pill">${pill}</span><em>${sub}</em></div></div></div>`;
+  atEl("at-kpis").innerHTML =
+    card("check", "var(--accent-1)", s.present, "Days Present", s.total_hours + " hrs worked", "avg " + s.avg_hours + " h/day") +
+    card("x", "var(--red)", s.missed, "Days Missed", s.no_checkout + " without check-out", "no check-in") +
+    card("cal", "var(--text-b)", s.holidays, "Holidays / Off", "Weekly off: " + off, "") +
+    card("trend", "#16a34a", s.rate + "%", "Attendance Rate", s.present + " of " + (s.present + s.missed) + " working days", "last " + H.retention_days + " days");
+
+  const cls = d => d.status === "present" ? (d.no_checkout ? "partial" : "present") : d.status;
+  atEl("at-heat").innerHTML = H.days.slice().reverse().map(d => {
+    const c = cls(d);
+    const tip = atDayLabel(d.date) + " · " + AT_BADGE[c][0] + (d.check_in_at ? " · " + atTime(d.check_in_at) + (d.check_out_at ? " → " + atTime(d.check_out_at) : "") : "");
+    return `<div class="at-cell ${c}" title="${esc(tip)}">${Number(d.date.slice(8))}</div>`;
+  }).join("") || `<div class="pd-empty" style="grid-column:1/-1;">No data yet.</div>`;
+  atRenderLog();
+}
+
+function atRenderLog() {
+  const H = AT.hist, body = atEl("at-tbody"); if (!H || !body) return;
+  const rows = H.days.filter(d => AT.filter === "all" || d.status === AT.filter);
+  body.innerHTML = rows.length ? rows.map(d => {
+    const c = d.status === "present" ? (d.no_checkout ? "partial" : "present") : d.status;
+    const b = AT_BADGE[c];
+    const out = d.check_out_at ? atTime(d.check_out_at) : (d.no_checkout ? `<span style="color:var(--red);font-weight:700;">Missing</span>` : "—");
+    const pin = (loc, label) => loc ? `<a class="ld-link" href="${atMap(loc)}" target="_blank" rel="noopener" title="${loc.lat}, ${loc.lng} (±${Math.round(loc.accuracy_m || 0)} m)">📍 ${label}</a>` : "";
+    const where = [pin(d.check_in_location, "In"), pin(d.check_out_location, "Out")].filter(Boolean).join(" &nbsp; ") || "—";
+    return `<tr style="cursor:default;">
+      <td><b>${esc(atDayLabel(d.date))}</b></td>
+      <td><span class="cr-badge ${b[1]}">${b[0]}</span></td>
+      <td>${d.check_in_at ? atTime(d.check_in_at) : "—"}</td>
+      <td>${out}</td>
+      <td class="pd-n">${d.hours != null ? d.hours + " h" : "—"}</td>
+      <td>${where}</td></tr>`;
+  }).join("") : `<tr><td colspan="6" class="pd-empty">Nothing to show for this filter.</td></tr>`;
+}
+
+/* ════════════════════════════════════════════════
+   TEAM HIERARCHY  (canvas org chart)
+════════════════════════════════════════════════ */
+const ORG = { nodes: [], edges: [], sel: null, drag: null, conn: null, dragKind: null };
+const orgEl = id => document.getElementById(id);
+const orgRid = () => "n" + Math.random().toString(36).slice(2, 10);
+const orgNode = id => ORG.nodes.find(n => n.id === id);
+const ORG_DEPT = { pre_sales: "PRE-SALES", sales: "SALES", hr: "HR", other: "OTHER" };
+const ORG_SCOPE_TXT = { own: "Own leads only", team: "Own + team", all: "Everything" };
+const ORG_TYPES_UI = [["developer", "Developer"], ["builder", "Builder"], ["developer_builder", "Developer + Builder"],
+                      ["channel_partner", "Channel Partner"], ["mandate_firm", "Mandate Firm"]];
+const ORG_PRESETS = {
+  manager: { title: "Manager", department: "sales", scope: "team", receive_leads: false, perms: { leads: true, leads_data: true, dialer: true, eva: true, campaigns: true, meetings: true, site_visits: true, inventory: true, leads_assign: true } },
+  lead:    { title: "Team Lead", department: "sales", scope: "team", receive_leads: false, perms: { leads: true, dialer: true, meetings: true, leads_assign: true } },
+  agent:   { title: "Executive", department: "pre_sales", scope: "own", receive_leads: true, perms: { leads: true, dialer: true, meetings: true } },
+  hr:      { title: "HR", department: "hr", scope: "own", receive_leads: false, perms: { hr: true } },
+  custom:  { title: "New role", department: "other", scope: "own", receive_leads: false, perms: { leads: true } },
+};
+
+/* ── org type (asked once) ── */
+function orgAskType() {
+  orgEl("org-type-grid").innerHTML = ORG_TYPES_UI.map(t => `<div class="org-type-card" onclick="orgSetType('${t[0]}')">${t[1]}</div>`).join("");
+  orgEl("org-type-modal").classList.add("open");
+}
+async function orgSetType(t) {
+  try {
+    const d = await evApi("/api/org/type", { method: "POST", body: JSON.stringify({ org_type: t }) });
+    closeModal("org-type-modal");
+    showToast("Organization set: " + d.org_label + " ✓", "success");
+    loadMe();
+  } catch (e) { showToast(e.message, "error"); }
+}
+
+/* ── load / save ── */
+async function orgOnEnter() {
+  try {
+    if (!TEAM_META) TEAM_META = await evApi("/api/team/meta");
+    await loadTeam();
+    const d = await evApi("/api/hierarchy");
+    ORG.nodes = d.nodes; ORG.edges = d.edges; ORG.sel = null;
+    if (d.org_label) orgEl("org-sub").textContent = d.org_label + " · drag roles onto the canvas, connect them, then put a person in each box and choose what data they can see.";
+    orgInspClose(); orgRender();
+  } catch (e) { showToast(e.message, "error"); }
+}
+async function orgSave(quiet) {
+  try {
+    const d = await evApi("/api/hierarchy", { method: "PUT", body: JSON.stringify({ nodes: ORG.nodes, edges: ORG.edges }) });
+    ORG.nodes = d.nodes; ORG.edges = d.edges; orgRender(); loadTeam();
+    if (!quiet) showToast("Hierarchy saved ✓ — roles and data access updated for everyone", "success");
+    return true;
+  } catch (e) { showToast(e.message, "error"); return false; }
+}
+async function orgReset() {
+  if (!confirm("Replace the current chart with the starting template? People will be removed from their boxes (they stay in your team).")) return;
+  try {
+    const d = await evApi("/api/hierarchy/reset", { method: "POST", body: "{}" });
+    ORG.nodes = d.nodes; ORG.edges = d.edges; ORG.sel = null; orgInspClose(); orgRender();
+    showToast("Template loaded — click Save hierarchy to apply", "success");
+  } catch (e) { showToast(e.message, "error"); }
+}
+
+/* ── render ── */
+function orgNodeHtml(n) {
+  const d = n.data, root = n.type === "root";
+  const m = teamMembers.find(x => x._id === d.member_id);
+  const person = root ? "👑 You (account owner)" : (m ? "👤 " + esc(m.name) : "➕ Nobody yet");
+  const badges = [ORG_SCOPE_TXT[d.scope] || ""];
+  if (d.receive_leads) badges.push("gets new leads");
+  if (+d.sla_minutes > 0) badges.push("SLA " + d.sla_minutes + "m");
+  return `<div class="org-node ${root ? "root" : ""} ${n.id === ORG.sel ? "selected" : ""}" data-id="${n.id}" style="left:${n.x}px;top:${n.y}px;">
+    <div class="org-t">${ORG_DEPT[d.department] || "ROLE"}</div>
+    <div class="org-name">${esc(d.title || "Role")}</div>
+    <div class="org-person ${root || m ? "" : "empty"}">${person}</div>
+    <div class="org-meta">${badges.filter(Boolean).map(b => `<span>${esc(b)}</span>`).join("")}</div>
+    ${root ? "" : `<button class="node-del" onclick="orgDelNode(event,'${n.id}')" title="Delete box">✕</button><div class="port in" data-node="${n.id}"></div>`}
+    <div class="port out" data-node="${n.id}"></div></div>`;
+}
+function orgRender() { orgEl("org-nodes").innerHTML = ORG.nodes.map(orgNodeHtml).join(""); orgEdges(); }
+function orgPortPos(id, side) {
+  const el = orgEl("org-nodes").querySelector(`.port.${side}[data-node="${id}"]`);
+  if (!el) return null;
+  const r = el.getBoundingClientRect(), ir = orgEl("org-inner").getBoundingClientRect();
+  return { x: r.left + r.width / 2 - ir.left, y: r.top + r.height / 2 - ir.top };
+}
+function orgPath(x1, y1, x2, y2) { const dy = Math.max(40, Math.abs(y2 - y1) / 2); return `M ${x1} ${y1} C ${x1} ${y1 + dy}, ${x2} ${y2 - dy}, ${x2} ${y2}`; }
+function orgEdges() {
+  let h = `<defs><marker id="orgarrow" markerWidth="8" markerHeight="8" refX="6" refY="3" orient="auto"><path d="M0,0 L6,3 L0,6 Z" fill="#9a7b6a"/></marker></defs>`;
+  ORG.edges.forEach(e => {
+    const a = orgPortPos(e.source, "out"), b = orgPortPos(e.target, "in"); if (!a || !b) return;
+    const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
+    h += `<path d="${orgPath(a.x, a.y, b.x, b.y)}" fill="none" stroke="#9a7b6a" stroke-width="2" marker-end="url(#orgarrow)" onclick="orgDelEdge('${e.id}')"></path>`;
+    h += `<circle class="edge-del-btn" cx="${mx}" cy="${my}" r="7" fill="#fff" stroke="#9a7b6a" stroke-width="1.5" onclick="orgDelEdge('${e.id}')"></circle><text x="${mx}" y="${my + 3}" text-anchor="middle" font-size="9" fill="#9a7b6a" style="pointer-events:none;">✕</text>`;
+  });
+  if (ORG.conn) { const a = orgPortPos(ORG.conn.s, "out"); if (a) h += `<path d="${orgPath(a.x, a.y, ORG.conn.x, ORG.conn.y)}" fill="none" stroke="#94a3c2" stroke-width="2" stroke-dasharray="4 4"></path>`; }
+  orgEl("org-svg").innerHTML = h;
+}
+function orgDelEdge(id) { ORG.edges = ORG.edges.filter(e => e.id !== id); orgEdges(); }
+function orgDelNode(ev, id) {
+  ev.stopPropagation();
+  ORG.nodes = ORG.nodes.filter(n => n.id !== id);
+  ORG.edges = ORG.edges.filter(e => e.source !== id && e.target !== id);
+  if (ORG.sel === id) orgInspClose();
+  orgRender();
+}
+function orgIsDesc(ancId, id) {   // is `id` inside ancId's subtree?
+  const st = [ancId];
+  while (st.length) { const c = st.pop(); if (c === id) return true; ORG.edges.forEach(e => { if (e.source === c) st.push(e.target); }); }
+  return false;
+}
+
+/* ── add / drag / connect ── */
+function orgAdd(kind, x, y) {
+  const p = ORG_PRESETS[kind]; if (!p) return;
+  const vp = orgEl("org-vp"), k = ORG.nodes.length % 5;
+  if (x === undefined) { x = vp.scrollLeft + vp.clientWidth / 2 - 250 - 105 + k * 26; y = vp.scrollTop + vp.clientHeight / 2 - 60 - 40 + k * 26; }
+  const n = { id: orgRid(), type: "role", x: Math.max(0, x), y: Math.max(0, y), data: { ...JSON.parse(JSON.stringify(p)), member_id: "", sla_minutes: 0, sla_action: "reassign" } };
+  ORG.nodes.push(n); orgRender(); orgSelect(n.id);
+}
+function orgDragStart(e) { ORG.dragKind = e.currentTarget.dataset.k; e.dataTransfer.setData("text/plain", ORG.dragKind); e.dataTransfer.effectAllowed = "copy"; }
+function orgDrop(e) {
+  e.preventDefault();
+  const k = e.dataTransfer.getData("text/plain") || ORG.dragKind;
+  if (!ORG_PRESETS[k]) return;
+  const r = orgEl("org-inner").getBoundingClientRect();
+  orgAdd(k, e.clientX - r.left - 105, e.clientY - r.top - 30);
+}
+orgEl("org-nodes").addEventListener("mousedown", e => {
+  const port = e.target.closest(".port");
+  if (port && port.classList.contains("out")) {
+    e.stopPropagation(); e.preventDefault();
+    const s = port.dataset.node, p = orgPortPos(s, "out");
+    ORG.conn = { s, x: p.x, y: p.y }; orgEdges(); return;
+  }
+  if (port || e.target.closest(".node-del")) return;
+  const card = e.target.closest(".org-node"); if (!card) return;
+  const n = orgNode(card.dataset.id); if (!n) return;
+  orgSelect(n.id);
+  ORG.drag = { id: n.id, sx: e.clientX, sy: e.clientY, ox: n.x, oy: n.y };
+  e.stopPropagation();
+});
+document.addEventListener("mousemove", e => {
+  if (ORG.drag) {
+    const n = orgNode(ORG.drag.id); if (!n) return;
+    n.x = Math.max(0, ORG.drag.ox + e.clientX - ORG.drag.sx); n.y = Math.max(0, ORG.drag.oy + e.clientY - ORG.drag.sy);
+    const c = orgEl("org-nodes").querySelector(`.org-node[data-id="${n.id}"]`);
+    if (c) { c.style.left = n.x + "px"; c.style.top = n.y + "px"; }
+    orgEdges();
+  } else if (ORG.conn) {
+    const r = orgEl("org-inner").getBoundingClientRect();
+    ORG.conn.x = e.clientX - r.left; ORG.conn.y = e.clientY - r.top; orgEdges();
+  }
+});
+document.addEventListener("mouseup", e => {
+  ORG.drag = null;
+  if (!ORG.conn) return;
+  const card = e.target.closest && e.target.closest(".org-node");
+  const s = ORG.conn.s; ORG.conn = null;
+  if (card && card.dataset.id !== s) {
+    const t = orgNode(card.dataset.id);
+    if (t && t.type !== "root" && !orgIsDesc(t.id, s)) {
+      ORG.edges = ORG.edges.filter(x => x.target !== t.id);          // a box has exactly one boss
+      ORG.edges.push({ id: "e" + orgRid(), source: s, target: t.id });
+    } else showToast("That connection isn't allowed", "error");
+  }
+  orgEdges();
+});
+function orgBgDown(e) { if (e.target.id === "org-vp" || e.target.id === "org-inner") orgInspClose(); }
+
+function orgTidy() {
+  const root = ORG.nodes.find(n => n.type === "root"); if (!root) return;
+  const kids = {}; ORG.nodes.forEach(n => kids[n.id] = []);
+  ORG.edges.forEach(e => kids[e.source] && kids[e.source].push(e.target));
+  let leaf = 0;
+  (function place(id, d) {
+    const n = orgNode(id), c = kids[id] || [];
+    if (!c.length) { n.x = leaf * 250; leaf++; }
+    else { c.forEach(k => place(k, d + 1)); n.x = (orgNode(c[0]).x + orgNode(c[c.length - 1]).x) / 2; }
+    n.y = d * 170;
+  })(root.id, 0);
+  orgRender();
+}
+
+/* ── inspector ── */
+function orgSelect(id) {
+  ORG.sel = id;
+  document.querySelectorAll("#org-nodes .org-node").forEach(c => c.classList.toggle("selected", c.dataset.id === id));
+  orgInsp();
+}
+function orgInspClose() { ORG.sel = null; document.querySelectorAll("#org-nodes .org-node").forEach(c => c.classList.remove("selected")); orgEl("org-insp").classList.remove("open"); }
+function orgUpd(id, k, v) { const n = orgNode(id); if (!n) return; n.data[k] = v; orgRender(); }
+function orgPerm(id, k, on) { const n = orgNode(id); if (n) { n.data.perms = n.data.perms || {}; n.data.perms[k] = on; } }
+const orgF = (label, html, hint) => `<div class="step-field"><label>${label}</label>${html}${hint ? `<div class="vars-hint">${hint}</div>` : ""}</div>`;
+
+function orgInsp() {
+  const n = orgNode(ORG.sel); if (!n) return orgInspClose();
+  const d = n.data, id = n.id, root = n.type === "root";
+  let h = `<div class="inspector-title">${ico(root ? "crown" : "users")} ${root ? "Top admin" : "Role box"}</div>`;
+  h += orgF("Box title", `<input class="step-input" maxlength="60" value="${esc(d.title)}" oninput="orgUpd('${id}','title',this.value)">`);
+  if (root) {
+    h += `<div class="vars-hint">This box is you, the account owner. You always see everything. Build your teams underneath it.</div>`;
+    orgEl("org-insp-body").innerHTML = h; orgEl("org-insp").classList.add("open"); return;
+  }
+  const used = new Set(ORG.nodes.filter(x => x.id !== id && x.data.member_id).map(x => x.data.member_id));
+  h += orgF("Department", `<select class="step-select" onchange="orgUpd('${id}','department',this.value)">${Object.entries(ORG_DEPT).map(([k, v]) => `<option value="${k}" ${d.department === k ? "selected" : ""}>${v}</option>`).join("")}</select>`);
+  h += orgF("Person in this box",
+    `<select class="step-select" onchange="orgUpd('${id}','member_id',this.value)"><option value="">— Nobody yet —</option>${teamMembers.map(m => `<option value="${m._id}" ${d.member_id === m._id ? "selected" : ""} ${used.has(m._id) ? "disabled" : ""}>${esc(m.name)}${used.has(m._id) ? " (in another box)" : ""}</option>`).join("")}</select>`,
+    teamMembers.length ? "Not in the list? Use “Invite person” at the top." : "No team members yet. Use “Invite person” at the top first.");
+  h += orgF("What data can they see?",
+    `<select class="step-select" onchange="orgUpd('${id}','scope',this.value)">
+       <option value="own" ${d.scope === "own" ? "selected" : ""}>Only leads assigned to them</option>
+       <option value="team" ${d.scope === "team" ? "selected" : ""}>Their own + everyone below them</option>
+       <option value="all" ${d.scope === "all" ? "selected" : ""}>Every lead in the account</option></select>`,
+    "Enforced on the server — one team can never see another team's data unless you give “Every lead”.");
+  h += `<label class="ev-check-card" style="margin-bottom:12px;"><input type="checkbox" ${d.receive_leads ? "checked" : ""} onchange="orgUpd('${id}','receive_leads',this.checked)"><span><b>Gets new leads automatically</b><span class="ev-hint">Everyone with this ON shares incoming leads round-robin (use it on pre-sales executives).</span></span></label>`;
+  h += orgF("SLA — first contact within (minutes)", `<input class="step-input" type="number" min="0" value="${d.sla_minutes || 0}" oninput="orgUpd('${id}','sla_minutes',+this.value)">`, "0 = off. If a pending lead isn't called or messaged in time it is moved automatically (max 3 times per lead).");
+  h += orgF("When the SLA is missed", `<select class="step-select" onchange="orgUpd('${id}','sla_action',this.value)"><option value="reassign" ${d.sla_action !== "escalate" ? "selected" : ""}>Give to a teammate (same boss, least busy)</option><option value="escalate" ${d.sla_action === "escalate" ? "selected" : ""}>Give to the boss above</option></select>`);
+  const keys = Object.entries((TEAM_META && TEAM_META.permission_keys) || {}).filter(([k]) => k !== "leads_all");
+  h += `<div class="step-field"><label>What can they open?</label>` + keys.map(([k, v]) =>
+    `<label class="ev-check-card" style="margin-bottom:6px;"><input type="checkbox" ${(d.perms || {})[k] ? "checked" : ""} onchange="orgPerm('${id}','${k}',this.checked)"><span><b>${esc(v.label)}</b><span class="ev-hint">${esc(v.hint)}</span></span></label>`).join("") + `</div>`;
+  orgEl("org-insp-body").innerHTML = h;
+  orgEl("org-insp").classList.add("open");
 }
 
 document.querySelectorAll('.modal-overlay').forEach(overlay => {

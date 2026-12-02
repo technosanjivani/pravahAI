@@ -55,6 +55,11 @@ from adminresend import (                                  # our own official Re
 import requests
 
 from scraper import scrape_website, normalize_website_for_dedupe
+from modules.attendance import register_attendance      # 🕘 Attendance module
+from modules.hierarchy import (                          # 🏢 Team hierarchy module
+    register_hierarchy, start_hierarchy_workers, visible_member_ids,
+    hierarchy_pick_assignee, ORG_TYPES,
+)
 
 import cloudinary
 import cloudinary.uploader
@@ -1593,6 +1598,20 @@ def is_owner():
     return session.get("role") == "owner"
 
 
+def apply_member_scope(query):
+    """Owner: unchanged. Team member: only leads allowed by their hierarchy box (own / team / all)."""
+    if is_owner():
+        return query
+    ids = visible_member_ids(db, current_user_id(), current_actor_id())
+    if ids is not None:
+        query["assigned_to"] = {"$in": ids}
+    return query
+
+
+def _member_lead_ids():
+    return [str(l["_id"]) for l in leads_col.find(_leads_scope_query(), {"_id": 1})]
+
+
 # ----------------------------------
 # TEAM PERMISSIONS — the owner decides what each team member can open
 # ----------------------------------
@@ -1601,6 +1620,8 @@ from flask import g as _flask_g
 TEAM_PERMISSION_KEYS = {
     "leads":       {"label": "Leads",          "hint": "See and work the leads assigned to them (call, WhatsApp, update status)"},
     "leads_all":   {"label": "All leads",      "hint": "See EVERY lead in the account, not only the ones assigned to them"},
+    "leads_assign":{"label": "Assign leads",   "hint": "Give leads to people inside their own team"},
+    "hr":          {"label": "HR",             "hint": "View team attendance, work and deal data"},
     "leads_data":  {"label": "Import / export","hint": "Import, export, scrape emails and clean up duplicate leads"},
     "dialer":      {"label": "Dialer",         "hint": "Call leads from the browser dialer"},
     "eva":         {"label": "Eva",            "hint": "Agents, IVR, voice clones, test calls and web widgets"},
@@ -1613,7 +1634,7 @@ TEAM_PERMISSION_KEYS = {
 TEAM_ROLE_PRESETS = {
     "sales":   {"label": "Sales Executive", "permissions": {"leads": True, "dialer": True, "meetings": True}},
     "caller":  {"label": "Telecaller",      "permissions": {"leads": True, "dialer": True}},
-    "manager": {"label": "Manager",         "permissions": {"leads": True, "leads_all": True, "leads_data": True, "dialer": True, "eva": True,
+    "manager": {"label": "Manager",         "permissions": {"leads": True, "leads_assign": True, "leads_all": True, "leads_data": True, "dialer": True, "eva": True,
                                                             "campaigns": True, "meetings": True, "site_visits": True, "inventory": True}},
     "viewer":  {"label": "Viewer",          "permissions": {"leads": True}},
     "custom":  {"label": "Custom — choose below", "permissions": {}},
@@ -1637,7 +1658,7 @@ ROUTE_PERMISSIONS = {
     "/api/site-visits": "site_visits", "/api/inventory": "inventory",
     "/api/integrations": "settings", "/api/meta-api/templates": ("campaigns", "settings"), "/api/whatsapp-bot": "settings", "/api/wirebase-api": "settings",
     "/api/caller-ids": "settings", "/api/voicelink": "settings", "/api/voip": "settings",
-    "/api/team": None, "/api/developer": None, "/api/outbound-webhook": None,
+    "/api/team": None, "/api/hierarchy": None, "/api/developer": None, "/api/outbound-webhook": None, "/api/wa-api": None,
     "/api/payments": None, "/api/plans": None, "/api/account": None,
 }
 _ROUTE_PREFIXES = sorted(ROUTE_PERMISSIONS, key=len, reverse=True)   # longest prefix wins
@@ -3213,6 +3234,9 @@ def assign_round_robin(owner_id: str):
     owner = users_col.find_one({"_id": ObjectId(owner_id)})
     if owner and owner.get("assignment_mode") == "manual":
         return None
+    configured, picked = hierarchy_pick_assignee(db, owner_id)   # 🏢 boxes marked "receives new leads"
+    if configured:
+        return picked
     members = [m for m in teams_col.find({"owner_id": owner_id, "status": "active"}).sort("created_at", 1)
                if m.get("receive_leads", True) and member_effective_perms(m).get("leads")]
     if not members:
@@ -4243,6 +4267,9 @@ def api_signup_account():
     email    = (data.get("email") or "").strip().lower()
     phone    = (data.get("phone") or "").strip()
     password = data.get("password") or ""
+    org_type = (data.get("org_type") or "").strip()
+    if org_type and org_type not in ORG_TYPES:
+        return jsonify({"error": "Invalid organization type"}), 400
 
     if not username or len(username) < 3:
         return jsonify({"error": "Username must be at least 3 characters"}), 400
@@ -4283,7 +4310,8 @@ def api_signup_account():
         "webhook_token": generate_webhook_token(),
         "wirebase_webhook_token": generate_webhook_token(),
         "team_rr_index": 0,
-        "category": "",
+        "org_type": org_type,
+        "category": "real_estate" if org_type else "",
         "onboarding_complete": False,
         "created_at": datetime.utcnow(),
         "last_login": datetime.utcnow(),
@@ -4371,6 +4399,12 @@ def api_signup_profile():
         "address":              (data.get("address") or "").strip(),
         "onboarding_complete":  True,
     }
+    org_type = (data.get("org_type") or "").strip()
+    if org_type:
+        if org_type not in ORG_TYPES:
+            return jsonify({"error": "Invalid organization type"}), 400
+        update["org_type"] = org_type
+        update["category"] = "real_estate"
     users_col.update_one({"_id": ObjectId(current_user_id())}, {"$set": update})
     return jsonify({"success": True})
 
@@ -6157,8 +6191,7 @@ def api_dialer_start():
             q = {"_id": ObjectId(lead_id), "owner_id": owner_id}
         except InvalidId:
             return jsonify({"error": "Invalid lead id"}), 400
-        if not is_owner():
-            q["assigned_to"] = current_actor_id()
+        apply_member_scope(q)
         lead = leads_col.find_one(q)
         if not lead:
             return jsonify({"error": "Lead not found"}), 404
@@ -6257,6 +6290,8 @@ def api_me():
         "business_name": user.get("business_name", ""),
         "username": user.get("username", ""),
         "category": user.get("category", ""),
+        "org_type": user.get("org_type", ""),
+        "org_label": ORG_TYPES.get(user.get("org_type", ""), ""),
         "permissions": current_permissions(),
         "role_name": "Owner" if session.get("role") == "owner" else ((_current_member() or {}).get("role_name") or "Team Member"),
     })
@@ -6269,10 +6304,7 @@ def api_me():
 def _leads_scope_query():
     """Owners see every lead in the account; team members only see leads
     that have been assigned to them (e.g. via round-robin on reply)."""
-    query = {"owner_id": current_user_id()}
-    if not is_owner():
-        query["assigned_to"] = current_actor_id()
-    return query
+    return apply_member_scope({"owner_id": current_user_id()})
 
 # ==================================================================
 # IN-APP NOTIFICATIONS (bell icon + red number)
@@ -6538,8 +6570,7 @@ def api_update_lead_status(lead_id):
     if status not in LEAD_STATUSES:
         return jsonify({"error": "status must be pending, cold, warm, or hot"}), 400
     query = {"_id": oid, "owner_id": current_user_id()}
-    if not is_owner():
-        query["assigned_to"] = current_actor_id()
+    apply_member_scope(query)
     existing = leads_col.find_one(query)
     if not existing:
         return jsonify({"error": "Lead not found"}), 404
@@ -6568,8 +6599,7 @@ def api_update_lead_segment(lead_id):
         except InvalidId:
             return jsonify({"error": "Invalid segment id"}), 400
     query = {"_id": oid, "owner_id": current_user_id()}
-    if not is_owner():
-        query["assigned_to"] = current_actor_id()
+    apply_member_scope(query)
     result = leads_col.update_one(query, {"$set": {"segment_id": segment_id, "updated_at": datetime.utcnow()}})
     if result.matched_count == 0:
         return jsonify({"error": "Lead not found"}), 404
@@ -6726,8 +6756,7 @@ def api_toggle_lead_ai(lead_id):
         return jsonify({"error": "ai_disabled (true/false) is required"}), 400
     ai_disabled = bool(data.get("ai_disabled"))
     query = {"_id": oid, "owner_id": current_user_id()}
-    if not is_owner():
-        query["assigned_to"] = current_actor_id()
+    apply_member_scope(query)
     result = leads_col.update_one(query, {"$set": {"ai_disabled": ai_disabled, "updated_at": datetime.utcnow()}})
     if result.matched_count == 0:
         return jsonify({"error": "Lead not found"}), 404
@@ -7173,8 +7202,7 @@ def api_lead_messages(lead_id):
     try: oid = ObjectId(lead_id)
     except InvalidId: return jsonify({"error": "Invalid lead id"}), 400
     query = {"_id": oid, "owner_id": current_user_id()}
-    if not is_owner():
-        query["assigned_to"] = current_actor_id()
+    apply_member_scope(query)
     lead = leads_col.find_one(query)
     if not lead: return jsonify({"error": "Lead not found"}), 404
     msgs = list(messages_col.find({"owner_id": current_user_id(), "lead_id": lead_id}).sort("created_at", 1))
@@ -7412,8 +7440,7 @@ def api_send_manual_whatsapp(lead_id):
     except InvalidId: return jsonify({"error": "Invalid lead id"}), 400
 
     query = {"_id": oid, "owner_id": current_user_id()}
-    if not is_owner():
-        query["assigned_to"] = current_actor_id()
+    apply_member_scope(query)
     lead = leads_col.find_one(query)
     if not lead: return jsonify({"error": "Lead not found"}), 404
     if not lead.get("phone"):
@@ -8247,6 +8274,8 @@ def api_list_meetings():
     if status in MEETING_STATUSES:
         query["status"] = status
 
+    if not is_owner():
+        query["lead_id"] = {"$in": _member_lead_ids()}
     meetings = list(meetings_col.find(query).sort("scheduled_at", 1))
     return jsonify({"meetings": [serialize_meeting(m) for m in meetings]})
 
@@ -9499,9 +9528,34 @@ def api_update_team_member(member_id):
 @app.route("/api/leads/<lead_id>/assign", methods=["PATCH"])
 @login_required
 def api_assign_lead(lead_id):
-    """Owner assigns (or un-assigns) a lead to a team member by hand."""
+    """Owner assigns any lead. A member with 'Assign leads' can only move leads inside their own team."""
+    scope = None
     if session.get("role") != "owner":
-        return jsonify({"error": "Only the account owner can assign leads"}), 403
+        if not current_permissions().get("leads_assign"):
+            return jsonify({"error": "You don't have permission to assign leads"}), 403
+        scope = visible_member_ids(db, current_user_id(), current_actor_id())
+    try: oid = ObjectId(lead_id)
+    except InvalidId: return jsonify({"error": "Invalid lead id"}), 400
+    data = request.get_json(silent=True) or {}
+    member_id = (data.get("assigned_to") or "").strip()
+    if member_id:
+        try:
+            ok = teams_col.find_one({"_id": ObjectId(member_id), "owner_id": current_user_id()})
+        except InvalidId:
+            ok = None
+        if not ok:
+            return jsonify({"error": "Team member not found"}), 400
+        if scope is not None and member_id not in scope:
+            return jsonify({"error": "That person is outside your team"}), 403
+    lead_q = {"_id": oid, "owner_id": current_user_id()}
+    if scope is not None:
+        lead_q["assigned_to"] = {"$in": scope}
+    now = datetime.utcnow()
+    res = leads_col.update_one(lead_q, {"$set": {"assigned_to": member_id or None, "updated_at": now,
+                                                 "assigned_at": now, "sla_member": member_id or None}})
+    if res.matched_count == 0:
+        return jsonify({"error": "Lead not found"}), 404
+    return jsonify({"updated": True, "assigned_to": member_id or None})
     try: oid = ObjectId(lead_id)
     except InvalidId: return jsonify({"error": "Invalid lead id"}), 400
     data = request.get_json(silent=True) or {}
@@ -9902,6 +9956,7 @@ def api_admin_delete_user(user_id):
     db["pravah-call-campaigns"].delete_many({"owner_id": owner_id})
     db["pravah-calls"].delete_many({"owner_id": owner_id})
     db["pravah-widget-sessions"].delete_many({"owner_id": owner_id})
+    db["pravah-attendance"].delete_many({"owner_id": owner_id})
 
     users_col.delete_one({"_id": oid})
     return jsonify({"deleted": True})
@@ -12465,6 +12520,388 @@ def api_meta_es_send_test():
     return jsonify({"sent": True, "message_id": res.get("message_id", "")})
 
 
+# ==================================================================
+# WHATSAPP API FOR DEVELOPERS  (Meta Embedded Signup / Coexistence number)
+#   Base URL : /api/wa/v1
+#   Send     : POST /api/wa/v1/<phone_number_id>/messages
+#   Auth     : X-API-Key: wak_live_...   (or Authorization: Bearer ...)
+#   Webhook  : every incoming message is POSTed (signed) to the customer's URL
+# ==================================================================
+WA_API_KEY_PREFIX = "wak_live_"
+WA_API_MEDIA_TYPES = ("image", "video", "audio", "document")
+wa_api_seen_col = db["pravah-wa-api-seen"]          # de-duplicates Meta's webhook retries (separate from the bot's own dedupe)
+try:
+    users_col.create_index("wa_api_key_hash", unique=True, sparse=True)
+    wa_api_seen_col.create_index("wamid", unique=True)
+    wa_api_seen_col.create_index("created_at", expireAfterSeconds=172800)
+except Exception:
+    pass
+
+
+def _wa_api_cfg(user):
+    return (user or {}).get("wa_api") or {}
+
+
+def wa_api_key_required(view):
+    """Authenticates a public WhatsApp-API call by API key and hands over the owner + Embedded Signup creds."""
+    @wraps(view)
+    def wrapped(*args, **kwargs):
+        key = _extract_api_key()
+        if not key:
+            return jsonify({"error": "Missing API key. Send it in the X-API-Key header."}), 401
+        owner = users_col.find_one({"wa_api_key_hash": _hash_api_key(key), "type": "user"})
+        if not owner or owner.get("status", "active") != "active":
+            return jsonify({"error": "Invalid API key"}), 401
+        status = get_plan_status(owner)
+        if not status["active"]:
+            return jsonify({"error": "Your plan is inactive or expired. Recharge to keep using the API.", "plan_blocked": True}), 402
+        if not status["feature_flags"].get("api_access", True):
+            return jsonify({"error": "Your current plan does not include API Access. Upgrade your plan to unlock it.", "plan_blocked": True}), 402
+        creds = meta_es_creds(owner)
+        if not creds:
+            return jsonify({"error": "WhatsApp is not connected on this account (Settings → Meta Embedded Signup)."}), 409
+        users_col.update_one({"_id": owner["_id"]}, {"$set": {"wa_api.last_used_at": datetime.utcnow()}})
+        return view(*args, owner=owner, creds=creds, **kwargs)
+    return wrapped
+
+
+def _wa_api_info(user):
+    cfg, es = _wa_api_cfg(user), (user.get("meta_es") or {})
+    status = get_plan_status(user)
+    iso = lambda v: v.isoformat() if v else None
+    return {
+        "connected": bool(es.get("meta_access_token")),
+        "phone_number_id": es.get("meta_phone_number_id", ""),
+        "display_phone": es.get("display_phone", ""),
+        "verified_name": es.get("verified_name", ""),
+        "base_url": public_https_url("/api/wa/v1"),
+        "feature_enabled": bool(status["active"] and status["feature_flags"].get("api_access", True)),
+        "has_key": bool(user.get("wa_api_key_hash")),
+        "key_prefix": cfg.get("key_prefix", ""),
+        "key_created_at": iso(cfg.get("key_created_at")),
+        "last_used_at": iso(cfg.get("last_used_at")),
+        "webhook_url": cfg.get("webhook_url", ""),
+        "webhook_enabled": bool(cfg.get("webhook_enabled")),
+        "webhook_secret": cfg.get("webhook_secret", ""),
+        "webhook_last_at": iso(cfg.get("webhook_last_at")),
+        "webhook_last_status": cfg.get("webhook_last_status", ""),
+        "webhook_last_http": cfg.get("webhook_last_http"),
+        "webhook_last_error": cfg.get("webhook_last_error", ""),
+    }
+
+
+# ---------- dashboard (owner) endpoints ----------
+@app.route("/api/wa-api", methods=["GET"])
+@login_required
+@owner_required
+def api_wa_api_get():
+    user = users_col.find_one({"_id": ObjectId(current_user_id())})
+    if not user:
+        return jsonify({"error": "User not found"}), 404
+    return jsonify(_wa_api_info(user))
+
+
+@app.route("/api/wa-api/key", methods=["POST"])
+@login_required
+@owner_required
+@require_feature("api_access")
+@limiter.limit("10 per hour")
+def api_wa_api_generate_key():
+    """Creates (or replaces) the WhatsApp API key. Only the hash is stored, so the key is shown ONCE."""
+    user = users_col.find_one({"_id": ObjectId(current_user_id())})
+    if not user:
+        return jsonify({"error": "User not found"}), 404
+    if not meta_es_creds(user):
+        return jsonify({"error": "Connect your WhatsApp number with Meta Embedded Signup first."}), 400
+    key = WA_API_KEY_PREFIX + secrets.token_urlsafe(32)
+    sets = {"wa_api_key_hash": _hash_api_key(key), "wa_api.key_prefix": key[:15], "wa_api.key_created_at": datetime.utcnow()}
+    if not _wa_api_cfg(user).get("webhook_secret"):
+        sets["wa_api.webhook_secret"] = "whsec_" + secrets.token_urlsafe(24)
+    users_col.update_one({"_id": user["_id"]}, {"$set": sets, "$unset": {"wa_api.last_used_at": ""}})
+    return jsonify({"api_key": key, "key_prefix": key[:15]}), 201
+
+
+@app.route("/api/wa-api/key", methods=["DELETE"])
+@login_required
+@owner_required
+def api_wa_api_revoke_key():
+    users_col.update_one({"_id": ObjectId(current_user_id())}, {"$unset": {
+        "wa_api_key_hash": "", "wa_api.key_prefix": "", "wa_api.key_created_at": "", "wa_api.last_used_at": ""}})
+    return jsonify({"revoked": True})
+
+
+@app.route("/api/wa-api/webhook", methods=["POST"])
+@login_required
+@owner_required
+def api_wa_api_save_webhook():
+    data = request.get_json(silent=True) or {}
+    user = users_col.find_one({"_id": ObjectId(current_user_id())})
+    if not user:
+        return jsonify({"error": "User not found"}), 404
+    url = (data.get("url") or "").strip()
+    enabled = bool(data.get("enabled"))
+    if url and not _is_public_http_url(url):
+        return jsonify({"error": "Webhook URL must be a public http(s) URL"}), 400
+    if enabled and not url:
+        return jsonify({"error": "Enter your webhook URL before enabling"}), 400
+    secret = _wa_api_cfg(user).get("webhook_secret", "")
+    if data.get("regenerate_secret") or not secret:
+        secret = "whsec_" + secrets.token_urlsafe(24)
+    users_col.update_one({"_id": user["_id"]}, {"$set": {
+        "wa_api.webhook_url": url, "wa_api.webhook_enabled": enabled, "wa_api.webhook_secret": secret}})
+    return jsonify({"saved": True})
+
+
+@app.route("/api/wa-api/webhook/test", methods=["POST"])
+@login_required
+@owner_required
+@limiter.limit("20 per hour")
+def api_wa_api_test_webhook():
+    user = users_col.find_one({"_id": ObjectId(current_user_id())})
+    cfg = _wa_api_cfg(user)
+    if not cfg.get("webhook_url"):
+        return jsonify({"error": "Save your webhook URL first"}), 400
+    es = user.get("meta_es") or {}
+    now = datetime.utcnow().isoformat() + "Z"
+    event = {
+        "event": "message.received", "event_id": "wamid.TEST", "test": True, "created_at": now,
+        "phone_number_id": es.get("meta_phone_number_id", ""), "display_phone_number": es.get("display_phone", ""),
+        "from": "919876543210", "contact_name": "Test Customer",
+        "message": {"id": "wamid.TEST", "type": "text", "timestamp": now, "text": "Hello, this is a test message from PravaahAI"},
+        "raw": {},
+    }
+    ok, code, err = _wa_api_deliver(str(user["_id"]), cfg, event, attempts=(0,))
+    if not ok:
+        return jsonify({"error": f"Your server answered {code}: {err}" if code else f"Could not reach your URL: {err}"}), 400
+    return jsonify({"success": True, "http": code})
+
+
+# ---------- webhook delivery (incoming WhatsApp message -> customer's URL) ----------
+def _wa_api_message_obj(m, base_url):
+    t = m.get("type", "")
+    try:
+        ts = datetime.utcfromtimestamp(int(m.get("timestamp"))).isoformat() + "Z"
+    except (TypeError, ValueError):
+        ts = None
+    out = {"id": m.get("id", ""), "type": t, "timestamp": ts, "text": _meta_message_text(m)}
+    if t in ("image", "video", "audio", "document", "sticker"):
+        md = m.get(t) or {}
+        mid = md.get("id", "")
+        out["media"] = {
+            "id": mid, "mime_type": md.get("mime_type", ""), "sha256": md.get("sha256", ""),
+            "caption": md.get("caption", ""), "filename": md.get("filename", ""),
+            "download_url": f"{base_url}/api/wa/v1/media/{mid}" if (mid and base_url) else "",
+        }
+    elif t == "location":
+        out["location"] = m.get("location") or {}
+    elif t == "contacts":
+        out["contacts"] = m.get("contacts") or []
+    elif t == "interactive":
+        i = m.get("interactive") or {}
+        r = i.get("button_reply") or i.get("list_reply") or {}
+        out["reply"] = {"id": r.get("id", ""), "title": r.get("title", "")}
+    elif t == "button":
+        b = m.get("button") or {}
+        out["reply"] = {"id": b.get("payload", ""), "title": b.get("text", "")}
+    ctx = m.get("context") or {}
+    if ctx.get("id"):
+        out["reply_to"] = ctx["id"]
+    return out
+
+
+def _wa_api_deliver(owner_id, cfg, event, attempts=(0, 2, 8)):
+    """POSTs one signed event to the customer's webhook. Returns (ok, http_status, error)."""
+    raw = json.dumps(event, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+    ts = str(int(time.time()))
+    headers = {
+        "Content-Type": "application/json", "User-Agent": "PravaahAI-Webhook/1.0",
+        "X-PravaahAI-Event": event.get("event", ""), "X-PravaahAI-Timestamp": ts,
+    }
+    if cfg.get("webhook_secret"):
+        sig = hmac.new(cfg["webhook_secret"].encode(), ts.encode() + b"." + raw, hashlib.sha256).hexdigest()
+        headers["X-PravaahAI-Signature"] = "sha256=" + sig
+    ok, code, err = False, None, ""
+    for wait in attempts:
+        if wait:
+            time.sleep(wait)
+        try:
+            r = requests.post(cfg["webhook_url"], data=raw, headers=headers, timeout=10)
+            code = r.status_code
+            if 200 <= code < 300:
+                ok, err = True, ""
+                break
+            err = (r.text or f"HTTP {code}")[:200]
+            if code < 500 and code != 429:
+                break          # client error -> retrying won't help
+        except Exception as e:
+            err = str(e)[:200]
+    try:
+        users_col.update_one({"_id": ObjectId(owner_id)}, {"$set": {
+            "wa_api.webhook_last_at": datetime.utcnow(), "wa_api.webhook_last_status": "ok" if ok else "error",
+            "wa_api.webhook_last_http": code, "wa_api.webhook_last_error": err}})
+    except Exception:
+        pass
+    return ok, code, err
+
+
+def wa_api_forward_messages(owner_id, value, base_url):
+    """Background: forwards every incoming message of this Meta 'messages' change to the owner's webhook."""
+    try:
+        owner = users_col.find_one({"_id": ObjectId(owner_id)}, {"wa_api": 1})
+        cfg = _wa_api_cfg(owner)
+        if not (owner and cfg.get("webhook_enabled") and (cfg.get("webhook_url") or "").strip()):
+            return
+        meta = value.get("metadata") or {}
+        names = {c.get("wa_id"): (c.get("profile") or {}).get("name", "") for c in (value.get("contacts") or [])}
+        for m in (value.get("messages") or []):
+            wamid = m.get("id", "")
+            if wamid:
+                try:
+                    wa_api_seen_col.insert_one({"wamid": wamid, "created_at": datetime.utcnow()})
+                except Exception:
+                    continue           # Meta retried this message - already forwarded
+            frm = (m.get("from") or "").strip()
+            event = {
+                "event": "message.received", "event_id": wamid,
+                "created_at": datetime.utcnow().isoformat() + "Z",
+                "phone_number_id": meta.get("phone_number_id", ""),
+                "display_phone_number": meta.get("display_phone_number", ""),
+                "from": frm, "contact_name": names.get(frm, ""),
+                "message": _wa_api_message_obj(m, base_url),
+                "raw": m,
+            }
+            _wa_api_deliver(owner_id, cfg, event)
+    except Exception as e:
+        log("WA-API", f"owner {owner_id}: webhook forward failed — {e}")
+
+
+# ---------- public API (API key) ----------
+@app.route("/api/wa/v1/<phone_number_id>/messages", methods=["POST"])
+@limiter.limit(os.getenv("RATELIMIT_WA_API", "120 per minute"))
+@wa_api_key_required
+def api_wa_public_send(owner, creds, phone_number_id):
+    """Send text / image / video / audio / document / template from the connected WhatsApp number.
+    Body (JSON): to, type (text|image|video|audio|document|template) + fields of that type."""
+    if str(phone_number_id) != str(creds.get("meta_phone_number_id", "")):
+        return jsonify({"error": "Unknown phone_number_id for this API key"}), 404
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return jsonify({"error": "Send a JSON object with Content-Type: application/json"}), 400
+    to = re.sub(r"\D", "", str(data.get("to") or ""))
+    if len(to) < 8:
+        return jsonify({"error": "'to' must be the customer's number with country code, e.g. 919876543210"}), 400
+    mtype = (str(data.get("type") or "text")).strip().lower()
+    owner_id = str(owner["_id"])
+    preview, media_fields = "", {}
+
+    if mtype == "template":
+        t = data.get("template")
+        t = {"name": t} if isinstance(t, str) else (t if isinstance(t, dict) else {})
+        g = lambda k: t.get(k, data.get(k))
+        tpl = {
+            "name": str(t.get("name") or "").strip(),
+            "language": str(g("language") or "en_US").strip(),
+            "header_type": "text" if g("header_text") else "",
+            "header_var": str(g("header_text") or "").strip(),
+            "header_url": str(g("header_url") or "").strip(),
+            "body_vars": [str(x) for x in (g("body_vars") or [])],
+            "button_var": str(g("button_var") or "").strip(),
+        }
+        if not tpl["name"]:
+            return jsonify({"error": "template name is required"}), 400
+        res = meta_send_template(creds, to, tpl, {})
+        preview = res.get("preview", "") or f"[Template: {tpl['name']}]"
+    else:
+        base = {"messaging_product": "whatsapp", "recipient_type": "individual", "to": to}
+        if mtype == "text":
+            body = data.get("message")
+            if body is None:
+                src = data.get("text")
+                body = src.get("body") if isinstance(src, dict) else src
+            body = str(body or "").strip()
+            if not body:
+                return jsonify({"error": "message is required for type 'text'"}), 400
+            base.update(type="text", text={"preview_url": bool(data.get("preview_url", True)), "body": body[:4096]})
+            preview = body
+        elif mtype in WA_API_MEDIA_TYPES:
+            src = data.get(mtype) if isinstance(data.get(mtype), dict) else {}
+            url = str(data.get("url") or src.get("link") or "").strip()
+            if not url.startswith("https://"):
+                return jsonify({"error": "url must be a public https link to the file"}), 400
+            obj = {"link": url}
+            cap = str(data.get("caption") or src.get("caption") or "").strip()
+            if cap and mtype != "audio":
+                obj["caption"] = cap[:1024]
+            fn = str(data.get("filename") or src.get("filename") or "").strip()
+            if mtype == "document" and fn:
+                obj["filename"] = fn[:100]
+            base.update(type=mtype, **{mtype: obj})
+            preview = cap or f"[{mtype.capitalize()}]"
+            media_fields = {"media_url": url, "media_type": mtype, "media_name": fn, "caption": cap}
+        else:
+            return jsonify({"error": "type must be text, image, video, audio, document or template"}), 400
+        res = meta_send_payload(creds, base)
+
+    if not res.get("success"):
+        err = res.get("error", "Send failed")
+        raw = res.get("raw")
+        return jsonify({
+            "success": False, "error": err,
+            "meta_error": (raw or {}).get("error") if isinstance(raw, dict) else None,
+        }), (409 if "24-hour window" in err else 400)
+
+    wamid = res.get("message_id", "")
+    try:   # show it in the WhatsApp Inbox when the number is already one of your leads
+        lead = _find_lead_by_phone_fast(owner_id, to)
+        if lead:
+            messages_col.insert_one({
+                "owner_id": owner_id, "lead_id": str(lead["_id"]), "direction": "out", "channel": "meta",
+                "text": preview, "api": True, "created_at": datetime.utcnow(), **media_fields})
+            trim_message_history(owner_id, str(lead["_id"]), keep=10)
+    except Exception as e:
+        log("WA-API", f"inbox log failed: {e}")
+    return jsonify({"success": True, "message_id": wamid, "to": to, "type": mtype, "messages": [{"id": wamid}]})
+
+
+@app.route("/api/wa/v1/<phone_number_id>/templates", methods=["GET"])
+@limiter.limit(os.getenv("RATELIMIT_WA_API", "120 per minute"))
+@wa_api_key_required
+def api_wa_public_templates(owner, creds, phone_number_id):
+    """Your synced templates. Default = APPROVED only; add ?status=all for everything."""
+    if str(phone_number_id) != str(creds.get("meta_phone_number_id", "")):
+        return jsonify({"error": "Unknown phone_number_id for this API key"}), 404
+    show_all = request.args.get("status", "").lower() == "all"
+    rows = [t for t in (creds.get("meta_templates") or []) if show_all or (t.get("status") or "").upper() == "APPROVED"]
+    return jsonify({"templates": [{
+        "name": t.get("name", ""), "language": t.get("language", ""), "category": t.get("category", ""),
+        "status": t.get("status", ""), "header_format": t.get("header_format", ""),
+        "body_text": t.get("body_text", ""), "body_var_count": t.get("body_var_count", 0),
+        "has_button_variable": bool(t.get("button_var")),
+    } for t in rows]})
+
+
+@app.route("/api/wa/v1/media/<media_id>", methods=["GET"])
+@limiter.limit(os.getenv("RATELIMIT_WA_API", "120 per minute"))
+@wa_api_key_required
+def api_wa_public_media(owner, creds, media_id):
+    """Downloads a media file a customer sent you (use media.id / media.download_url from the webhook)."""
+    if not re.fullmatch(r"\d{5,30}", media_id or ""):
+        return jsonify({"error": "Invalid media id"}), 400
+    info = meta_call(creds, "GET", media_id)
+    if not info.get("success"):
+        return jsonify({"error": info.get("error", "Media not found")}), 404
+    d = info.get("data") or {}
+    url = d.get("url", "")
+    if not url.startswith("https://"):
+        return jsonify({"error": "Media is not available"}), 404
+    try:
+        r = requests.get(url, headers={"Authorization": f"Bearer {creds.get('meta_access_token', '')}"}, timeout=60)
+        r.raise_for_status()
+    except Exception as e:
+        return jsonify({"error": f"Could not download the media: {e}"}), 502
+    return Response(r.content, mimetype=d.get("mime_type") or r.headers.get("Content-Type") or "application/octet-stream")
+
+
 # ---------- ONE app-level webhook for ALL Embedded Signup customers ----------
 @app.route("/webhook/meta-app", methods=["GET", "POST"])
 @limiter.exempt
@@ -12510,6 +12947,11 @@ def meta_app_webhook():
             u = owners[key]
             if not u:
                 continue
+            if ch.get("field") == "messages" and (ch.get("value") or {}).get("messages"):
+                # 🔌 WhatsApp API webhook: push every incoming message to the customer's own URL
+                threading.Thread(target=wa_api_forward_messages,
+                                 args=(str(u["_id"]), ch.get("value") or {}, public_https_url("")),
+                                 daemon=True, name="WaApiForward").start()
             if ch.get("field") == "messages" and _raw_wa_provider(u) != "meta_es":
                 continue          # Embedded Signup is connected but not the active sender -> don't auto-reply
             per_owner.setdefault(str(u["_id"]), []).append({"id": waba, "changes": [ch]})
@@ -16065,6 +16507,8 @@ def init_eva(app, db, users_col, leads_col):
         query = {"owner_id": current_user_id()}
         if campaign_id:
             query["campaign_id"] = campaign_id
+        if not is_owner():
+            query["lead_id"] = {"$in": _member_lead_ids()}
         return jsonify({"calls": [serialize_call(c) for c in calls_col.find(query).sort("created_at", -1).limit(300)]})
  
     @app.route("/api/calls/<call_id>", methods=["GET"])
@@ -16677,7 +17121,10 @@ if RUN_WORKERS:
     threading.Thread(target=_campaigns_watchdog, daemon=True, name="PravaahCampaignWatchdog").start()
 
 init_eva(app, db, users_col, leads_col)
+register_attendance(app, db, login_required, current_user_id, current_actor_id)   # 🕘 Attendance routes (modules/attendance.py)
+register_hierarchy(app, db, login_required, owner_required, current_user_id, current_actor_id, clean_member_permissions)
 if RUN_WORKERS:
+    start_hierarchy_workers(db, lambda owner_id, title, body: send_push_notification(owner_id, title, body, url="/dashboard", tag="pravaah-sla"))
     recover_pending_call_summaries()
 if __name__ == "__main__":
     app.run(host="0.0.0.0", port=int(os.getenv("PORT", 6875)), debug=FLASK_DEBUG)
