@@ -118,6 +118,7 @@ svg.i { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-widt
 .nav-in { height: var(--nav-h); display: flex; align-items: center; justify-content: space-between; gap: 16px; }
 .logo { display: inline-flex; align-items: center; gap: 10px; text-decoration: none; }
 .logo-mark { width: 36px; height: 36px; border-radius: 10px; background: var(--accent-grad); display: grid; place-items: center; color: #fff; box-shadow: var(--shadow-sm); }
+.logo-mark img { width: 20px; height: 20px; }
 .logo-text { display: flex; flex-direction: column; line-height: 1.15; }
 .logo-text b { color: var(--text-h); font-size: 17px; letter-spacing: -.01em; }
 .logo-text small { font-size: 11.5px; color: var(--text-b2); font-weight: 500; }
@@ -670,7 +671,7 @@ footer { background: var(--bg-surface); border-top: 1px solid var(--border); pad
     <div class="foot">
       <div>
         <a class="logo" href="#top" aria-label="Pravah Connect">
-          <span class="logo-mark"><svg class="i" aria-hidden="true"><use href="#i-chat"/></svg></span>
+          <span class="logo-mark"><img src="{{ url_for('static', filename='img/PravaahAI-logo.png') }}" alt="PravaahAI Logo"></svg></span>
           <span class="logo-text"><b>Pravah Connect</b><small>A product by PravahAI</small></span>
         </a>
         <p class="by">A product by PravahAI.</p>
