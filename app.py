@@ -921,6 +921,9 @@ BUILTIN_PLAN_FEATURES = [   # (key, label, description, included when a plan doe
     ("voice_clone",          "Voice Cloning", "Clone own voice for agents & IVR (count = 'Cloned voices' limit)", False),
     ("dialer",               "Browser Dialer", "Call leads from the dashboard", True),
     ("lead_scrape",          "Website Email Scraper", "", True),
+    ("wa_automation",        "WhatsApp Automation (Flows)", "Canvas flow builder for WhatsApp auto-replies", True),
+    ("hierarchy",            "Team Hierarchy", "Org boxes, lead routing and SLA", True),
+    ("attendance",           "Attendance", "Team attendance tracking", True),
 ]
 BUILTIN_PLAN_LIMITS = [     # (key, label, description)
     ("lead_limit",         "Leads", "0 = unlimited"),
@@ -1715,6 +1718,9 @@ from flask import g as _flask_g
 TEAM_PERMISSION_KEYS = {
     "leads":       {"label": "Leads",          "hint": "See and work the leads assigned to them (call, WhatsApp, update status)"},
     "leads_all":   {"label": "All leads",      "hint": "See EVERY lead in the account, not only the ones assigned to them"},
+    "inbox":       {"label": "WhatsApp Inbox", "hint": "Open the WhatsApp Inbox and reply to chats (also turns on Leads)"},
+    "wa_automation":{"label": "WA Automation", "hint": "Build and manage WhatsApp automation flows"},
+    "hierarchy":   {"label": "Team Hierarchy", "hint": "View the hierarchy chart (view only, only the owner can change it)"},
     "leads_assign":{"label": "Assign leads",   "hint": "Give leads to people inside their own team"},
     "hr":          {"label": "HR",             "hint": "View team attendance, work and deal data"},
     "leads_data":  {"label": "Import / export","hint": "Import, export, scrape emails and clean up duplicate leads"},
@@ -1727,14 +1733,14 @@ TEAM_PERMISSION_KEYS = {
     "settings":    {"label": "Settings",       "hint": "WhatsApp, calling and email connections"},
 }
 TEAM_ROLE_PRESETS = {
-    "sales":   {"label": "Sales Executive", "permissions": {"leads": True, "dialer": True, "meetings": True}},
-    "caller":  {"label": "Telecaller",      "permissions": {"leads": True, "dialer": True}},
-    "manager": {"label": "Manager",         "permissions": {"leads": True, "leads_assign": True, "leads_all": True, "leads_data": True, "dialer": True, "eva": True,
-                                                            "campaigns": True, "meetings": True, "site_visits": True, "inventory": True}},
-    "viewer":  {"label": "Viewer",          "permissions": {"leads": True}},
+    "sales":   {"label": "Sales Executive", "permissions": {"leads": True, "inbox": True, "dialer": True, "meetings": True}},
+    "caller":  {"label": "Telecaller",      "permissions": {"leads": True, "inbox": True, "dialer": True}},
+    "manager": {"label": "Manager",         "permissions": {"leads": True, "inbox": True, "leads_assign": True, "leads_all": True, "leads_data": True, "dialer": True, "eva": True,
+                                                            "campaigns": True, "wa_automation": True, "meetings": True, "site_visits": True, "inventory": True}},
+    "viewer":  {"label": "Viewer",          "permissions": {"leads": True, "inbox": True}},
     "custom":  {"label": "Custom — choose below", "permissions": {}},
 }
-LEGACY_MEMBER_PERMS = {"leads": True, "dialer": True, "eva": True}   # what members could already do before permissions existed
+LEGACY_MEMBER_PERMS = {"leads": True, "inbox": True, "dialer": True, "eva": True}   # what members could already do before permissions existed
 
 # URL prefix -> permission a team member needs (owners always pass).
 #   "key" or ("a","b") = needs that permission (any of) · None = owner only.
@@ -1743,17 +1749,17 @@ ROUTE_PERMISSIONS = {
     "/api/leads/bulk-delete": None,
     "/api/leads/import": "leads_data", "/api/leads/export": "leads_data", "/api/leads/template": "leads_data",
     "/api/leads/scrape": "leads_data", "/api/leads/duplicates": "leads_data", "/leads/scrape": "leads_data",
-    "/api/leads": "leads", "/api/segments": "leads", "/api/whatsapp-bot/inbox": "leads", "/api/wa-inbox": "leads",
+    "/api/leads": "leads", "/api/segments": "leads", "/api/whatsapp-bot/inbox": "inbox", "/api/wa-inbox": "inbox",
     "/api/dialer/config": ("dialer", "eva"), "/api/dialer": "dialer",
     "/api/agents": ("eva", "settings"), "/api/voice-clones": "eva", "/api/test-call": "eva",
     "/api/call-campaigns": "eva", "/api/widgets": "eva", "/eva": "eva",
     "/api/calls/orphans": None, "/api/calls/link-orphans": None, "/api/calls": "eva",
-    "/api/campaigns": "campaigns", "/api/wa-flows": "campaigns", "/api/ai/generate": "campaigns",
+    "/api/campaigns": "campaigns", "/api/wa-flows": "wa_automation", "/api/ai/generate": "campaigns",
     "/api/meeting-template": "meetings", "/api/meetings": "meetings",
     "/api/site-visits": "site_visits", "/api/inventory": "inventory",
     "/api/integrations": "settings", "/api/meta-api/templates": ("campaigns", "settings"), "/api/whatsapp-bot": "settings", "/api/wirebase-api": "settings",
     "/api/caller-ids": "settings", "/api/voicelink": "settings", "/api/voip": "settings",
-    "/api/team": None, "/api/hierarchy": None, "/api/developer": None, "/api/outbound-webhook": None, "/api/wa-api": None,
+    "/api/team": None, "/api/hierarchy": "hierarchy", "/api/developer": None, "/api/outbound-webhook": None, "/api/wa-api": None,
     "/api/payments": None, "/api/plans": None, "/api/account": None,
 }
 _ROUTE_PREFIXES = sorted(ROUTE_PERMISSIONS, key=len, reverse=True)   # longest prefix wins
@@ -1765,14 +1771,22 @@ def clean_member_permissions(raw):
         for k, v in raw.items():
             if k in TEAM_PERMISSION_KEYS:
                 out[k] = bool(v)
-    if out["leads_all"] or out["leads_data"]:
+    if out["leads_all"] or out["leads_data"] or out["inbox"]:
         out["leads"] = True          # these only make sense together with Leads
     return out
 
 
 def member_effective_perms(member):
     raw = (member or {}).get("permissions")
-    return clean_member_permissions(raw if isinstance(raw, dict) else LEGACY_MEMBER_PERMS)
+    if not isinstance(raw, dict):
+        return clean_member_permissions(LEGACY_MEMBER_PERMS)
+    out = clean_member_permissions(raw)
+    # members saved before these toggles existed keep what they could already do
+    if "inbox" not in raw:
+        out["inbox"] = out["leads"]
+    if "wa_automation" not in raw:
+        out["wa_automation"] = out["campaigns"]
+    return out
 
 
 def _current_member():
@@ -1832,6 +1846,8 @@ def _pre_request_gate():
         if path.startswith("/api/"):
             return jsonify({"error": "Not authenticated"}), 401
         return redirect("/login")
+    if path.startswith("/api/hierarchy") and request.method not in ("GET", "HEAD", "OPTIONS"):
+        return jsonify({"error": "Only the account owner can change the hierarchy", "permission_denied": True}), 403
     matched, needed = _perm_for_path(path)
     if matched and not _member_allowed(needed):
         if path.startswith("/api/"):
@@ -1839,6 +1855,47 @@ def _pre_request_gate():
                    "You don't have permission to use this section. Ask the account owner to enable it for you.")
             return jsonify({"error": msg, "permission_denied": True}), 403
         return redirect("/dashboard")
+    return None
+
+
+# URL prefix -> plan feature key. Admin turns these on/off per plan in Admin → Plan Features.
+# To lock another section later, add one line here.
+ROUTE_FEATURES = {
+    "/api/wa-flows":   "wa_automation",
+    "/api/hierarchy":  "hierarchy",
+    "/api/attendance": "attendance",
+}
+
+
+@app.before_request
+def _plan_feature_gate():
+    if "user_id" not in session or session.get("account_type") == "admin":
+        return None
+    path = request.path
+    key = next((k for p, k in ROUTE_FEATURES.items() if path == p or path.startswith(p + "/")), None)
+    if not key:
+        return None
+    try:
+        user = users_col.find_one({"_id": ObjectId(session.get("user_id"))})
+    except InvalidId:
+        user = None
+    if not user:
+        return None
+    status = get_plan_status(user)
+    if not status["active"]:
+        reason = "Your plan has expired" if status["expired"] else "No active plan on this account"
+        return jsonify({
+            "error": f"{reason}. Please recharge to keep using this feature.",
+            "plan_blocked": True,
+            "recharge_contact_number": status["recharge_contact_number"],
+        }), 402
+    if not status["feature_flags"].get(key, True):
+        label = PLAN_FEATURE_KEYS.get(key, key)
+        return jsonify({
+            "error": f"Your current plan ({status['plan']['name']}) does not include {label}. Upgrade your plan to unlock it.",
+            "plan_blocked": True, "feature_blocked": True, "feature_key": key,
+            "recharge_contact_number": status["recharge_contact_number"],
+        }), 402
     return None
 
 
@@ -9977,6 +10034,15 @@ def api_team_meta():
         "assignment_mode": owner.get("assignment_mode", "round_robin"),
     })
 
+@app.route("/api/hierarchy/people", methods=["GET"])
+@login_required
+def api_hierarchy_people():
+    """Names for the hierarchy boxes, so a member with the 'Team Hierarchy' toggle can see who sits where."""
+    rows = teams_col.find({"owner_id": current_user_id()})
+    return jsonify({"members": [{
+        "_id": str(m["_id"]), "name": m.get("name", ""),
+        "role_name": m.get("role_name") or "Team Member", "status": m.get("status", "active"),
+    } for m in rows]})
 
 @app.route("/api/team/settings", methods=["POST"])
 @login_required
@@ -14027,7 +14093,7 @@ def wa_flow_decide(owner_id, m, text):
     if not owner or not is_meta_provider(owner):
         return None
     st = get_plan_status(owner)
-    if not st["active"] or not st["feature_flags"].get("campaigns_automation", True):
+    if not st["active"] or not st["feature_flags"].get("wa_automation", True):
         return None
 
     rid = ""
@@ -14283,7 +14349,7 @@ def api_wa_flows_list():
 @app.route("/api/wa-flows", methods=["POST"])
 @login_required
 @owner_required
-@require_feature("campaigns_automation")
+@require_feature("wa_automation")
 def api_wa_flows_create():
     data = request.get_json(silent=True) or {}
     name = (data.get("name") or "").strip()[:80]
