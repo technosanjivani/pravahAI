@@ -4369,6 +4369,10 @@ def home():
         return redirect("/dashboard")
     return render_template("/index.html")
 
+@app.route("/wp-flow")
+def wpflow():
+    
+    return render_template("/wp-flow.html")
 
 # ----------------------------------
 # PRIVACY POLICY (public page, no login needed)
