@@ -11,8 +11,6 @@ from flask import jsonify, request, session
 COL = "pravah-hierarchy"
 ORG_TYPES = {
     "developer": "Developer",
-    "builder": "Builder",
-    "developer_builder": "Developer + Builder",
     "channel_partner": "Channel Partner",
     "mandate_firm": "Mandate Firm",
 }

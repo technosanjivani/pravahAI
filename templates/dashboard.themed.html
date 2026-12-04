@@ -1035,6 +1035,10 @@ table.logs-table td:first-child{color:var(--text-h);font-weight:600}
       <span class="role-badge" id="sitevisits-badge" style="display:none;background:var(--red);color:#fff;">0</span>
     </a>
 
+    <a class="nav-item" href="#" onclick="showPage('channel-partners', this)" id="nav-cp" style="display:none;">
+      <span class="nav-icon"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg></span> Channel Partners
+    </a>
+
     <div class="nav-label">Automation</div>
 <a class="nav-item" href="#" onclick="showPage('lead-detail', this)" id="nav-lead-detail">
   <span class="nav-icon"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21v-1a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v1"/><path d="M17 3l2 2 3-3"/></svg></span> Lead Workspace
@@ -2056,6 +2060,35 @@ table.logs-table td:first-child{color:var(--text-h);font-weight:600}
         <div class="empty-state">No site visits yet.</div>
       </div>
     </div>
+
+<!-- ═══ PAGE: CHANNEL PARTNERS (Developer / Mandate Firm) ═══ -->
+<div class="page" id="page-channel-partners">
+  <div class="pl-head">
+    <div>
+      <span class="eyebrow"><span class="dot"></span> Real Estate</span>
+      <h1 class="hero-title">Channel <span class="grad-text">Partners</span></h1>
+      <div class="dx-sub" style="margin:4px 0 0;">Keep a record of every channel partner you work with — contact details, RERA numbers and KYC documents — and see which bookings each one brought in.</div>
+    </div>
+    <button class="btn btn-primary" onclick="cpOpenModal()">＋ Add Channel Partner</button>
+  </div>
+
+  <div class="pd-kpis" id="cp-kpis"></div>
+
+  <div class="pl-toolbar">
+    <div class="pl-row">
+      <div class="pl-tabs" id="cp-tabs"></div>
+      <div class="spacer"></div>
+      <input class="search-box-mini" id="cp-search" placeholder="Search name, business, phone, RERA…" oninput="cpOnSearch()" />
+    </div>
+  </div>
+
+  <div class="logs-table-wrap">
+    <table class="logs-table">
+      <thead><tr><th>Partner</th><th>Contact</th><th>RERA</th><th>Docs</th><th>Bookings</th><th>Status</th><th></th></tr></thead>
+      <tbody id="cp-tbody"><tr><td colspan="7" style="text-align:center;color:var(--text-dim);padding:20px;">Loading…</td></tr></tbody>
+    </table>
+  </div>
+</div>
 
         <!-- ═══ PAGE: EVA ═══ -->
     <div class="page" id="page-eva">
@@ -4185,6 +4218,108 @@ table.logs-table td:first-child{color:var(--text-h);font-weight:600}
   </div>
 </div>
 
+<!-- Channel Partner: add / edit -->
+<div class="modal-overlay" id="cp-modal">
+  <div class="modal-box wide" style="max-width:680px;">
+    <div class="modal-title" id="cp-modal-title">Add Channel Partner</div>
+    <div class="modal-sub">You can upload PAN, Aadhaar and other documents right after saving.</div>
+    <div class="filter-row">
+      <div class="form-row"><label>Name *</label><input class="form-input" id="cp-name" placeholder="Rakesh Sharma"></div>
+      <div class="form-row"><label>Phone *</label><input class="form-input" id="cp-phone" placeholder="9876543210"></div>
+    </div>
+    <div class="filter-row">
+      <div class="form-row"><label>Business name</label><input class="form-input" id="cp-business" placeholder="Sharma Realty"></div>
+      <div class="form-row"><label>Email</label><input class="form-input" id="cp-email" placeholder="rakesh@sharmarealty.in"></div>
+    </div>
+    <div class="filter-row">
+      <div class="form-row"><label>Website</label><input class="form-input" id="cp-website" placeholder="https://…"></div>
+      <div class="form-row"><label>City</label><input class="form-input" id="cp-city" placeholder="Gurgaon"></div>
+      <div class="form-row"><label>Status</label><select class="form-input" id="cp-status"><option value="active">Active</option><option value="inactive">Inactive</option></select></div>
+    </div>
+    <div class="form-row"><label>RERA registration numbers</label>
+      <div id="cp-rera-list"></div>
+      <button type="button" class="btn btn-ghost btn-sm" onclick="cpReraAdd()">＋ Add RERA number</button>
+      <div class="ev-hint">Add one per state if the partner is registered in more than one.</div></div>
+    <div class="form-row"><label>Notes</label><textarea class="form-input" id="cp-notes" rows="3" style="resize:vertical;" placeholder="Commission terms, areas of work…"></textarea></div>
+    <div class="modal-actions">
+      <button class="btn btn-ghost" onclick="closeModal('cp-modal')">Cancel</button>
+      <button class="btn btn-primary" id="cp-save-btn" onclick="cpSave()">Save</button>
+    </div>
+  </div>
+</div>
+
+<!-- Channel Partner: details + documents -->
+<div class="modal-overlay" id="cp-detail-modal">
+  <div class="modal-box wide" style="max-width:760px;">
+    <div id="cp-detail-body"></div>
+    <div class="modal-actions"><button class="btn btn-ghost" onclick="closeModal('cp-detail-modal')">Close</button></div>
+  </div>
+</div>
+
+<!-- Channel Partner: tag when booking a lead -->
+<div class="modal-overlay" id="cp-pick-modal">
+  <div class="modal-box">
+    <div class="modal-title">🤝 Which channel partner brought this lead?</div>
+    <div class="modal-sub">Tag the channel partner who gets credit for this booking, or choose direct booking.</div>
+    <div class="form-row"><select class="form-input" id="cp-pick-select"></select></div>
+    <div class="modal-actions">
+      <button class="btn btn-ghost" onclick="cpPickDone(false)">Cancel</button>
+      <button class="btn btn-primary" onclick="cpPickDone(true)">Confirm</button>
+    </div>
+  </div>
+</div>
+
+<!-- Channel Partner: add / edit -->
+<div class="modal-overlay" id="cp-modal">
+  <div class="modal-box wide" style="max-width:680px;">
+    <div class="modal-title" id="cp-modal-title">Add Channel Partner</div>
+    <div class="modal-sub">You can upload PAN, Aadhaar and other documents right after saving.</div>
+    <div class="filter-row">
+      <div class="form-row"><label>Name *</label><input class="form-input" id="cp-name" placeholder="Rakesh Sharma"></div>
+      <div class="form-row"><label>Phone *</label><input class="form-input" id="cp-phone" placeholder="9876543210"></div>
+    </div>
+    <div class="filter-row">
+      <div class="form-row"><label>Business name</label><input class="form-input" id="cp-business" placeholder="Sharma Realty"></div>
+      <div class="form-row"><label>Email</label><input class="form-input" id="cp-email" placeholder="rakesh@sharmarealty.in"></div>
+    </div>
+    <div class="filter-row">
+      <div class="form-row"><label>Website</label><input class="form-input" id="cp-website" placeholder="https://…"></div>
+      <div class="form-row"><label>City</label><input class="form-input" id="cp-city" placeholder="Gurgaon"></div>
+      <div class="form-row"><label>Status</label><select class="form-input" id="cp-status"><option value="active">Active</option><option value="inactive">Inactive</option></select></div>
+    </div>
+    <div class="form-row"><label>RERA registration numbers</label>
+      <div id="cp-rera-list"></div>
+      <button type="button" class="btn btn-ghost btn-sm" onclick="cpReraAdd()">＋ Add RERA number</button>
+      <div class="ev-hint">Add one per state if the partner is registered in more than one.</div></div>
+    <div class="form-row"><label>Notes</label><textarea class="form-input" id="cp-notes" rows="3" style="resize:vertical;" placeholder="Commission terms, areas of work…"></textarea></div>
+    <div class="modal-actions">
+      <button class="btn btn-ghost" onclick="closeModal('cp-modal')">Cancel</button>
+      <button class="btn btn-primary" id="cp-save-btn" onclick="cpSave()">Save</button>
+    </div>
+  </div>
+</div>
+
+<!-- Channel Partner: details + documents -->
+<div class="modal-overlay" id="cp-detail-modal">
+  <div class="modal-box wide" style="max-width:760px;">
+    <div id="cp-detail-body"></div>
+    <div class="modal-actions"><button class="btn btn-ghost" onclick="closeModal('cp-detail-modal')">Close</button></div>
+  </div>
+</div>
+
+<!-- Channel Partner: tag when booking a lead -->
+<div class="modal-overlay" id="cp-pick-modal">
+  <div class="modal-box">
+    <div class="modal-title">🤝 Which channel partner brought this lead?</div>
+    <div class="modal-sub">Tag the channel partner who gets credit for this booking, or choose direct booking.</div>
+    <div class="form-row"><select class="form-input" id="cp-pick-select"></select></div>
+    <div class="modal-actions">
+      <button class="btn btn-ghost" onclick="cpPickDone(false)">Cancel</button>
+      <button class="btn btn-primary" onclick="cpPickDone(true)">Confirm</button>
+    </div>
+  </div>
+</div>
+
 <!-- Reschedule Site Visit -->
 <div class="modal-overlay" id="sv-reschedule-modal">
   <div class="modal-box">
@@ -5701,6 +5836,11 @@ async function loadMe() {
     myRole = data.role || "owner";
     myCategory = data.category || "";
     MY_PERMS = data.permissions || {};
+    CP_ENABLED = !!data.cp_enabled;
+    if (CP_ENABLED && can("channel_partners")) {
+      document.getElementById("nav-cp").style.display = "flex";
+      const _lb = document.getElementById("nav-label-realestate"); if (_lb) _lb.style.display = "block";
+    }
     if (myRole === "owner" && !data.org_type) orgAskType();
     if (myRole !== "owner" && MY_PERMS.leads_assign) {
       try { const sc = await evApi("/api/org/my-scope"); ORG_ASSIGNABLE = sc.members || []; } catch (e) {}
@@ -5741,6 +5881,7 @@ function showPage(name, navEl) {
   if (name === 'plan') { loadPlanStatus(); loadPublicPlans(); }
   if (name === 'inventory') loadInventory();
   if (name === 'sitevisits') { loadSiteVisits(); loadSiteVisitsBadge(); }
+  if (name === 'channel-partners') cpOnEnter();
   if (name === 'meetings') loadMeetingsPage();
   if (name === 'lead-detail') ldOnEnter();
   if (name === 'eva') evOnEnter();
@@ -5759,7 +5900,7 @@ let ORG_ASSIGNABLE = [];   // people a manager may assign leads to (their own te
 function can(key) { return myRole === "owner" || !!MY_PERMS[key]; }
 
 const PAGE_PERMS = { org:'hierarchy', leads:'leads', inbox:'inbox', 'lead-detail':'leads', campaigns:'campaigns', 'flow-builder':'campaigns', 'wa-flows':'wa_automation', 'wa-builder':'wa_automation', meetings:'meetings',
-  inventory:'inventory', sitevisits:'site_visits', eva:'eva', dialer:'dialer', settings:'settings', team:'__owner', plan:'__owner' };
+  inventory:'inventory', sitevisits:'site_visits', 'channel-partners':'channel_partners', eva:'eva', dialer:'dialer', settings:'settings', team:'__owner', plan:'__owner' };
 function pageAllowed(name) {
   if (myRole === "owner") return true;
   const need = PAGE_PERMS[name];
@@ -5780,6 +5921,7 @@ function applyMemberNav() {
   if (!MY_PERMS.eva) hide('#nav-eva');
   if (!MY_PERMS.dialer) hide('#nav-dialer');
   if (!MY_PERMS.settings) hide('#nav-settings');
+  if (!MY_PERMS.channel_partners) hide('#nav-cp');
   hide('#nav-team'); hide('.nav-item[onclick*="showPage(\'plan\'"]'); hide('button[onclick="openBulkDeleteModal()"]');
   hide('.st-nav-item[data-tab="security"]'); hide('.st-nav-item[data-tab="metaes"]'); hide('.st-nav-item[data-tab="developer"]'); hide('.st-nav-item[data-tab="whatsappapi"]'); hide('.st-nav-item[data-tab="webhook"]'); hide('.st-nav-item[data-tab="metawebhook"]');
 }
@@ -9950,7 +10092,8 @@ function upRender() {
         : `<button class="btn btn-primary btn-sm" onclick="upBook('${a.inventory_id}','${a.unit_key}')">Mark booked</button>
            <button class="btn btn-ghost btn-sm" onclick="upUnassign('${a.inventory_id}','${a.unit_key}')">Remove</button>`}
     </div>`).join("") : ldEmpty("No property assigned yet. Save the requirement or use Browse inventory.");
-  upLoadActivity();
+    cpRenderBookedTag();
+    upLoadActivity();
 }
 
 async function upLoadActivity() {
@@ -9979,9 +10122,15 @@ async function upCall() {
 }
 
 async function upQuick() {
+  const stage = upEl("up-stage").value;
+  let cp = "";
+  if (stage === "booked" && (!ldData || ldData.stage !== "booked")) {
+    cp = await cpPick();
+    if (cp === null) { upRender(); return; }     // cancelled -> put the dropdowns back
+  }
   try {
     await evApi(`/api/leads/${ldLeadId}/update-status`, { method: "POST", body: JSON.stringify({
-      status: upEl("up-status").value, stage: upEl("up-stage").value }) });
+      status: upEl("up-status").value, stage, cp_id: cp }) });
     showToast("Lead updated ✓", "success");
     await ldLoad(); loadLeads();
   } catch (e) { showToast(e.message, "error"); await ldLoad(); }   // reload resets the dropdown to the real value
@@ -10016,8 +10165,10 @@ async function upAddLog() {
 
 async function upBook(invId, unitKey) {
   if (!confirm("Mark this property as booked by the lead? It will be deducted from inventory.")) return;
+  const cp = await cpPick();
+  if (cp === null) return;                       // cancelled
   try {
-    await evApi(`/api/leads/${ldLeadId}/book-inventory`, { method: "POST", body: JSON.stringify({ inventory_id: invId, unit_key: unitKey }) });
+    await evApi(`/api/leads/${ldLeadId}/book-inventory`, { method: "POST", body: JSON.stringify({ inventory_id: invId, unit_key: unitKey, cp_id: cp }) });
     showToast("Booked ✓ — inventory updated", "success"); await ldLoad(); loadLeads();
   } catch (e) { showToast(e.message, "error"); }
 }
@@ -13408,10 +13559,9 @@ const orgRid = () => "n" + Math.random().toString(36).slice(2, 10);
 const orgNode = id => ORG.nodes.find(n => n.id === id);
 const ORG_DEPT = { pre_sales: "PRE-SALES", sales: "SALES", hr: "HR", other: "OTHER" };
 const ORG_SCOPE_TXT = { own: "Own leads only", team: "Own + team", all: "Everything" };
-const ORG_TYPES_UI = [["developer", "Developer"], ["builder", "Builder"], ["developer_builder", "Developer + Builder"],
-                      ["channel_partner", "Channel Partner"], ["mandate_firm", "Mandate Firm"]];
+const ORG_TYPES_UI = [["developer", "Developer / Builder"], ["channel_partner", "Channel Partner"], ["mandate_firm", "Mandate Firm"]];
 const ORG_PRESETS = {
-  manager: { title: "Manager", department: "sales", scope: "team", receive_leads: false, perms: { leads: true, leads_data: true, dialer: true, eva: true, campaigns: true, meetings: true, site_visits: true, inventory: true, leads_assign: true } },
+  manager: { title: "Manager", department: "sales", scope: "team", receive_leads: false, perms: { leads: true, leads_data: true, dialer: true, eva: true, campaigns: true, meetings: true, site_visits: true, inventory: true, leads_assign: true, channel_partners: true } },
   lead:    { title: "Team Lead", department: "sales", scope: "team", receive_leads: false, perms: { leads: true, dialer: true, meetings: true, leads_assign: true } },
   agent:   { title: "Executive", department: "pre_sales", scope: "own", receive_leads: true, perms: { leads: true, dialer: true, meetings: true } },
   hr:      { title: "HR", department: "hr", scope: "own", receive_leads: false, perms: { hr: true } },
@@ -13625,6 +13775,216 @@ function orgInsp() {
     `<label class="ev-check-card" style="margin-bottom:6px;"><input type="checkbox" ${(d.perms || {})[k] ? "checked" : ""} onchange="orgPerm('${id}','${k}',this.checked)"><span><b>${esc(v.label)}</b><span class="ev-hint">${esc(v.hint)}</span></span></label>`).join("") + `</div>`;
   orgEl("org-insp-body").innerHTML = h;
   orgEl("org-insp").classList.add("open");
+}
+
+
+/* ════════════════════════════════════════════════
+   CHANNEL PARTNERS  (Developer / Mandate Firm only)
+════════════════════════════════════════════════ */
+let CP_ENABLED = false;
+const CP = { list: [], tab: "all", q: "", editing: null, rera: [], detailId: null, pickResolve: null };
+const cpEl = id => document.getElementById(id);
+const CP_DOC_KINDS = { pan: "PAN card", aadhaar: "Aadhaar card", rera: "RERA certificate", gst: "GST certificate", agreement: "Agreement / MoU", other: "Other" };
+const cpSize = b => b >= 1048576 ? (b / 1048576).toFixed(1) + " MB" : Math.max(1, Math.round(b / 1024)) + " KB";
+
+function cpOnEnter() { cpLoad(); }
+
+async function cpLoad() {
+  try { CP.list = (await evApi("/api/channel-partners")).partners || []; cpRender(); }
+  catch (e) { showToast(e.message, "error"); }
+}
+
+function cpOnSearch() { CP.q = cpEl("cp-search").value.trim().toLowerCase(); cpRender(); }
+function cpSetTab(t) { CP.tab = t; cpRender(); }
+
+function cpRender() {
+  const all = CP.list, active = all.filter(p => p.status === "active").length;
+  const booked = all.reduce((a, p) => a + p.bookings, 0), docs = all.reduce((a, p) => a + p.documents.length, 0);
+  const card = (ic, v, l, pill) => `<div class="pd-kpi"><div class="pd-kpi-ic">${ico(ic)}</div><div class="pd-kpi-body"><div class="pd-kpi-v">${pdN(v)}</div><div class="pd-kpi-l">${l}</div><div class="pd-kpi-s"><span class="pd-pill">${pill}</span></div></div></div>`;
+  cpEl("cp-kpis").innerHTML =
+    card("users", all.length, "Channel Partners", active + " active") +
+    card("check", active, "Active Partners", (all.length - active) + " inactive") +
+    card("crown", booked, "Leads Booked via CPs", "all time") +
+    card("doc", docs, "Documents on File", "PAN · Aadhaar · RERA");
+
+  cpEl("cp-tabs").innerHTML = [["all", "All", all.length], ["active", "Active", active], ["inactive", "Inactive", all.length - active]]
+    .map(t => `<div class="pl-tab ${CP.tab === t[0] ? "active" : ""}" onclick="cpSetTab('${t[0]}')">${t[1]}<b>${t[2]}</b></div>`).join("");
+
+  const q = CP.q;
+  const rows = all.filter(p => (CP.tab === "all" || p.status === CP.tab) &&
+    (!q || [p.name, p.business_name, p.phone, p.email, p.city, ...(p.rera || []).map(r => r.number)].join(" ").toLowerCase().includes(q)));
+  cpEl("cp-tbody").innerHTML = rows.length ? rows.map(p => `<tr>
+      <td><b style="cursor:pointer;" onclick="cpOpenDetail('${p._id}')">${esc(p.name)}</b><div style="font-size:11.5px;color:var(--text-b);">${esc(p.business_name || "—")}</div></td>
+      <td>${esc(p.phone)}<div style="font-size:11.5px;color:var(--text-b);">${esc(p.email || "")}</div></td>
+      <td>${(p.rera || []).length ? p.rera.map(r => `<span class="inv-chip">${esc(r.number)}${r.state ? " · " + esc(r.state) : ""}</span>`).join("") : "—"}</td>
+      <td>${p.documents.length}</td><td>${p.bookings}</td>
+      <td><span class="log-status ${p.status === "active" ? "log-sent" : "log-failed"}">${esc(p.status)}</span></td>
+      <td style="white-space:nowrap;">
+        <button class="btn btn-ghost btn-sm" onclick="cpOpenDetail('${p._id}')">📂 View</button>
+        <button class="btn btn-ghost btn-sm" onclick="cpOpenModal('${p._id}')">✏️ Edit</button>
+        <button class="btn btn-danger btn-sm" onclick="cpDelete('${p._id}')">🗑</button></td></tr>`).join("")
+    : `<tr><td colspan="7" style="text-align:center;color:var(--text-dim);padding:24px;">${all.length ? "No partners match this filter." : "No channel partners yet. Click “＋ Add Channel Partner”."}</td></tr>`;
+}
+
+/* ── add / edit ── */
+function cpRenderRera() {
+  cpEl("cp-rera-list").innerHTML = CP.rera.map((r, i) => `
+    <div class="inv-spec-row">
+      <input class="form-input" placeholder="RERA number" value="${esc(r.number)}" oninput="CP.rera[${i}].number=this.value">
+      <input class="form-input" placeholder="State (e.g. Haryana)" value="${esc(r.state)}" oninput="CP.rera[${i}].state=this.value">
+      <button class="row-act-btn danger" onclick="CP.rera.splice(${i},1);cpRenderRera()">✕</button></div>`).join("");
+}
+function cpReraAdd() { CP.rera.push({ number: "", state: "" }); cpRenderRera(); }
+
+function cpOpenModal(id) {
+  const p = id ? CP.list.find(x => x._id === id) : null;
+  CP.editing = p ? p._id : null;
+  cpEl("cp-modal-title").textContent = p ? "Edit Channel Partner" : "Add Channel Partner";
+  cpEl("cp-name").value = p ? p.name : ""; cpEl("cp-phone").value = p ? p.phone : "";
+  cpEl("cp-business").value = p ? p.business_name : ""; cpEl("cp-email").value = p ? p.email : "";
+  cpEl("cp-website").value = p ? p.website : ""; cpEl("cp-city").value = p ? p.city : "";
+  cpEl("cp-status").value = p ? p.status : "active"; cpEl("cp-notes").value = p ? p.notes : "";
+  CP.rera = p ? (p.rera || []).map(r => ({ ...r })) : [];
+  cpRenderRera();
+  cpEl("cp-modal").classList.add("open");
+}
+
+async function cpSave() {
+  const payload = {
+    name: cpEl("cp-name").value.trim(), phone: cpEl("cp-phone").value.trim(),
+    business_name: cpEl("cp-business").value.trim(), email: cpEl("cp-email").value.trim(),
+    website: cpEl("cp-website").value.trim(), city: cpEl("cp-city").value.trim(),
+    status: cpEl("cp-status").value, notes: cpEl("cp-notes").value.trim(),
+    rera: CP.rera.filter(r => (r.number || "").trim()),
+  };
+  if (!payload.name) { showToast("Name is required", "error"); return; }
+  if (!payload.phone) { showToast("Phone is required", "error"); return; }
+  const btn = cpEl("cp-save-btn"); btn.disabled = true;
+  try {
+    const isNew = !CP.editing;
+    const d = await evApi(isNew ? "/api/channel-partners" : "/api/channel-partners/" + CP.editing,
+      { method: isNew ? "POST" : "PATCH", body: JSON.stringify(payload) });
+    closeModal("cp-modal");
+    showToast(isNew ? "Channel partner added ✓ — now upload their documents" : "Saved ✓", "success");
+    await cpLoad();
+    if (isNew) cpOpenDetail(d.partner._id);
+  } catch (e) { showToast(e.message, "error"); }
+  finally { btn.disabled = false; }
+}
+
+async function cpDelete(id) {
+  const p = CP.list.find(x => x._id === id);
+  if (!confirm(`Delete "${p ? p.name : "this partner"}" and all of their documents? This can't be undone.`)) return;
+  try { await evApi("/api/channel-partners/" + id, { method: "DELETE" }); showToast("Deleted"); cpLoad(); }
+  catch (e) { showToast(e.message, "error"); }
+}
+
+/* ── details + documents ── */
+async function cpOpenDetail(id) {
+  CP.detailId = id;
+  cpEl("cp-detail-body").innerHTML = `<div class="empty-state" style="padding:30px;">Loading…</div>`;
+  cpEl("cp-detail-modal").classList.add("open");
+  await cpRefreshDetail();
+}
+
+async function cpRefreshDetail() {
+  try {
+    const d = await evApi("/api/channel-partners/" + CP.detailId);
+    const p = d.partner;
+    const info = [["Phone", p.phone], ["Business", p.business_name], ["Email", p.email], ["Website", p.website], ["City", p.city], ["Notes", p.notes]].filter(r => r[1]);
+    cpEl("cp-detail-body").innerHTML = `
+      <div class="modal-title" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">${esc(p.name)}
+        <span class="log-status ${p.status === "active" ? "log-sent" : "log-failed"}">${esc(p.status)}</span></div>
+      <div class="modal-sub">${p.bookings} lead${p.bookings === 1 ? "" : "s"} booked through this partner</div>
+      <div class="ld-card" style="margin-bottom:14px;"><h4>Details</h4>
+        ${info.map(r => `<div class="ld-kv"><span>${r[0]}</span><span>${esc(r[1])}</span></div>`).join("")}
+        <div class="ld-kv"><span>RERA</span><span>${(p.rera || []).length ? p.rera.map(r => `<span class="inv-chip">${esc(r.number)}${r.state ? " · " + esc(r.state) : ""}</span>`).join("") : "—"}</span></div>
+      </div>
+      <div class="ld-card" style="margin-bottom:14px;"><h4>Documents</h4>
+        <div class="up-row" style="margin-bottom:12px;">
+          <select class="form-input up-sel" id="cp-doc-kind">${Object.entries(CP_DOC_KINDS).map(([k, v]) => `<option value="${k}">${v}</option>`).join("")}</select>
+          <input type="file" id="cp-doc-file" multiple accept=".pdf,.jpg,.jpeg,.png,.webp" style="font-size:12.5px;max-width:260px;">
+          <button class="btn btn-primary btn-sm" id="cp-doc-btn" onclick="cpUploadDocs()">⬆ Upload</button>
+        </div>
+        <div class="ev-hint" style="margin-bottom:8px;">PDF, JPG, PNG or WEBP · up to 10 MB each. Stored privately — only logged-in users with Channel Partners access can open them.</div>
+        ${p.documents.length ? p.documents.map(x => `
+          <div class="up-asg">
+            <div style="flex:1;min-width:160px;"><b>${esc(x.kind_label)}</b><div class="rec-why">${esc(x.name)} · ${cpSize(x.size)} · ${ldFmt(x.uploaded_at)}</div></div>
+            <a class="btn btn-ghost btn-sm" href="${x.url}" target="_blank" rel="noopener">👁 View</a>
+            <a class="btn btn-ghost btn-sm" href="${x.url}?download=1">⬇</a>
+            <button class="btn btn-danger btn-sm" onclick="cpDelDoc('${x.id}')">🗑</button></div>`).join("") : ldEmpty("No documents uploaded yet.")}
+      </div>
+      <div class="ld-card" style="margin-bottom:0;"><h4>Leads booked through this partner</h4>
+        ${d.booked_leads.length ? d.booked_leads.map(l => `
+          <div class="ld-lead-row" onclick="closeModal('cp-detail-modal');openLeadDetail('${l.lead_id}')">
+            <div style="flex:1;min-width:0;"><div style="font-size:13px;font-weight:600;color:var(--text-h);">${esc(l.name)} <span style="font-weight:500;color:var(--text-b);">${esc(l.phone)}</span></div>
+              <div style="font-size:11.5px;color:var(--text-b);">${esc(l.property || "Booked")}${l.unit ? " — " + esc(l.unit) : ""} · ${ldFmt(l.booked_at)}</div></div>
+          </div>`).join("") : ldEmpty("No bookings tagged to this partner yet.")}
+      </div>`;
+  } catch (e) { cpEl("cp-detail-body").innerHTML = ldEmpty(esc(e.message)); }
+}
+
+async function cpUploadDocs() {
+  const files = cpEl("cp-doc-file").files;
+  if (!files.length) { showToast("Choose a file first", "error"); return; }
+  const fd = new FormData();
+  fd.append("kind", cpEl("cp-doc-kind").value);
+  [...files].forEach(f => fd.append("file", f));
+  const btn = cpEl("cp-doc-btn"); btn.disabled = true; btn.textContent = "Uploading…";
+  try {
+    const res = await fetch(`/api/channel-partners/${CP.detailId}/documents`, { method: "POST", body: fd });
+    const d = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(d.error || "Upload failed");
+    showToast(`${d.uploaded} file${d.uploaded === 1 ? "" : "s"} uploaded ✓` + ((d.skipped || []).length ? " · skipped: " + d.skipped.join("; ") : ""), (d.skipped || []).length ? "error" : "success");
+    await cpRefreshDetail(); cpLoad();
+  } catch (e) { showToast(e.message, "error"); btn.disabled = false; btn.textContent = "⬆ Upload"; }
+}
+
+async function cpDelDoc(docId) {
+  if (!confirm("Delete this document?")) return;
+  try {
+    await evApi(`/api/channel-partners/${CP.detailId}/documents/${docId}`, { method: "DELETE" });
+    await cpRefreshDetail(); cpLoad();
+  } catch (e) { showToast(e.message, "error"); }
+}
+
+/* ── tag a channel partner while booking a lead ──
+   cpPick() resolves to: ""  = direct booking / not applicable (or no partners exist yet)
+                         id  = chosen partner
+                         null = user cancelled */
+async function cpPick(preselect) {
+  if (!CP_ENABLED) return "";
+  let opts = [];
+  try { opts = (await evApi("/api/channel-partners/options")).partners || []; } catch (e) { return ""; }
+  if (!opts.length) return "";
+  cpEl("cp-pick-select").innerHTML = `<option value="">— Direct booking (no channel partner) —</option>` +
+    opts.map(p => `<option value="${p._id}">${esc(p.name)}${p.business_name ? " · " + esc(p.business_name) : ""}</option>`).join("");
+  cpEl("cp-pick-select").value = preselect && opts.find(p => p._id === preselect) ? preselect : "";
+  cpEl("cp-pick-modal").classList.add("open");
+  return new Promise(res => { CP.pickResolve = res; });
+}
+function cpPickDone(ok) {
+  const val = ok ? cpEl("cp-pick-select").value : null;
+  closeModal("cp-pick-modal");
+  const r = CP.pickResolve; CP.pickResolve = null;
+  if (r) r(val);
+}
+
+/* shows the CP on a booked lead (Update & Log tab) with a Change button */
+function cpRenderBookedTag() {
+  const L = ldData && ldData.lead, box = upEl("up-assigned");
+  if (!CP_ENABLED || !L || !box || ldData.stage !== "booked") return;
+  box.insertAdjacentHTML("afterbegin", `<div class="up-asg"><div style="flex:1;min-width:160px;">🤝 <b>Channel partner:</b> ${esc(L.booked_cp_name || "Direct booking")}</div>
+    <button class="btn btn-ghost btn-sm" onclick="upChangeCp()">Change</button></div>`);
+}
+async function upChangeCp() {
+  const cp = await cpPick(ldData.lead.booked_cp_id || "");
+  if (cp === null) return;
+  try {
+    await evApi(`/api/leads/${ldLeadId}/tag-cp`, { method: "POST", body: JSON.stringify({ cp_id: cp }) });
+    showToast("Channel partner updated ✓", "success");
+    await ldLoad();
+  } catch (e) { showToast(e.message, "error"); }
 }
 
 document.querySelectorAll('.modal-overlay').forEach(overlay => {

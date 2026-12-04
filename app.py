@@ -66,6 +66,10 @@ from modules.recommendation import (                     # 🏠 Requirement → 
     recommend_inventory, browse_inventory, item_units, unit_left, item_left, item_status,
 )
 
+from modules.cp import (                                  # 🤝 Channel Partner management
+    register_cp, cp_enabled_for, resolve_cp_for_booking, purge_owner_cp,
+)
+
 
 import cloudinary
 import cloudinary.uploader
@@ -804,6 +808,8 @@ def ratelimit_handler(e):
 @app.route("/media/<path:subpath>")
 @limiter.exempt
 def serve_media(subpath):
+    if subpath.replace("\\", "/").lstrip("/").startswith("_private"):   # PAN / Aadhaar etc. only via authenticated routes
+        return jsonify({"error": "Not found"}), 404
     resp = send_from_directory(MEDIA_ROOT, subpath, conditional=True)   # safe against ../ traversal
     resp.headers["X-Content-Type-Options"] = "nosniff"
     resp.headers["Cache-Control"] = "public, max-age=86400"
@@ -1086,6 +1092,16 @@ def apply_plan_catalog_defaults():
 
 
 apply_plan_catalog_defaults()
+
+def migrate_org_types():
+    """Developer and Builder are now one option: 'developer'. Idempotent."""
+    try:
+        users_col.update_many({"org_type": {"$in": ["builder", "developer_builder"]}}, {"$set": {"org_type": "developer"}})
+    except Exception as e:
+        print(f"[STARTUP] org type migration skipped: {e}", flush=True)
+
+
+migrate_org_types()
 
 # ----------------------------------
 # Lead Import Settings
@@ -1729,14 +1745,14 @@ TEAM_PERMISSION_KEYS = {
     "campaigns":   {"label": "Campaigns",      "hint": "Build and launch automation campaigns"},
     "meetings":    {"label": "Meetings",       "hint": "Schedule meetings and edit meeting templates"},
     "site_visits": {"label": "Site visits",    "hint": "Real-estate site visits"},
-    "inventory":   {"label": "Inventory",      "hint": "Real-estate property listings"},
+    "channel_partners": {"label": "Channel Partners", "hint": "Developer / Mandate Firm only — manage channel partners and their documents"},
     "settings":    {"label": "Settings",       "hint": "WhatsApp, calling and email connections"},
 }
 TEAM_ROLE_PRESETS = {
     "sales":   {"label": "Sales Executive", "permissions": {"leads": True, "inbox": True, "dialer": True, "meetings": True}},
     "caller":  {"label": "Telecaller",      "permissions": {"leads": True, "inbox": True, "dialer": True}},
     "manager": {"label": "Manager",         "permissions": {"leads": True, "inbox": True, "leads_assign": True, "leads_all": True, "leads_data": True, "dialer": True, "eva": True,
-                                                            "campaigns": True, "wa_automation": True, "meetings": True, "site_visits": True, "inventory": True}},
+                                                            "campaigns": True, "wa_automation": True, "meetings": True, "site_visits": True, "inventory": True, "channel_partners": True}},
     "viewer":  {"label": "Viewer",          "permissions": {"leads": True, "inbox": True}},
     "custom":  {"label": "Custom — choose below", "permissions": {}},
 }
@@ -1952,6 +1968,8 @@ def serialize_lead(lead):
         "ai_disabled": bool(lead.get("ai_disabled", False)),
         "requirements": lead.get("requirements", ""),
         "req": lead.get("req") or {},
+        "booked_cp_id": lead.get("booked_cp_id", ""),
+        "booked_cp_name": lead.get("booked_cp_name", ""),
         "call_attempts": int(lead.get("call_attempts", 0) or 0),
         "last_call_attempt_at": lead["last_call_attempt_at"].isoformat() if lead.get("last_call_attempt_at") else None,
         "inventory_assignments": [_ser_assignment(a) for a in (lead.get("inventory_assignments") or [])],
@@ -6465,6 +6483,7 @@ def api_me():
         "category": user.get("category", ""),
         "org_type": user.get("org_type", ""),
         "org_label": ORG_TYPES.get(user.get("org_type", ""), ""),
+        "cp_enabled": cp_enabled_for(user),
         "permissions": current_permissions(),
         "role_name": "Owner" if session.get("role") == "owner" else ((_current_member() or {}).get("role_name") or "Team Member"),
     })
@@ -7705,6 +7724,23 @@ def inventory_unbook_unit(owner_id, inv_id, unit_key):
     _inv_refresh_status(oid)
 
 
+def tag_lead_cp(lead, cp_id):
+    """Tags (or, with cp_id == '', removes) the channel partner on a booked lead. Returns (ok, error)."""
+    owner_id = current_user_id()
+    if not cp_id:
+        leads_col.update_one({"_id": lead["_id"], "owner_id": owner_id}, {
+            "$unset": {"booked_cp_id": "", "booked_cp_name": "", "booked_cp_at": ""},
+            "$set": {"updated_at": datetime.utcnow()}})
+        return True, ""
+    cp = resolve_cp_for_booking(db, owner_id, cp_id)
+    if not cp:
+        return False, "Channel partner not found (or channel partners are not enabled for this account)"
+    now = datetime.utcnow()
+    leads_col.update_one({"_id": lead["_id"], "owner_id": owner_id}, {"$set": {
+        "booked_cp_id": str(cp["_id"]), "booked_cp_name": cp.get("name", ""), "booked_cp_at": now, "updated_at": now}})
+    log_lead_activity(str(lead["_id"]), "inventory", f"Booking credited to channel partner: {cp.get('name', '')}")
+    return True, ""
+
 def _lead_booked(lead):
     return next((a for a in (lead.get("inventory_assignments") or []) if a.get("booked")), None)
 
@@ -7747,6 +7783,8 @@ def release_lead_inventory(lead):
         items.append(a)
     if changed:
         leads_col.update_one({"_id": lead["_id"]}, {"$set": {"inventory_assignments": items}})
+    # the booking is gone, so the channel-partner credit goes too
+    leads_col.update_one({"_id": lead["_id"]}, {"$unset": {"booked_cp_id": "", "booked_cp_name": "", "booked_cp_at": ""}})
 
 
 def auto_book_for_stage(lead):
@@ -7813,10 +7851,31 @@ def api_lead_book_inventory(lead_id):
     if not lead:
         return jsonify({"error": "Lead not found"}), 404
     data = request.get_json(silent=True) or {}
+    cp_id = (data.get("cp_id") or "").strip()
+    if cp_id and not resolve_cp_for_booking(db, current_user_id(), cp_id):
+        return jsonify({"error": "Channel partner not found"}), 400
     ok, err = book_lead_inventory(lead, (data.get("inventory_id") or "").strip(), (data.get("unit_key") or "").strip())
     if not ok:
         return jsonify({"error": err}), 400
+    if cp_id:
+        tag_lead_cp(lead, cp_id)
     return jsonify({"booked": True})
+
+
+@app.route("/api/leads/<lead_id>/tag-cp", methods=["POST"])
+@login_required
+def api_lead_tag_cp(lead_id):
+    """Set / change / clear (cp_id = '') the channel partner of an already booked lead."""
+    lead = _lead_for_actor(lead_id)
+    if not lead:
+        return jsonify({"error": "Lead not found"}), 404
+    if lead.get("stage") != "booked" and not _lead_booked(lead):
+        return jsonify({"error": "Only booked leads can be tagged to a channel partner"}), 400
+    cp_id = ((request.get_json(silent=True) or {}).get("cp_id") or "").strip()
+    ok, err = tag_lead_cp(lead, cp_id)
+    if not ok:
+        return jsonify({"error": err}), 400
+    return jsonify({"tagged": True})
 
 
 @app.route("/api/leads/<lead_id>/update-status", methods=["POST"])
@@ -7827,6 +7886,7 @@ def api_lead_update_status_with_note(lead_id):
     status = (data.get("status") or "").strip().lower()
     stage = (data.get("stage") or "").strip().lower()
     note = (data.get("note") or "").strip()
+    cp_id = (data.get("cp_id") or "").strip()
 
     if status and status not in LEAD_STATUSES:
         return jsonify({"error": "Invalid status"}), 400
@@ -7840,6 +7900,9 @@ def api_lead_update_status_with_note(lead_id):
         return jsonify({"error": "Lead not found"}), 404
     oid = lead["_id"]
     query = {"_id": oid, "owner_id": current_user_id()}
+
+    if cp_id and stage == "booked" and not resolve_cp_for_booking(db, current_user_id(), cp_id):
+        return jsonify({"error": "Channel partner not found"}), 400
 
     old_status = lead.get("status", "pending")
     old_stage = lead.get("stage") or ""
@@ -7861,6 +7924,9 @@ def api_lead_update_status_with_note(lead_id):
         update["status_changed_at"] = datetime.utcnow()
         changes.append(f"Status: {old_status} → {status}")
     leads_col.update_one(query, {"$set": update})
+
+    if stage == "booked" and stage != old_stage and cp_id:
+        tag_lead_cp(lead, cp_id)
 
     text = " · ".join(changes + ([note] if note else []))
     if text:
@@ -10519,6 +10585,7 @@ def api_admin_delete_user(user_id):
     db["pravah-calls"].delete_many({"owner_id": owner_id})
     db["pravah-widget-sessions"].delete_many({"owner_id": owner_id})
     db["pravah-attendance"].delete_many({"owner_id": owner_id})
+    purge_owner_cp(db, MEDIA_ROOT, owner_id)
 
     users_col.delete_one({"_id": oid})
     return jsonify({"deleted": True})
@@ -17685,6 +17752,7 @@ if RUN_WORKERS:
 init_eva(app, db, users_col, leads_col)
 register_attendance(app, db, login_required, current_user_id, current_actor_id)   # 🕘 Attendance routes (modules/attendance.py)
 register_hierarchy(app, db, login_required, owner_required, current_user_id, current_actor_id, clean_member_permissions)
+register_cp(app, db, login_required, current_user_id, MEDIA_ROOT)   # 🤝 Channel Partners (modules/cp.py)
 if RUN_WORKERS:
     start_hierarchy_workers(db, lambda owner_id, title, body: send_push_notification(owner_id, title, body, url="/dashboard", tag="pravaah-sla"))
     recover_pending_call_summaries()
