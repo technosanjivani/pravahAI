@@ -70,6 +70,12 @@ from modules.cp import (                                  # 🤝 Channel Partner
     register_cp, cp_enabled_for, resolve_cp_for_booking, purge_owner_cp,
 )
 
+from modules.construction import (                       # 🏗 Construction level management (developers only)
+    register_construction, construction_enabled_for, construction_links_by_inventory,
+    unlink_inventory_from_sites, purge_owner_construction,
+)
+
+
 
 import cloudinary
 import cloudinary.uploader
@@ -1746,13 +1752,14 @@ TEAM_PERMISSION_KEYS = {
     "meetings":    {"label": "Meetings",       "hint": "Schedule meetings and edit meeting templates"},
     "site_visits": {"label": "Site visits",    "hint": "Real-estate site visits"},
     "channel_partners": {"label": "Channel Partners", "hint": "Developer / Mandate Firm only — manage channel partners and their documents"},
+    "construction": {"label": "Construction", "hint": "Developer accounts only — construction sites, stages, materials and suppliers"},    
     "settings":    {"label": "Settings",       "hint": "WhatsApp, calling and email connections"},
 }
 TEAM_ROLE_PRESETS = {
     "sales":   {"label": "Sales Executive", "permissions": {"leads": True, "inbox": True, "dialer": True, "meetings": True}},
     "caller":  {"label": "Telecaller",      "permissions": {"leads": True, "inbox": True, "dialer": True}},
     "manager": {"label": "Manager",         "permissions": {"leads": True, "inbox": True, "leads_assign": True, "leads_all": True, "leads_data": True, "dialer": True, "eva": True,
-                                                            "campaigns": True, "wa_automation": True, "meetings": True, "site_visits": True, "inventory": True, "channel_partners": True}},
+                                                            "campaigns": True, "wa_automation": True, "meetings": True, "site_visits": True, "inventory": True, "channel_partners": True, "construction": True}},
     "viewer":  {"label": "Viewer",          "permissions": {"leads": True, "inbox": True}},
     "custom":  {"label": "Custom — choose below", "permissions": {}},
 }
@@ -1772,7 +1779,7 @@ ROUTE_PERMISSIONS = {
     "/api/calls/orphans": None, "/api/calls/link-orphans": None, "/api/calls": "eva",
     "/api/campaigns": "campaigns", "/api/wa-flows": "wa_automation", "/api/ai/generate": "campaigns",
     "/api/meeting-template": "meetings", "/api/meetings": "meetings",
-    "/api/site-visits": "site_visits", "/api/inventory": "inventory",
+    "/api/site-visits": "site_visits", "/api/inventory": "inventory", "/api/construction": "construction",
     "/api/integrations": "settings", "/api/meta-api/templates": ("campaigns", "settings"), "/api/whatsapp-bot": "settings", "/api/wirebase-api": "settings",
     "/api/caller-ids": "settings", "/api/voicelink": "settings", "/api/voip": "settings",
     "/api/team": None, "/api/hierarchy": "hierarchy", "/api/developer": None, "/api/outbound-webhook": None, "/api/wa-api": None,
@@ -6484,6 +6491,7 @@ def api_me():
         "org_type": user.get("org_type", ""),
         "org_label": ORG_TYPES.get(user.get("org_type", ""), ""),
         "cp_enabled": cp_enabled_for(user),
+        "construction_enabled": construction_enabled_for(user),        
         "permissions": current_permissions(),
         "role_name": "Owner" if session.get("role") == "owner" else ((_current_member() or {}).get("role_name") or "Team Member"),
     })
@@ -8176,7 +8184,13 @@ def api_list_inventory():
         "available": inventory_col.count_documents({"owner_id": owner_id, "status": {"$in": ["active", "paused"]}}),
         "booked": inventory_col.count_documents({"owner_id": owner_id, "status": {"$ne": "deleted"}, **booked_cond}),
     }
-    return jsonify({"inventory": [serialize_inventory(i) for i in items], "counts": counts})
+    links = construction_links_by_inventory(db, owner_id)
+    out = []
+    for i in items:
+        d = serialize_inventory(i)
+        d["construction"] = links.get(str(i["_id"]), [])
+        out.append(d)
+    return jsonify({"inventory": out, "counts": counts})
 
 
 @app.route("/api/inventory", methods=["POST"])
@@ -8233,6 +8247,7 @@ def api_delete_inventory(inv_id):
     result = inventory_col.delete_one({"_id": oid, "owner_id": current_user_id()})
     if result.deleted_count == 0:
         return jsonify({"error": "Property not found"}), 404
+    unlink_inventory_from_sites(db, current_user_id(), inv_id)
     return jsonify({"deleted": True})
 
 
@@ -10586,6 +10601,7 @@ def api_admin_delete_user(user_id):
     db["pravah-widget-sessions"].delete_many({"owner_id": owner_id})
     db["pravah-attendance"].delete_many({"owner_id": owner_id})
     purge_owner_cp(db, MEDIA_ROOT, owner_id)
+    purge_owner_construction(db, MEDIA_ROOT, owner_id)    
 
     users_col.delete_one({"_id": oid})
     return jsonify({"deleted": True})
@@ -17753,6 +17769,8 @@ init_eva(app, db, users_col, leads_col)
 register_attendance(app, db, login_required, current_user_id, current_actor_id)   # 🕘 Attendance routes (modules/attendance.py)
 register_hierarchy(app, db, login_required, owner_required, current_user_id, current_actor_id, clean_member_permissions)
 register_cp(app, db, login_required, current_user_id, MEDIA_ROOT)   # 🤝 Channel Partners (modules/cp.py)
+register_construction(app, db, login_required, current_user_id, current_actor_id, MEDIA_ROOT, save_local_media)   # 🏗 modules/construction.py
+
 if RUN_WORKERS:
     start_hierarchy_workers(db, lambda owner_id, title, body: send_push_notification(owner_id, title, body, url="/dashboard", tag="pravaah-sla"))
     recover_pending_call_summaries()

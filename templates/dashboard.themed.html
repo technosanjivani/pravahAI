@@ -12,6 +12,8 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.0/chart.umd.min.js"></script>
 <script src="https://checkout.razorpay.com/v1/checkout.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.css" />
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.js"></script>
 <style>
 @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap');
 *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
@@ -961,6 +963,20 @@ table.logs-table td:first-child{color:var(--text-h);font-weight:600}
 .inv-spec-row{display:grid;grid-template-columns:1fr 1.4fr auto;gap:6px;margin-bottom:6px}
 .inv-chip{display:inline-block;font-size:10.5px;font-weight:700;padding:2px 9px;border-radius:99px;background:var(--bg-base);box-shadow:var(--inset-sm);color:var(--accent-2);margin:0 4px 4px 0}
 
+/* ── CONSTRUCTION ── */
+.cn-map{position:relative;z-index:0;height:300px;border-radius:var(--radius-sm);overflow:hidden;box-shadow:var(--inset-sm)}
+.leaflet-container{font-family:inherit}
+.cn-step{display:flex;align-items:center;gap:12px;padding:9px 10px;border-radius:14px;cursor:pointer;transition:background .15s}
+.cn-step:hover{background:var(--bg-hover)}
+.cn-dot{width:30px;height:30px;border-radius:50%;display:grid;place-items:center;flex-shrink:0;font-size:12px;font-weight:800;background:var(--bg-base);box-shadow:var(--inset-sm);color:var(--text-dim)}
+.cn-step.completed .cn-dot{background:var(--accent-grad);color:#fff;box-shadow:var(--raise-sm)}
+.cn-step.in_progress .cn-dot{background:#dbeafe;color:var(--accent-2);box-shadow:0 0 0 3px rgba(37,99,235,.25)}
+.cn-step-t b{display:block;font-size:13px}
+.cn-step.in_progress .cn-step-t b{color:var(--accent-1)}
+.cn-step-t small{font-size:11px;color:var(--text-dim)}
+.cn-photos{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
+.cn-photos img{width:74px;height:74px;object-fit:cover;border-radius:10px}
+
 /* ── RESPONSIVE ── */
 @media(max-width:1200px){.stats-row{grid-template-columns:repeat(2,1fr)}.settings-grid{grid-template-columns:1fr}}
 @media(max-width:900px){
@@ -1038,6 +1054,10 @@ table.logs-table td:first-child{color:var(--text-h);font-weight:600}
     <a class="nav-item" href="#" onclick="showPage('channel-partners', this)" id="nav-cp" style="display:none;">
       <span class="nav-icon"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg></span> Channel Partners
     </a>
+
+    <a class="nav-item" href="#" onclick="showPage('construction', this)" id="nav-construction" style="display:none;">
+      <span class="nav-icon"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 21h20"/><path d="M5 21V10l7-6 7 6v11"/><path d="M9 21v-6h6v6"/></svg></span> Construction
+    </a>    
 
     <div class="nav-label">Automation</div>
 <a class="nav-item" href="#" onclick="showPage('lead-detail', this)" id="nav-lead-detail">
@@ -2089,6 +2109,37 @@ table.logs-table td:first-child{color:var(--text-h);font-weight:600}
     </table>
   </div>
 </div>
+
+<!-- ═══ PAGE: CONSTRUCTION (Developer only) ═══ -->
+<div class="page" id="page-construction">
+  <div class="pl-head">
+    <div>
+      <span class="eyebrow"><span class="dot"></span> Developer</span>
+      <h1 class="hero-title">Construction <span class="grad-text">Management</span></h1>
+      <div class="dx-sub" style="margin:4px 0 0;">Pin every site on the map, track its construction stage, keep records of raw materials and suppliers, and link sites to your inventory.</div>
+    </div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;">
+      <button class="btn btn-ghost" onclick="cnOpenSupplier()">＋ Add Supplier</button>
+      <button class="btn btn-primary" onclick="cnOpenSite()">＋ Add Construction Site</button>
+    </div>
+  </div>
+  <div class="pd-kpis" id="cn-kpis"></div>
+  <div class="pl-toolbar">
+    <div class="pl-row">
+      <div class="pl-tabs" id="cn-tabs"></div>
+      <div class="spacer"></div>
+      <input class="search-box-mini" id="cn-search" placeholder="Search…" oninput="cnOnSearch()" />
+    </div>
+  </div>
+  <div class="pc-grid" id="cn-grid"></div>
+  <div class="logs-table-wrap" id="cn-sup-wrap" style="display:none;">
+    <table class="logs-table">
+      <thead><tr><th>Supplier</th><th>Contact</th><th>Materials supplied</th><th>City</th><th>Status</th><th></th></tr></thead>
+      <tbody id="cn-sup-tbody"></tbody>
+    </table>
+  </div>
+</div>
+
 
         <!-- ═══ PAGE: EVA ═══ -->
     <div class="page" id="page-eva">
@@ -4320,6 +4371,105 @@ table.logs-table td:first-child{color:var(--text-h);font-weight:600}
   </div>
 </div>
 
+<!-- Construction: add / edit site (map pin) -->
+<div class="modal-overlay" id="cn-site-modal">
+  <div class="modal-box wide" style="max-width:780px;">
+    <div class="modal-title" id="cn-site-title">Add Construction Site</div>
+    <div class="modal-sub">Mark the exact location on the map, then add the basic details. Stages, materials and photos are tracked after saving.</div>
+    <div class="form-row"><label>Site / project name *</label><input class="form-input" id="cn-name" placeholder="Green Valley — Tower A"></div>
+    <div class="filter-row">
+      <div class="form-row"><label>Project type</label><select class="form-input" id="cn-ptype"></select></div>
+      <div class="form-row"><label>Start date</label><input class="form-input" type="date" id="cn-start"></div>
+      <div class="form-row"><label>Expected completion</label><input class="form-input" type="date" id="cn-end"></div>
+    </div>
+    <div class="form-row">
+      <label>Site location * <span style="color:var(--text-dim);font-size:11px;">(click the map or drag the pin)</span></label>
+      <div style="display:flex;gap:8px;margin-bottom:8px;flex-wrap:wrap;">
+        <input class="form-input" id="cn-place" style="flex:1;min-width:200px;" placeholder="Search a place, area or landmark…" onkeydown="if(event.key==='Enter'){event.preventDefault();cnSearchPlace();}">
+        <button type="button" class="btn btn-ghost btn-sm" onclick="cnSearchPlace()">🔎 Search</button>
+        <button type="button" class="btn btn-ghost btn-sm" onclick="cnMyLocation()">📍 My location</button>
+      </div>
+      <div class="cn-map" id="cn-map"></div>
+      <div class="ev-hint" id="cn-coords">No pin dropped yet.</div>
+    </div>
+    <div class="filter-row">
+      <div class="form-row" style="flex:2;"><label>Address</label><input class="form-input" id="cn-address" oninput="this.dataset.auto=''" placeholder="Filled automatically from the pin — you can edit it"></div>
+      <div class="form-row"><label>City</label><input class="form-input" id="cn-city" placeholder="Gurgaon"></div>
+    </div>
+    <div class="filter-row">
+      <div class="form-row"><label>Contractor / site engineer</label><input class="form-input" id="cn-contractor"></div>
+      <div class="form-row"><label>Contractor phone</label><input class="form-input" id="cn-cphone"></div>
+    </div>
+    <div class="form-row"><label>Notes</label><textarea class="form-input" id="cn-notes" rows="2" style="resize:vertical;"></textarea></div>
+    <div class="form-row"><label>Link to inventory <span style="color:var(--text-dim);font-size:11px;">(optional — tick the properties built on this site)</span></label>
+      <div class="lead-selector" id="cn-inv-list" style="max-height:170px;"></div></div>
+    <div class="modal-actions">
+      <button class="btn btn-ghost" onclick="closeModal('cn-site-modal')">Cancel</button>
+      <button class="btn btn-primary" id="cn-site-save" onclick="cnSaveSite()">Save Site</button>
+    </div>
+  </div>
+</div>
+
+<!-- Construction: site detail -->
+<div class="modal-overlay" id="cn-detail-modal">
+  <div class="modal-box wide" style="max-width:900px;">
+    <div id="cn-detail-body"></div>
+    <div class="modal-actions"><button class="btn btn-ghost" onclick="closeModal('cn-detail-modal')">Close</button></div>
+  </div>
+</div>
+
+<!-- Construction: raw material record -->
+<div class="modal-overlay" id="cn-mat-modal">
+  <div class="modal-box">
+    <div class="modal-title" id="cn-mat-title">Add Raw Material</div>
+    <div class="modal-sub">Just a record — nothing here changes your stock or accounts.</div>
+    <div class="form-row"><label>Material *</label><input class="form-input" id="cn-m-name" list="cn-mat-names" placeholder="Cement, TMT steel, sand…">
+      <datalist id="cn-mat-names"><option value="Cement"><option value="Steel / TMT bars"><option value="Sand"><option value="Aggregate / Gravel"><option value="Bricks / Blocks"><option value="Tiles"><option value="Paint"><option value="Plumbing pipes & fittings"><option value="Electrical wiring"><option value="Wood / Doors & windows"><option value="Glass"></datalist></div>
+    <div class="filter-row">
+      <div class="form-row"><label>Quantity *</label><input class="form-input" type="number" min="0" step="any" id="cn-m-qty"></div>
+      <div class="form-row"><label>Unit</label><input class="form-input" id="cn-m-unit" list="cn-units" placeholder="bags"><datalist id="cn-units"><option value="bags"><option value="kg"><option value="tonnes"><option value="cft"><option value="sq ft"><option value="pieces"><option value="litres"><option value="trucks"></datalist></div>
+      <div class="form-row"><label>Rate per unit (₹)</label><input class="form-input" type="number" min="0" step="any" id="cn-m-rate"></div>
+    </div>
+    <div class="filter-row">
+      <div class="form-row"><label>Supplier</label><select class="form-input" id="cn-m-sup"></select></div>
+      <div class="form-row"><label>Date</label><input class="form-input" type="date" id="cn-m-date"></div>
+    </div>
+    <div class="form-row"><label>Note</label><input class="form-input" id="cn-m-note" placeholder="Bill no., delivery details…"></div>
+    <div class="modal-actions">
+      <button class="btn btn-ghost" onclick="closeModal('cn-mat-modal')">Cancel</button>
+      <button class="btn btn-primary" onclick="cnSaveMaterial()">Save</button>
+    </div>
+  </div>
+</div>
+
+<!-- Construction: supplier -->
+<div class="modal-overlay" id="cn-sup-modal">
+  <div class="modal-box wide" style="max-width:640px;">
+    <div class="modal-title" id="cn-sup-title">Add Supplier</div>
+    <div class="modal-sub">Keep a record of who supplies your raw materials.</div>
+    <div class="filter-row">
+      <div class="form-row"><label>Supplier name *</label><input class="form-input" id="cn-s-name"></div>
+      <div class="form-row"><label>Contact person</label><input class="form-input" id="cn-s-person"></div>
+    </div>
+    <div class="filter-row">
+      <div class="form-row"><label>Phone</label><input class="form-input" id="cn-s-phone"></div>
+      <div class="form-row"><label>Email</label><input class="form-input" id="cn-s-email"></div>
+    </div>
+    <div class="filter-row">
+      <div class="form-row"><label>City</label><input class="form-input" id="cn-s-city"></div>
+      <div class="form-row"><label>GST number</label><input class="form-input" id="cn-s-gst"></div>
+      <div class="form-row"><label>Status</label><select class="form-input" id="cn-s-status"><option value="active">Active</option><option value="inactive">Inactive</option></select></div>
+    </div>
+    <div class="form-row"><label>Address</label><input class="form-input" id="cn-s-address"></div>
+    <div class="form-row"><label>Materials supplied</label><input class="form-input" id="cn-s-materials" placeholder="Cement, steel, sand"></div>
+    <div class="form-row"><label>Notes</label><textarea class="form-input" id="cn-s-notes" rows="2" style="resize:vertical;"></textarea></div>
+    <div class="modal-actions">
+      <button class="btn btn-ghost" onclick="closeModal('cn-sup-modal')">Cancel</button>
+      <button class="btn btn-primary" onclick="cnSaveSupplier()">Save</button>
+    </div>
+  </div>
+</div>
+
 <!-- Reschedule Site Visit -->
 <div class="modal-overlay" id="sv-reschedule-modal">
   <div class="modal-box">
@@ -5837,6 +5987,8 @@ async function loadMe() {
     myCategory = data.category || "";
     MY_PERMS = data.permissions || {};
     CP_ENABLED = !!data.cp_enabled;
+    CONS_ENABLED = !!data.construction_enabled;
+    if (CONS_ENABLED && can("construction")) document.getElementById("nav-construction").style.display = "flex";    
     if (CP_ENABLED && can("channel_partners")) {
       document.getElementById("nav-cp").style.display = "flex";
       const _lb = document.getElementById("nav-label-realestate"); if (_lb) _lb.style.display = "block";
@@ -5882,6 +6034,7 @@ function showPage(name, navEl) {
   if (name === 'inventory') loadInventory();
   if (name === 'sitevisits') { loadSiteVisits(); loadSiteVisitsBadge(); }
   if (name === 'channel-partners') cpOnEnter();
+  if (name === 'construction') cnOnEnter();
   if (name === 'meetings') loadMeetingsPage();
   if (name === 'lead-detail') ldOnEnter();
   if (name === 'eva') evOnEnter();
@@ -5900,7 +6053,8 @@ let ORG_ASSIGNABLE = [];   // people a manager may assign leads to (their own te
 function can(key) { return myRole === "owner" || !!MY_PERMS[key]; }
 
 const PAGE_PERMS = { org:'hierarchy', leads:'leads', inbox:'inbox', 'lead-detail':'leads', campaigns:'campaigns', 'flow-builder':'campaigns', 'wa-flows':'wa_automation', 'wa-builder':'wa_automation', meetings:'meetings',
-  inventory:'inventory', sitevisits:'site_visits', 'channel-partners':'channel_partners', eva:'eva', dialer:'dialer', settings:'settings', team:'__owner', plan:'__owner' };
+  inventory:'inventory', sitevisits:'site_visits', 'channel-partners':'channel_partners', construction:'construction',
+  eva:'eva', dialer:'dialer', settings:'settings', team:'__owner', plan:'__owner' };
 function pageAllowed(name) {
   if (myRole === "owner") return true;
   const need = PAGE_PERMS[name];
@@ -5922,6 +6076,7 @@ function applyMemberNav() {
   if (!MY_PERMS.dialer) hide('#nav-dialer');
   if (!MY_PERMS.settings) hide('#nav-settings');
   if (!MY_PERMS.channel_partners) hide('#nav-cp');
+  if (!MY_PERMS.construction) hide('#nav-construction');
   hide('#nav-team'); hide('.nav-item[onclick*="showPage(\'plan\'"]'); hide('button[onclick="openBulkDeleteModal()"]');
   hide('.st-nav-item[data-tab="security"]'); hide('.st-nav-item[data-tab="metaes"]'); hide('.st-nav-item[data-tab="developer"]'); hide('.st-nav-item[data-tab="whatsappapi"]'); hide('.st-nav-item[data-tab="webhook"]'); hide('.st-nav-item[data-tab="metawebhook"]');
 }
@@ -8531,6 +8686,7 @@ function renderInventory() {
         <span class="camp-stat bad">🏁 ${i.qty_booked} booked</span>
         <span class="camp-stat">🖼 ${i.images.length} · 🎬 ${i.videos.length} · 📎 ${(i.files || []).length + (i.pdf_url ? 1 : 0)}</span>
       </div>
+       ${(i.construction || []).length ? `<div class="camp-desc">${i.construction.map(c => `<span class="inv-chip" style="cursor:pointer;" onclick="cnJump('${c.id}')">🏗 ${esc(c.name)} · ${esc(c.stage)} · ${c.progress}%</span>`).join("")}</div>` : ""}
       <div class="camp-actions">
         <a class="btn btn-ghost btn-sm" href="${i.view_url}" target="_blank">👁 View</a>
         <button class="btn btn-ghost btn-sm" onclick="openEditInventory('${i._id}')">✏️ Edit</button>
@@ -13561,7 +13717,7 @@ const ORG_DEPT = { pre_sales: "PRE-SALES", sales: "SALES", hr: "HR", other: "OTH
 const ORG_SCOPE_TXT = { own: "Own leads only", team: "Own + team", all: "Everything" };
 const ORG_TYPES_UI = [["developer", "Developer / Builder"], ["channel_partner", "Channel Partner"], ["mandate_firm", "Mandate Firm"]];
 const ORG_PRESETS = {
-  manager: { title: "Manager", department: "sales", scope: "team", receive_leads: false, perms: { leads: true, leads_data: true, dialer: true, eva: true, campaigns: true, meetings: true, site_visits: true, inventory: true, leads_assign: true, channel_partners: true } },
+  manager: { title: "Manager", department: "sales", scope: "team", receive_leads: false, perms: { leads: true, leads_data: true, dialer: true, eva: true, campaigns: true, meetings: true, site_visits: true, inventory: true, leads_assign: true, channel_partners: true, construction: true } },
   lead:    { title: "Team Lead", department: "sales", scope: "team", receive_leads: false, perms: { leads: true, dialer: true, meetings: true, leads_assign: true } },
   agent:   { title: "Executive", department: "pre_sales", scope: "own", receive_leads: true, perms: { leads: true, dialer: true, meetings: true } },
   hr:      { title: "HR", department: "hr", scope: "own", receive_leads: false, perms: { hr: true } },
@@ -13985,6 +14141,424 @@ async function upChangeCp() {
     showToast("Channel partner updated ✓", "success");
     await ldLoad();
   } catch (e) { showToast(e.message, "error"); }
+}
+
+/* ════════════════════════════════════════════════
+   CONSTRUCTION LEVEL MANAGEMENT  (Developer accounts only)
+════════════════════════════════════════════════ */
+let CONS_ENABLED = false;
+const CN = { sites: [], suppliers: [], stages: [], types: [], tab: "all", q: "", cur: null, dtab: "progress",
+  editing: null, fromDetail: false, supEditing: null, matEditing: null, map: null, det: null, lat: null, lng: null };
+const cnEl = id => document.getElementById(id);
+const CN_ST = { not_started: ["Not started", "draft"], in_progress: ["In progress", "running"], completed: ["Completed", "completed"] };
+const cnMoney = n => "₹" + Number(n || 0).toLocaleString("en-IN", { maximumFractionDigits: 2 });
+const cnDate = iso => { const d = ldDt(iso); return d ? d.toLocaleDateString([], { day: "2-digit", month: "short", year: "numeric" }) : ""; };
+const cnDay = s => s ? new Date(s + "T00:00:00").toLocaleDateString([], { day: "2-digit", month: "short", year: "numeric" }) : "—";
+
+async function cnOnEnter() { await cnLoad(); }
+
+async function cnLoad() {
+  try {
+    const [s, p] = await Promise.all([evApi("/api/construction/sites"), evApi("/api/construction/suppliers")]);
+    CN.sites = s.sites || []; CN.stages = s.stages || []; CN.types = s.project_types || []; CN.suppliers = p.suppliers || [];
+    cnRender();
+  } catch (e) { showToast(e.message, "error"); }
+}
+
+function cnJump(id) { showPage("construction", cnEl("nav-construction")); setTimeout(() => cnOpenDetail(id), 200); }
+function cnOnSearch() { CN.q = cnEl("cn-search").value.trim(); cnRender(); }
+function cnSetTab(t) { CN.tab = t; cnRender(); }
+
+function cnRender() {
+  const S = CN.sites, by = k => S.filter(s => s.status === k).length;
+  const avg = S.length ? Math.round(S.reduce((a, s) => a + s.progress, 0) / S.length) : 0;
+  const linked = S.reduce((a, s) => a + s.inventory.length, 0);
+  const card = (ic, v, l, pill, sub) => `<div class="pd-kpi"><div class="pd-kpi-ic">${ico(ic)}</div><div class="pd-kpi-body"><div class="pd-kpi-v">${pdN(v)}</div><div class="pd-kpi-l">${l}</div><div class="pd-kpi-s"><span class="pd-pill">${pill}</span><em>${sub}</em></div></div></div>`;
+  cnEl("cn-kpis").innerHTML =
+    card("pin", S.length, "Construction Sites", by("in_progress") + " in progress", by("not_started") + " not started") +
+    card("check", by("completed"), "Completed Sites", avg + "% avg progress", "all sites") +
+    card("building", linked, "Linked Inventory", "tagged to sites", "properties") +
+    card("users", CN.suppliers.length, "Suppliers", CN.suppliers.filter(x => x.status === "active").length + " active", "on record");
+
+  const T = [["all", "All sites", S.length], ["in_progress", "In progress", by("in_progress")], ["not_started", "Not started", by("not_started")],
+             ["completed", "Completed", by("completed")], ["suppliers", "Suppliers", CN.suppliers.length]];
+  cnEl("cn-tabs").innerHTML = T.map(t => `<div class="pl-tab ${CN.tab === t[0] ? "active" : ""}" onclick="cnSetTab('${t[0]}')">${t[1]}<b>${t[2]}</b></div>`).join("");
+
+  const isSup = CN.tab === "suppliers", q = CN.q.toLowerCase();
+  cnEl("cn-grid").style.display = isSup ? "none" : "";
+  cnEl("cn-sup-wrap").style.display = isSup ? "" : "none";
+
+  if (isSup) {
+    const rows = CN.suppliers.filter(x => !q || [x.name, x.contact_person, x.phone, x.city, x.materials].join(" ").toLowerCase().includes(q));
+    cnEl("cn-sup-tbody").innerHTML = rows.length ? rows.map(x => `<tr>
+      <td><b>${esc(x.name)}</b><div style="font-size:11.5px;color:var(--text-b);">${esc(x.contact_person || "")}</div></td>
+      <td>${esc(x.phone || "—")}<div style="font-size:11.5px;color:var(--text-b);">${esc(x.email || "")}</div></td>
+      <td>${esc(x.materials || "—")}</td><td>${esc(x.city || "—")}</td>
+      <td><span class="log-status ${x.status === "active" ? "log-sent" : "log-failed"}">${esc(x.status)}</span></td>
+      <td style="white-space:nowrap;"><button class="btn btn-ghost btn-sm" onclick="cnOpenSupplier('${x._id}')">✏️ Edit</button>
+        <button class="btn btn-danger btn-sm" onclick="cnDeleteSupplier('${x._id}')">🗑</button></td></tr>`).join("")
+      : `<tr><td colspan="6" style="text-align:center;color:var(--text-dim);padding:24px;">${CN.suppliers.length ? "No suppliers match your search." : "No suppliers yet. Click “＋ Add Supplier”."}</td></tr>`;
+    return;
+  }
+  const list = S.filter(s => (CN.tab === "all" || s.status === CN.tab) &&
+    (!q || [s.name, s.city, s.address, s.contractor].join(" ").toLowerCase().includes(q)));
+  cnEl("cn-grid").innerHTML = list.length ? list.map(cnSiteCard).join("")
+    : `<div class="empty-state">${S.length ? "No sites match this filter." : "No construction sites yet. Click <b>＋ Add Construction Site</b> to pin your first one."}</div>`;
+}
+
+function cnSiteCard(s) {
+  const st = CN_ST[s.status];
+  const where = [s.address, s.city].filter(Boolean).join(", ") || `${s.lat.toFixed(4)}, ${s.lng.toFixed(4)}`;
+  return `<div class="pc-card" onclick="cnOpenDetail('${s._id}')">
+    <div class="pc-top"><div style="min-width:0;"><div class="pc-name" title="${esc(s.name)}">${esc(s.name)}</div><div class="pc-desc">📍 ${esc(where)}</div></div>
+      <span class="pc-badge ${st[1]}"><i></i>${st[0]}</span></div>
+    <div class="pc-flow"><span class="pc-chip">${ico("building")}${esc(s.project_type || "Project")}</span><span class="pc-chip">🏗 ${esc(s.current_stage)}</span></div>
+    <div><div class="pc-prog-h"><span>Construction progress</span><b>${s.progress}%</b></div><div class="pc-bar"><i style="width:${s.progress}%"></i></div></div>
+    ${s.inventory.length ? `<div class="pc-sum">🔗 ${s.inventory.map(i => esc(i.headline)).join(" · ")}</div>` : `<div class="pc-sum" style="color:var(--text-dim);">Not linked to any inventory yet</div>`}
+    <div class="pc-stats"><div><b>${s.updates_count}</b><small>Updates</small></div><div><b>${s.materials_count}</b><small>Materials</small></div>
+      <div><b>${s.inventory.length}</b><small>Inventory</small></div>
+      <div><b style="font-size:13px;">${s.expected_completion ? new Date(s.expected_completion + "T00:00:00").toLocaleDateString([], { month: "short", year: "2-digit" }) : "—"}</b><small>Due</small></div></div>
+    <div class="pc-actions" onclick="event.stopPropagation()">
+      <button class="btn btn-primary btn-sm pc-edit" onclick="cnOpenDetail('${s._id}')">📋 Open</button>
+      <div class="row-act-btn" title="Edit site" onclick="cnOpenSite('${s._id}')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.12 2.12 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg></div>
+      <div class="row-act-btn danger" title="Delete site" onclick="cnDeleteSite('${s._id}')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></svg></div>
+    </div></div>`;
+}
+
+/* ── map helper ── */
+function cnMakeMap(elId, lat, lng, interactive, onPin) {
+  const has = lat != null && lng != null;
+  const map = L.map(elId, { scrollWheelZoom: false }).setView(has ? [lat, lng] : [22.9734, 78.6569], has ? 16 : 5);
+  L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: "© OpenStreetMap contributors" }).addTo(map);
+  const base = "https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/images/";
+  const icon = L.icon({ iconUrl: base + "marker-icon.png", iconRetinaUrl: base + "marker-icon-2x.png", shadowUrl: base + "marker-shadow.png",
+                        iconSize: [25, 41], iconAnchor: [12, 41], shadowSize: [41, 41] });
+  let pin = null;
+  const put = (la, ln) => {
+    if (pin) { pin.setLatLng([la, ln]); return; }
+    pin = L.marker([la, ln], { icon, draggable: !!interactive }).addTo(map);
+    if (interactive) pin.on("dragend", () => { const p = pin.getLatLng(); onPin(p.lat, p.lng); });
+  };
+  if (has) put(lat, lng);
+  if (interactive) map.on("click", e => { put(e.latlng.lat, e.latlng.lng); onPin(e.latlng.lat, e.latlng.lng); });
+  setTimeout(() => map.invalidateSize(), 150);
+  return { map, put };
+}
+
+/* ── add / edit site ── */
+async function cnOpenSite(id, fromDetail) {
+  CN.editing = id || null; CN.fromDetail = !!fromDetail;
+  const s = id ? CN.sites.find(x => x._id === id) || CN.cur : null;
+  closeModal("cn-detail-modal");
+  cnEl("cn-site-title").textContent = s ? "Edit Construction Site" : "Add Construction Site";
+  cnEl("cn-ptype").innerHTML = (CN.types.length ? CN.types : ["Residential", "Commercial", "Other"]).map(t => `<option ${s && s.project_type === t ? "selected" : ""}>${esc(t)}</option>`).join("");
+  cnEl("cn-name").value = s ? s.name : "";
+  cnEl("cn-start").value = s ? s.start_date : ""; cnEl("cn-end").value = s ? s.expected_completion : "";
+  cnEl("cn-address").value = s ? s.address : ""; cnEl("cn-address").dataset.auto = "";
+  cnEl("cn-city").value = s ? s.city : "";
+  cnEl("cn-contractor").value = s ? s.contractor : ""; cnEl("cn-cphone").value = s ? s.contractor_phone : "";
+  cnEl("cn-notes").value = s ? s.notes : ""; cnEl("cn-place").value = "";
+  CN.lat = s ? s.lat : null; CN.lng = s ? s.lng : null;
+  cnEl("cn-coords").textContent = s ? `📍 ${s.lat.toFixed(6)}, ${s.lng.toFixed(6)}` : "No pin dropped yet.";
+  cnEl("cn-site-modal").classList.add("open");
+  setTimeout(() => {
+    if (CN.map) { try { CN.map.map.remove(); } catch (e) {} CN.map = null; }
+    CN.map = cnMakeMap("cn-map", CN.lat, CN.lng, true, cnOnPin);
+  }, 120);
+  cnLoadInvOptions(s ? s.inventory_ids : []);
+}
+
+async function cnLoadInvOptions(selected) {
+  const box = cnEl("cn-inv-list");
+  box.innerHTML = `<div style="padding:14px;text-align:center;color:var(--text-dim);font-size:12.5px;">Loading…</div>`;
+  try {
+    const d = await evApi("/api/construction/inventory-options");
+    const sel = new Set(selected || []);
+    box.innerHTML = d.items.length ? d.items.map(i => `
+      <label class="lead-sel-item"><input type="checkbox" class="cn-inv-cb" value="${i.id}" ${sel.has(i.id) ? "checked" : ""}>
+        <div><div class="lead-sel-name">${esc(i.headline)}</div><div style="font-size:11.5px;color:var(--text-b);">${esc([i.area, i.city].filter(Boolean).join(", "))} · ${i.kind === "project" ? "Project" : "Single"}</div></div></label>`).join("")
+      : `<div style="padding:14px;text-align:center;color:var(--text-dim);font-size:12.5px;">No inventory yet — add properties in Property Inventory first, then link them here.</div>`;
+  } catch (e) { box.innerHTML = `<div style="padding:14px;color:var(--red);font-size:12.5px;">${esc(e.message)}</div>`; }
+}
+
+async function cnOnPin(la, ln) {
+  CN.lat = la; CN.lng = ln;
+  cnEl("cn-coords").textContent = `📍 ${la.toFixed(6)}, ${ln.toFixed(6)}`;
+  const a = cnEl("cn-address"), c = cnEl("cn-city");
+  if (a.value.trim() && a.dataset.auto !== "1") return;       // never overwrite an address the user typed
+  try {
+    const r = await (await fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${la}&lon=${ln}`)).json();
+    if (r && r.display_name) {
+      a.value = r.display_name; a.dataset.auto = "1";
+      const ad = r.address || {};
+      if (!c.value.trim()) c.value = ad.city || ad.town || ad.village || ad.state_district || "";
+    }
+  } catch (e) { /* the pin still works without an address lookup */ }
+}
+
+async function cnSearchPlace() {
+  const q = cnEl("cn-place").value.trim();
+  if (!q || !CN.map) return;
+  try {
+    const r = await (await fetch(`https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&q=${encodeURIComponent(q)}`)).json();
+    if (!r.length) { showToast("Place not found — try a nearby landmark or drop the pin by hand", "error"); return; }
+    const la = +r[0].lat, ln = +r[0].lon;
+    CN.map.put(la, ln); CN.map.map.setView([la, ln], 17); cnOnPin(la, ln);
+  } catch (e) { showToast("Search is unavailable right now — click the map to drop the pin", "error"); }
+}
+
+function cnMyLocation() {
+  if (!navigator.geolocation || !CN.map) { showToast("Location is not available in this browser", "error"); return; }
+  navigator.geolocation.getCurrentPosition(p => {
+    const la = p.coords.latitude, ln = p.coords.longitude;
+    CN.map.put(la, ln); CN.map.map.setView([la, ln], 17); cnOnPin(la, ln);
+  }, () => showToast("Could not get your location — allow location access or search a place", "error"), { enableHighAccuracy: true, timeout: 15000 });
+}
+
+async function cnSaveSite() {
+  const name = cnEl("cn-name").value.trim();
+  if (!name) { showToast("Site name is required", "error"); return; }
+  if (CN.lat == null) { showToast("Drop a pin on the map to mark the site location", "error"); return; }
+  const payload = {
+    name, project_type: cnEl("cn-ptype").value, address: cnEl("cn-address").value.trim(), city: cnEl("cn-city").value.trim(),
+    lat: CN.lat, lng: CN.lng, start_date: cnEl("cn-start").value, expected_completion: cnEl("cn-end").value,
+    contractor: cnEl("cn-contractor").value.trim(), contractor_phone: cnEl("cn-cphone").value.trim(), notes: cnEl("cn-notes").value.trim(),
+    inventory_ids: [...document.querySelectorAll(".cn-inv-cb:checked")].map(c => c.value),
+  };
+  const btn = cnEl("cn-site-save"); btn.disabled = true;
+  try {
+    const wasNew = !CN.editing;
+    const d = await evApi(CN.editing ? `/api/construction/sites/${CN.editing}` : "/api/construction/sites",
+      { method: CN.editing ? "PATCH" : "POST", body: JSON.stringify(payload) });
+    closeModal("cn-site-modal");
+    showToast(wasNew ? "Site added ✓ — now update its stage and add materials" : "Site saved ✓", "success");
+    await cnLoad();
+    if (wasNew || CN.fromDetail) cnOpenDetail(d.site._id);
+  } catch (e) { showToast(e.message, "error"); }
+  finally { btn.disabled = false; }
+}
+
+async function cnDeleteSite(id) {
+  const s = CN.sites.find(x => x._id === id) || CN.cur;
+  if (!confirm(`Delete "${s ? s.name : "this site"}" with all its updates, photos and material records? This can't be undone.`)) return;
+  try {
+    await evApi(`/api/construction/sites/${id}`, { method: "DELETE" });
+    closeModal("cn-detail-modal"); showToast("Site deleted"); cnLoad();
+  } catch (e) { showToast(e.message, "error"); }
+}
+
+/* ── site detail ── */
+async function cnOpenDetail(id) {
+  CN.dtab = "progress";
+  cnEl("cn-detail-body").innerHTML = `<div class="empty-state" style="padding:40px;">Loading…</div>`;
+  cnEl("cn-detail-modal").classList.add("open");
+  await cnRefreshDetail(id);
+}
+
+async function cnRefreshDetail(id) {
+  try {
+    const d = await evApi(`/api/construction/sites/${id || CN.cur._id}`);
+    CN.cur = d.site; cnRenderDetail();
+  } catch (e) { cnEl("cn-detail-body").innerHTML = `<div class="empty-state">${esc(e.message)}</div>`; }
+}
+
+function cnDetailTab(t) { CN.dtab = t; cnRenderDetail(); }
+
+function cnRenderDetail() {
+  if (CN.det) { try { CN.det.map.remove(); } catch (e) {} CN.det = null; }
+  const s = CN.cur, st = CN_ST[s.status];
+  const tabs = [["progress", "Progress"], ["materials", `Materials (${s.materials_count})`], ["details", "Site details"]];
+  cnEl("cn-detail-body").innerHTML = `
+    <div class="modal-title" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">${esc(s.name)} <span class="pc-badge ${st[1]}"><i></i>${st[0]}</span></div>
+    <div class="modal-sub" style="margin-bottom:10px;">📍 ${esc([s.address, s.city].filter(Boolean).join(", ") || `${s.lat.toFixed(5)}, ${s.lng.toFixed(5)}`)} · ${esc(s.project_type || "")}</div>
+    <div class="pc-prog-h"><span>🏗 ${esc(s.current_stage)}</span><b>${s.progress}% complete</b></div>
+    <div class="pc-bar" style="margin-bottom:12px;"><i style="width:${s.progress}%"></i></div>
+    <div class="ld-tabs">${tabs.map(t => `<div class="ld-tab ${CN.dtab === t[0] ? "active" : ""}" onclick="cnDetailTab('${t[0]}')">${t[1]}</div>`).join("")}</div>
+    ${CN.dtab === "progress" ? cnProgressHtml(s) : CN.dtab === "materials" ? cnMaterialsHtml(s) : cnDetailsHtml(s)}`;
+  if (CN.dtab === "details") setTimeout(() => { CN.det = cnMakeMap("cn-map-det", s.lat, s.lng, false); }, 80);
+}
+
+function cnProgressHtml(s) {
+  const stepper = s.stages.map((x, i) => `
+    <div class="cn-step ${x.status}" onclick="cnPickStage('${x.key}')" title="Click to move the project to this stage">
+      <span class="cn-dot">${x.status === "completed" ? "✓" : (x.status === "in_progress" ? "●" : i + 1)}</span>
+      <div class="cn-step-t"><b>${esc(x.label)}</b><small>${x.status === "completed" ? "Completed " + cnDate(x.completed_at) : (x.status === "in_progress" ? "In progress since " + cnDate(x.started_at) : "Pending")}</small></div></div>`).join("");
+  const log = s.updates.length ? s.updates.map(u => `
+    <div class="up-item"><div class="up-ic">🏗</div><div style="flex:1;min-width:0;">
+      <div style="font-weight:600;color:var(--text-h);">${esc(u.title)}</div>
+      ${u.note ? `<div style="white-space:pre-wrap;font-size:12.5px;color:var(--text-b);margin-top:2px;">${esc(u.note)}</div>` : ""}
+      ${u.photos.length ? `<div class="cn-photos">${u.photos.map(p => `<a href="${esc(p)}" target="_blank" rel="noopener"><img src="${esc(p)}" alt="progress photo"></a>`).join("")}</div>` : ""}
+      <div class="rec-why">${esc(u.by)} · ${ldFmt(u.at)}</div></div></div>`).join("")
+    : ldEmpty("No updates yet. Move the project to a stage or add a note with photos.");
+  return `
+    <div class="ld-two">
+      <div class="ld-card"><h4>Construction stages</h4>${stepper}</div>
+      <div class="ld-card"><h4>Update progress</h4>
+        <div class="form-row"><label>Move project to stage</label>
+          <select class="form-input" id="cn-stage-sel"><option value="">— Keep current stage (just add a note) —</option>
+            ${s.stages.map(x => `<option value="${x.key}">${esc(x.label)}${x.key === s.current_stage_key ? "  (current)" : ""}</option>`).join("")}
+            <option value="completed">✅ Whole project completed</option></select></div>
+        <div class="form-row"><label>Note</label><textarea class="form-input" id="cn-stage-note" rows="3" style="resize:vertical;" placeholder="e.g. 4th floor slab casting done"></textarea></div>
+        <div class="form-row"><label>Photos <span style="color:var(--text-dim);font-size:11px;">(optional, up to 6)</span></label><input type="file" id="cn-stage-photos" accept="image/*" multiple style="font-size:12.5px;"></div>
+        <div class="up-row">
+          <button class="btn btn-primary" id="cn-stage-btn" onclick="cnSaveStage()">💾 Save update</button>
+          <button class="btn btn-ghost" onclick="cnCompleteCurrent()">✓ Complete current stage</button>
+        </div>
+      </div>
+    </div>
+    <div class="ld-card" style="margin-top:16px;"><h4>Progress log</h4><div class="up-thread" style="max-height:340px;margin-top:0;">${log}</div></div>`;
+}
+
+function cnPickStage(key) {
+  const sel = cnEl("cn-stage-sel");
+  if (!sel) return;
+  sel.value = key; sel.scrollIntoView({ block: "center", behavior: "smooth" });
+  cnEl("cn-stage-note").focus();
+}
+
+async function cnSaveStage() { await cnSubmitStage(cnEl("cn-stage-sel").value); }
+
+async function cnCompleteCurrent() {
+  const s = CN.cur, i = s.stages.findIndex(x => x.status === "in_progress");
+  if (i < 0) { showToast(s.status === "completed" ? "This project is already completed" : "Pick a stage to start first", "error"); return; }
+  const next = i + 1 < s.stages.length ? s.stages[i + 1].key : "completed";
+  await cnSubmitStage(next);
+}
+
+async function cnUploadPhotos(fileList) {
+  const urls = [];
+  for (const f of [...fileList].slice(0, 6)) {
+    const fd = new FormData(); fd.append("file", f);
+    const res = await fetch("/api/construction/upload", { method: "POST", body: fd });
+    const d = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(d.error || "Photo upload failed");
+    urls.push(d.url);
+  }
+  return urls;
+}
+
+async function cnSubmitStage(key) {
+  const s = CN.cur, note = cnEl("cn-stage-note").value.trim(), files = cnEl("cn-stage-photos").files;
+  if (!key && !note && !files.length) { showToast("Pick a stage or write a note first", "error"); return; }
+  if (key && key !== "completed") {
+    const to = s.stages.findIndex(x => x.key === key), cur = s.stages.findIndex(x => x.status === "in_progress");
+    const curIdx = cur < 0 ? (s.status === "completed" ? s.stages.length : -1) : cur;
+    if (to < curIdx && !confirm("Move back to an earlier stage? Later stages will be reset to pending.")) return;
+  }
+  const btn = cnEl("cn-stage-btn"); btn.disabled = true; btn.textContent = "Saving…";
+  try {
+    const photos = await cnUploadPhotos(files);
+    const d = await evApi(`/api/construction/sites/${s._id}/stage`, { method: "POST", body: JSON.stringify({ stage_key: key, note, photos }) });
+    CN.cur = d.site; cnRenderDetail(); cnLoad();
+    showToast("Progress updated ✓", "success");
+  } catch (e) { showToast(e.message, "error"); btn.disabled = false; btn.textContent = "💾 Save update"; }
+}
+
+/* ── raw materials ── */
+function cnMaterialsHtml(s) {
+  const rows = s.materials.length ? s.materials.map(m => `<tr>
+    <td><b>${esc(m.name)}</b>${m.note ? `<div style="font-size:11.5px;color:var(--text-b);">${esc(m.note)}</div>` : ""}</td>
+    <td>${Number(m.quantity).toLocaleString("en-IN")} ${esc(m.unit)}</td>
+    <td>${m.rate != null ? cnMoney(m.rate) : "—"}</td><td><b>${m.amount != null ? cnMoney(m.amount) : "—"}</b></td>
+    <td>${esc(m.supplier_name || "—")}</td><td style="white-space:nowrap;">${cnDay(m.date)}</td>
+    <td style="white-space:nowrap;"><button class="btn btn-ghost btn-sm" onclick="cnOpenMaterial('${m.id}')">✏️</button>
+      <button class="btn btn-danger btn-sm" onclick="cnDeleteMaterial('${m.id}')">🗑</button></td></tr>`).join("")
+    : `<tr><td colspan="7" style="text-align:center;color:var(--text-dim);padding:22px;">No raw materials recorded yet.</td></tr>`;
+  return `
+    <div class="up-row" style="margin-bottom:12px;justify-content:space-between;">
+      <div style="font-size:13px;font-weight:700;">${s.materials_count} record${s.materials_count === 1 ? "" : "s"} · total ${cnMoney(s.materials_total)}</div>
+      <button class="btn btn-primary btn-sm" onclick="cnOpenMaterial()">＋ Add raw material</button>
+    </div>
+    <div class="logs-table-wrap" style="overflow-x:auto;"><table class="logs-table">
+      <thead><tr><th>Material</th><th>Quantity</th><th>Rate</th><th>Amount</th><th>Supplier</th><th>Date</th><th></th></tr></thead>
+      <tbody>${rows}</tbody></table></div>`;
+}
+
+function cnOpenMaterial(mid) {
+  const m = mid ? CN.cur.materials.find(x => x.id === mid) : null;
+  CN.matEditing = mid || null;
+  cnEl("cn-mat-title").textContent = m ? "Edit Raw Material" : "Add Raw Material";
+  cnEl("cn-m-name").value = m ? m.name : ""; cnEl("cn-m-qty").value = m ? m.quantity : "";
+  cnEl("cn-m-unit").value = m ? m.unit : ""; cnEl("cn-m-rate").value = m && m.rate != null ? m.rate : "";
+  cnEl("cn-m-date").value = m ? m.date : new Date().toISOString().slice(0, 10); cnEl("cn-m-note").value = m ? m.note : "";
+  const sups = CN.suppliers.filter(x => x.status === "active" || (m && x._id === m.supplier_id));
+  cnEl("cn-m-sup").innerHTML = `<option value="">— No supplier —</option>` + sups.map(x => `<option value="${x._id}" ${m && m.supplier_id === x._id ? "selected" : ""}>${esc(x.name)}</option>`).join("");
+  cnEl("cn-mat-modal").classList.add("open");
+}
+
+async function cnSaveMaterial() {
+  const payload = {
+    name: cnEl("cn-m-name").value.trim(), quantity: cnEl("cn-m-qty").value, unit: cnEl("cn-m-unit").value.trim(),
+    rate: cnEl("cn-m-rate").value, supplier_id: cnEl("cn-m-sup").value, date: cnEl("cn-m-date").value, note: cnEl("cn-m-note").value.trim(),
+  };
+  if (!payload.name) { showToast("Material name is required", "error"); return; }
+  if (payload.quantity === "") { showToast("Enter the quantity", "error"); return; }
+  try {
+    const url = `/api/construction/sites/${CN.cur._id}/materials` + (CN.matEditing ? "/" + CN.matEditing : "");
+    await evApi(url, { method: CN.matEditing ? "PATCH" : "POST", body: JSON.stringify(payload) });
+    closeModal("cn-mat-modal"); showToast("Material saved ✓", "success");
+    await cnRefreshDetail(); cnLoad();
+  } catch (e) { showToast(e.message, "error"); }
+}
+
+async function cnDeleteMaterial(mid) {
+  if (!confirm("Delete this material record?")) return;
+  try {
+    await evApi(`/api/construction/sites/${CN.cur._id}/materials/${mid}`, { method: "DELETE" });
+    await cnRefreshDetail(); cnLoad();
+  } catch (e) { showToast(e.message, "error"); }
+}
+
+/* ── site details tab ── */
+function cnDetailsHtml(s) {
+  const rows = [["Project type", s.project_type], ["Start date", cnDay(s.start_date)], ["Expected completion", cnDay(s.expected_completion)],
+    ["Contractor", s.contractor], ["Contractor phone", s.contractor_phone], ["Notes", s.notes]].filter(r => r[1] && r[1] !== "—");
+  return `
+    <div class="cn-map" id="cn-map-det" style="margin-bottom:6px;"></div>
+    <div class="ev-hint" style="margin-bottom:14px;">📍 ${s.lat.toFixed(6)}, ${s.lng.toFixed(6)} ·
+      <a class="ld-link" target="_blank" rel="noopener" href="https://www.google.com/maps?q=${s.lat},${s.lng}">Open in Google Maps</a></div>
+    <div class="ld-two">
+      <div class="ld-card"><h4>Details</h4>${rows.length ? rows.map(r => `<div class="ld-kv"><span>${r[0]}</span><span>${esc(r[1])}</span></div>`).join("") : ldEmpty("No extra details saved.")}</div>
+      <div class="ld-card"><h4>Linked inventory</h4>
+        ${s.inventory.length ? s.inventory.map(i => `<div class="up-asg"><div style="flex:1;"><b>${esc(i.headline)}</b><div class="rec-why">${esc(i.city)}</div></div></div>`).join("") : ldEmpty("No inventory linked yet.")}
+        <button class="btn btn-ghost btn-sm" onclick="cnOpenSite('${s._id}', true)">🔗 Change linked inventory</button></div>
+    </div>
+    <div class="up-row" style="margin-top:14px;">
+      <button class="btn btn-ghost" onclick="cnOpenSite('${s._id}', true)">✏️ Edit site / move pin</button>
+      <button class="btn btn-danger" onclick="cnDeleteSite('${s._id}')">🗑 Delete site</button>
+    </div>`;
+}
+
+/* ── suppliers ── */
+function cnOpenSupplier(id) {
+  const x = id ? CN.suppliers.find(v => v._id === id) : null;
+  CN.supEditing = id || null;
+  cnEl("cn-sup-title").textContent = x ? "Edit Supplier" : "Add Supplier";
+  const set = (k, v) => cnEl("cn-s-" + k).value = v || "";
+  set("name", x && x.name); set("person", x && x.contact_person); set("phone", x && x.phone); set("email", x && x.email);
+  set("city", x && x.city); set("gst", x && x.gst); set("address", x && x.address); set("materials", x && x.materials); set("notes", x && x.notes);
+  cnEl("cn-s-status").value = x ? x.status : "active";
+  cnEl("cn-sup-modal").classList.add("open");
+}
+
+async function cnSaveSupplier() {
+  const g = k => cnEl("cn-s-" + k).value.trim();
+  const payload = { name: g("name"), contact_person: g("person"), phone: g("phone"), email: g("email"), city: g("city"), gst: g("gst"),
+    address: g("address"), materials: g("materials"), notes: g("notes"), status: cnEl("cn-s-status").value };
+  if (!payload.name) { showToast("Supplier name is required", "error"); return; }
+  try {
+    await evApi(CN.supEditing ? `/api/construction/suppliers/${CN.supEditing}` : "/api/construction/suppliers",
+      { method: CN.supEditing ? "PATCH" : "POST", body: JSON.stringify(payload) });
+    closeModal("cn-sup-modal"); showToast("Supplier saved ✓", "success");
+    CN.tab = "suppliers"; await cnLoad();
+  } catch (e) { showToast(e.message, "error"); }
+}
+
+async function cnDeleteSupplier(id) {
+  const x = CN.suppliers.find(v => v._id === id);
+  if (!confirm(`Delete supplier "${x ? x.name : ""}"? Existing material records keep the supplier name.`)) return;
+  try { await evApi(`/api/construction/suppliers/${id}`, { method: "DELETE" }); showToast("Supplier deleted"); cnLoad(); }
+  catch (e) { showToast(e.message, "error"); }
 }
 
 document.querySelectorAll('.modal-overlay').forEach(overlay => {
