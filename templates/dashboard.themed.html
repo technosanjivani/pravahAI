@@ -2134,7 +2134,7 @@ table.logs-table td:first-child{color:var(--text-h);font-weight:600}
   <div class="pc-grid" id="cn-grid"></div>
   <div class="logs-table-wrap" id="cn-sup-wrap" style="display:none;">
     <table class="logs-table">
-      <thead><tr><th>Supplier</th><th>Contact</th><th>Materials supplied</th><th>City</th><th>Status</th><th></th></tr></thead>
+      <thead><tr><th>Supplier</th><th>Projects (supplying to)</th><th>Materials supplied</th><th>City</th><th>Status</th><th></th></tr></thead>
       <tbody id="cn-sup-tbody"></tbody>
     </table>
   </div>
@@ -2750,6 +2750,44 @@ table.logs-table td:first-child{color:var(--text-h);font-weight:600}
   </div>
 
   <div class="pd-kpis" id="at-kpis"></div>
+
+  <!-- Working hours + missed punch requests -->
+  <div class="pd-grid">
+    <div class="pd-card">
+      <div class="pd-card-h"><h3>My Working Hours</h3>
+        <span class="pd-pillbtn" id="atx-min-pill" style="display:inline-flex;align-items:center;cursor:default;">—</span></div>
+      <div id="atx-hours-body"><div class="pd-empty">Loading…</div></div>
+    </div>
+    <div class="pd-card">
+      <div class="pd-card-h"><h3>Forgot to Check In / Out?</h3>
+        <button class="pd-pillbtn" id="atx-report-btn" onclick="atxOpenReport()">＋ Report</button></div>
+      <div class="ev-hint" id="atx-reviewers" style="margin-bottom:10px;"></div>
+      <div id="atx-my-reqs"></div>
+    </div>
+  </div>
+
+  <div class="pd-card" id="atx-review-card" style="display:none;margin-bottom:20px;">
+    <div class="pd-card-h"><h3>Requests to Review <span class="pd-pill" id="atx-review-count" style="margin-left:6px;"></span></h3>
+      <select class="pd-select" id="atx-review-filter" onchange="ATX.rf=this.value;atxRenderReview()">
+        <option value="pending">Pending</option><option value="all">All</option></select></div>
+    <div id="atx-review-body"></div>
+  </div>
+
+  <div class="pd-card" id="atx-team-card" style="display:none;margin-bottom:20px;">
+    <div class="pd-card-h"><h3>Team Working Hours <span style="font-size:12px;font-weight:600;color:var(--text-dim);">(this month)</span></h3></div>
+    <div class="pd-table-wrap"><table class="pd-table">
+      <thead><tr><th>Member</th><th>Today</th><th class="pd-n">Total</th><th class="pd-n">Avg / day</th><th class="pd-n">Below min.</th><th class="pd-n">No check-out</th><th class="pd-n">Min / day</th></tr></thead>
+      <tbody id="atx-team-body"></tbody></table></div>
+  </div>
+
+  <div class="pd-card" id="atx-settings-card" style="display:none;margin-bottom:20px;">
+    <div class="pd-card-h"><h3>Minimum Working Hours</h3>
+      <button class="btn btn-primary btn-sm" onclick="atxSaveSettings()">💾 Save</button></div>
+    <div class="ev-hint" style="margin-bottom:12px;">Set how many hours each employee must work per day. Employees see it in their own Attendance page, and so do the people above them. 0 = no minimum. Leave a member's box empty to use the default.</div>
+    <div class="form-row" style="max-width:260px;"><label>Default for everyone (hours / day)</label>
+      <input class="form-input" type="number" min="0" max="24" step="0.25" id="atx-default" placeholder="e.g. 8"></div>
+    <div id="atx-set-members"></div>
+  </div>
 
   <div class="pd-card">
     <div class="pd-card-h"><h3>Attendance Log</h3>
@@ -3782,6 +3820,11 @@ table.logs-table td:first-child{color:var(--text-h);font-weight:600}
       <select class="form-input" id="lf-segment"><option value="">All Segments</option></select>
     </div>
     <div class="form-row">
+      <label>Lead Source</label>
+      <select class="form-input" id="lf-source"><option value="">All sources</option></select>
+      <div style="font-size:11px;color:var(--text-dim);">Only the sources your leads actually came from are listed.</div>
+    </div>
+    <div class="form-row">
       <label>Status</label>
       <select class="form-input" id="lf-status">
         <option value="">All Statuses</option>
@@ -4673,6 +4716,30 @@ table.logs-table td:first-child{color:var(--text-h);font-weight:600}
   </div>
 </div>
 
+<!-- Attendance: report a missed check-in / check-out -->
+<div class="modal-overlay" id="atx-modal">
+  <div class="modal-box">
+    <div class="modal-title">✍ Forgot to check in / out?</div>
+    <div class="modal-sub" id="atx-modal-sub"></div>
+    <div class="form-row"><label>Date</label><input class="form-input" type="date" id="atx-date"></div>
+    <div class="form-row"><label>What did you miss?</label>
+      <select class="form-input" id="atx-kind" onchange="atxKindChange()">
+        <option value="both">Forgot both check-in and check-out</option>
+        <option value="missed_checkin">Forgot to check in</option>
+        <option value="missed_checkout">Forgot to check out</option>
+      </select></div>
+    <div class="filter-row">
+      <div class="form-row" id="atx-in-row"><label>Actual start time</label><input class="form-input" type="time" id="atx-in"></div>
+      <div class="form-row" id="atx-out-row"><label>Actual finish time</label><input class="form-input" type="time" id="atx-out"></div>
+    </div>
+    <div class="form-row"><label>Reason</label><textarea class="form-input" id="atx-reason" rows="3" maxlength="500" style="resize:vertical;" placeholder="e.g. Phone battery died / was at a site visit"></textarea></div>
+    <div class="modal-actions">
+      <button class="btn btn-ghost" onclick="closeModal('atx-modal')">Cancel</button>
+      <button class="btn btn-primary" id="atx-submit" onclick="atxSubmit()">Send for approval</button>
+    </div>
+  </div>
+</div>
+
 <!-- Attendance: check-in popup -->
 <div class="modal-overlay" id="at-modal">
   <div class="modal-box">
@@ -4748,6 +4815,7 @@ let leadsFilterDatePreset = ""; // "" | today | week | month | custom
 let leadsFilterDateFrom = "";
 let leadsFilterDateTo   = "";
 let leadsFilterDateField = "";  // "" = date lead was added | "status" = date status changed
+let leadsFilterSource = "", leadsFilterSourceLabel = "", leadSources = [];   // lead source filter (dynamic)
 let allLeadsCache      = [];   // independent full lead list — used by the campaign lead selector + test-message picker
 let campFilterSegment  = "";   // campaign "Assign Leads" modal filter (independent of the page above)
 let campFilterStatus   = "";
@@ -7100,6 +7168,7 @@ function buildLeadsFilterParams(skipStatusStage) {
   const params = new URLSearchParams();
   if (searchQuery) params.set("q", searchQuery);
   if (leadsFilterSegment) params.set("segment_id", leadsFilterSegment);
+  if (leadsFilterSource) params.set("source", leadsFilterSource);
   if (!skipStatusStage) {
     if (leadsFilterStatus) params.set("status", leadsFilterStatus);
     if (leadsFilterStage) params.set("stage", leadsFilterStage);
@@ -7115,7 +7184,7 @@ function buildLeadsFilterParams(skipStatusStage) {
 
 async function loadLeads() {
   try {
-    const sig = [searchQuery, leadsFilterSegment, leadsFilterStatus, leadsFilterStage, leadsFilterDatePreset, leadsFilterDateFrom, leadsFilterDateTo, leadsFilterDateField].join("|");
+    const sig = [searchQuery, leadsFilterSegment, leadsFilterSource, leadsFilterStatus, leadsFilterStage, leadsFilterDatePreset, leadsFilterDateFrom, leadsFilterDateTo, leadsFilterDateField].join("|");
     if (sig !== leadsLastSig) { leadsPage = 1; leadsLastSig = sig; clearLeadsSel(); }
 
     const params = buildLeadsFilterParams();
@@ -7153,7 +7222,7 @@ function setLeadsFilterDatePreset(val) {
   document.getElementById('lf-custom-range').style.display = val === 'custom' ? 'flex' : 'none';
 }
 
-function openLeadsFilterModal() {
+async function openLeadsFilterModal() {
   document.getElementById("lf-segment").innerHTML =
     `<option value="">All Segments</option>` +
     segments.map(s => `<option value="${s._id}" ${leadsFilterSegment===s._id?"selected":""}>${esc(s.name)}</option>`).join("");
@@ -7163,7 +7232,15 @@ function openLeadsFilterModal() {
   document.getElementById("lf-date-from").value = leadsFilterDateFrom;
   document.getElementById("lf-date-to").value = leadsFilterDateTo;
   setLeadsFilterDatePreset(leadsFilterDatePreset);
+  const srcSel = document.getElementById("lf-source");
+  srcSel.innerHTML = `<option value="">All sources</option>`;
   document.getElementById("leads-filter-modal").classList.add("open");
+  try { leadSources = (await evApi("/api/leads/sources")).sources || []; } catch (e) { leadSources = []; }
+  srcSel.innerHTML = `<option value="">All sources</option>` +
+    leadSources.map(s => `<option value="${esc(s.value)}">${esc(s.label)} (${s.count})</option>`).join("");
+  if (leadsFilterSource && !leadSources.find(s => s.value === leadsFilterSource))
+    srcSel.insertAdjacentHTML("beforeend", `<option value="${esc(leadsFilterSource)}">${esc(leadsFilterSourceLabel || leadsFilterSource)}</option>`);
+  srcSel.value = leadsFilterSource;
 }
 
 function applyLeadsFilter() {
@@ -7171,6 +7248,9 @@ function applyLeadsFilter() {
   leadsFilterStatus  = document.getElementById("lf-status").value;
   leadsFilterStage   = document.getElementById("lf-stage").value;
   leadsFilterDateField = document.getElementById("lf-date-field").value;
+  const _srcSel = document.getElementById("lf-source");
+  leadsFilterSource = _srcSel.value;
+  leadsFilterSourceLabel = leadsFilterSource && _srcSel.selectedOptions[0] ? _srcSel.selectedOptions[0].textContent.replace(/\s*\(\d+\)$/, "") : "";
   leadsFilterDateFrom = document.getElementById("lf-date-from").value;
   leadsFilterDateTo   = document.getElementById("lf-date-to").value;
   closeModal("leads-filter-modal");
@@ -7180,7 +7260,8 @@ function applyLeadsFilter() {
 
 function clearLeadsFilter() {
   leadsFilterSegment = ""; leadsFilterStatus = ""; leadsFilterStage = ""; leadsFilterDatePreset = ""; leadsFilterDateFrom = ""; leadsFilterDateTo = ""; leadsFilterDateField = "";
-  ["lf-segment", "lf-status", "lf-stage", "lf-date-field"].forEach(id => { const el = document.getElementById(id); if (el) el.value = ""; });
+  leadsFilterSource = ""; leadsFilterSourceLabel = "";
+  ["lf-segment", "lf-source", "lf-status", "lf-stage", "lf-date-field"].forEach(id => { const el = document.getElementById(id); if (el) el.value = ""; });
   closeModal("leads-filter-modal");
   renderLeadsFilterBadge();
   loadLeads();
@@ -7189,11 +7270,12 @@ function clearLeadsFilter() {
 const LEADS_DATE_PRESET_LABEL = {today:"Today", week:"This Week", month:"This Month", custom:"Custom Range"};
 function renderLeadsFilterBadge() {
   const badge = document.getElementById("leads-filter-badge");
-  if (!leadsFilterSegment && !leadsFilterStatus && !leadsFilterStage && !leadsFilterDatePreset) { badge.style.display = "none"; badge.innerHTML = ""; plRenderTabs(); return; }
+  if (!leadsFilterSegment && !leadsFilterSource && !leadsFilterStatus && !leadsFilterStage && !leadsFilterDatePreset) { badge.style.display = "none"; badge.innerHTML = ""; plRenderTabs(); return; }
   const segName = leadsFilterSegment ? (segments.find(s => s._id === leadsFilterSegment)?.name || "Segment") : "";
   const parts = [];
   if (leadsFilterDatePreset) parts.push((LEADS_DATE_PRESET_LABEL[leadsFilterDatePreset] || "Date") + (leadsFilterDateField === "status" ? " · status changed" : " · added"));
   if (segName) parts.push(`Segment: ${esc(segName)}`);
+  if (leadsFilterSource) parts.push(`Source: ${esc(leadsFilterSourceLabel || leadsFilterSource)}`);
   if (leadsFilterStage) parts.push(`Stage: ${esc(plStageLabel(leadsFilterStage))}`);
   if (leadsFilterStatus) parts.push(`Status: ${leadsFilterStatus}`);
   badge.style.display = "inline-flex";
@@ -7205,7 +7287,7 @@ function renderLeadsFilterBadge() {
 function openLeadsByStatus(status) {
   leadsFilterStatus = status;
   leadsFilterStage = "";
-  leadsFilterSegment = ""; leadsFilterDateFrom = ""; leadsFilterDateTo = "";
+  leadsFilterSegment = ""; leadsFilterSource = ""; leadsFilterSourceLabel = ""; leadsFilterDateFrom = ""; leadsFilterDateTo = "";
   if (dashRange === "all") { leadsFilterDatePreset = ""; leadsFilterDateField = ""; }
   else { leadsFilterDatePreset = dashRange; leadsFilterDateField = "status"; }
   renderLeadsFilterBadge();
@@ -13655,7 +13737,7 @@ async function atInit() {
 document.addEventListener("DOMContentLoaded", atInit);
 
 /* ── attendance page: stats + 90-day grid + log ── */
-function atOnEnter() { atLoadToday().catch(() => {}); atLoadHistory(); }
+function atOnEnter() { atLoadToday().catch(() => {}); atLoadHistory(); atxLoad(); }
 
 async function atLoadHistory() {
   try { AT.hist = await evApi("/api/attendance/history"); atRenderHistory(); }
@@ -13695,7 +13777,9 @@ function atRenderLog() {
     const b = AT_BADGE[c];
     const out = d.check_out_at ? atTime(d.check_out_at) : (d.no_checkout ? `<span style="color:var(--red);font-weight:700;">Missing</span>` : "—");
     const pin = (loc, label) => loc ? `<a class="ld-link" href="${atMap(loc)}" target="_blank" rel="noopener" title="${loc.lat}, ${loc.lng} (±${Math.round(loc.accuracy_m || 0)} m)">📍 ${label}</a>` : "";
-    const where = [pin(d.check_in_location, "In"), pin(d.check_out_location, "Out")].filter(Boolean).join(" &nbsp; ") || "—";
+    const rep = (myRole !== "owner" && (d.status === "missed" || d.no_checkout))
+      ? ` <a class="ld-link" style="margin-left:6px;" onclick="atxOpenReport('${d.date}','${d.no_checkout ? "missed_checkout" : "both"}')">✍ Report</a>` : "";
+    const where = ([pin(d.check_in_location, "In"), pin(d.check_out_location, "Out")].filter(Boolean).join(" &nbsp; ") || "—") + rep;
     return `<tr style="cursor:default;">
       <td><b>${esc(atDayLabel(d.date))}</b></td>
       <td><span class="cr-badge ${b[1]}">${b[0]}</span></td>
@@ -13704,6 +13788,176 @@ function atRenderLog() {
       <td class="pd-n">${d.hours != null ? d.hours + " h" : "—"}</td>
       <td>${where}</td></tr>`;
   }).join("") : `<tr><td colspan="6" class="pd-empty">Nothing to show for this filter.</td></tr>`;
+}
+
+/* ════════════════════════════════════════════════
+   ATTENDANCE EXTRAS — min hours + missed punch requests
+════════════════════════════════════════════════ */
+const ATX = { ov: null, mine: [], review: [], team: [], set: null, rf: "pending" };
+const atxEl = id => document.getElementById(id);
+const atxHm = h => { if (h == null) return "—"; const m = Math.round(h * 60); return Math.floor(m / 60) + "h " + String(m % 60).padStart(2, "0") + "m"; };
+const ATX_KIND = { missed_checkin: "Forgot to check in", missed_checkout: "Forgot to check out", both: "Forgot both" };
+const ATX_BADGE = { pending: ["Pending", "cr-answered_no_reply"], approved: ["Approved", "cr-answered"], rejected: ["Rejected", "cr-failed"] };
+
+async function atxLoad() {
+  try {
+    ATX.ov = await evApi("/api/attendance/x/overview");
+  } catch (e) { return; }                     // attendance locked on this plan etc.
+  atxRenderHours();
+  const jobs = [atxLoadMine()];
+  atxEl("atx-report-btn").style.display = ATX.ov.can_report ? "" : "none";
+  atxEl("atx-review-card").style.display = ATX.ov.can_review ? "block" : "none";
+  atxEl("atx-team-card").style.display = ATX.ov.can_review ? "block" : "none";
+  atxEl("atx-settings-card").style.display = ATX.ov.is_owner ? "block" : "none";
+  if (ATX.ov.can_review) jobs.push(atxLoadReview(), atxLoadTeam());
+  if (ATX.ov.is_owner) jobs.push(atxLoadSettings());
+  await Promise.all(jobs);
+}
+
+/* ── my hours ── */
+function atxRenderHours() {
+  const o = ATX.ov; if (!o) return;
+  const s = o.summary, min = o.min_hours;
+  atxEl("atx-min-pill").textContent = min ? "Minimum: " + atxHm(min) + " / day" : "No minimum set";
+  const stat = (v, l) => `<div class="at-time"><small>${l}</small><b>${v}</b></div>`;
+  let h = `<div class="at-times">${stat(atxHm(s.total_hours), "This month")}${stat(atxHm(s.avg_hours), "Average / day")}` +
+    (min ? `${stat(s.days_met + " days", "Met the minimum")}${stat(s.days_short + " days", "Below the minimum")}` : "") + `</div>`;
+  if (s.incomplete) h += `<div class="ev-hint" style="margin:-4px 0 10px;color:var(--red);">⚠ ${s.incomplete} day(s) this month have no check-out — report them so the hours count.</div>`;
+  const badge = d => d.status === "short" ? `<span class="cr-badge cr-failed">Short by ${atxHm(d.short_by)}</span>`
+    : d.status === "incomplete" ? `<span class="cr-badge cr-answered_no_reply">No check-out</span>`
+    : d.status === "working" ? `<span class="cr-badge cr-cut_by_user">Working</span>`
+    : `<span class="cr-badge cr-answered">${min ? "Met ✓" : "OK"}</span>`;
+  h += `<div class="pd-table-wrap" style="max-height:300px;overflow-y:auto;"><table class="pd-table"><thead><tr><th>Date</th><th>In</th><th>Out</th><th class="pd-n">Hours</th><th>Status</th></tr></thead><tbody>` +
+    (o.days.length ? o.days.map(d => `<tr style="cursor:default;">
+      <td>${esc(atDayLabel(d.date))}</td><td>${d.check_in_at ? atTime(d.check_in_at) : "—"}</td><td>${d.check_out_at ? atTime(d.check_out_at) : "—"}</td>
+      <td class="pd-n">${atxHm(d.hours)}</td>
+      <td>${badge(d)}${d.corrected ? ` <span class="inv-chip" title="Approved correction">✎ corrected</span>` : ""}
+        ${d.status === "incomplete" && o.can_report ? ` <a class="ld-link" onclick="atxOpenReport('${d.date}','missed_checkout')">Report</a>` : ""}</td></tr>`).join("")
+      : `<tr><td colspan="5" class="pd-empty">No attendance recorded yet.</td></tr>`) + `</tbody></table></div>`;
+  atxEl("atx-hours-body").innerHTML = h;
+  atxEl("atx-reviewers").textContent = o.is_owner ? "You're the account owner — requests from your team come to you."
+    : (o.reviewers.length ? "Your request goes to: " + o.reviewers.join(", ") : "");
+}
+
+/* ── my requests ── */
+async function atxLoadMine() {
+  try { ATX.mine = (await evApi("/api/attendance/x/requests")).requests || []; } catch (e) { ATX.mine = []; }
+  const box = atxEl("atx-my-reqs");
+  if (ATX.ov && ATX.ov.is_owner) { box.innerHTML = ""; return; }
+  box.innerHTML = ATX.mine.length ? ATX.mine.map(r => {
+    const b = ATX_BADGE[r.status];
+    return `<div class="up-asg"><div style="flex:1;min-width:170px;">
+      <b>${esc(atDayLabel(r.date))}</b> <span class="cr-badge ${b[1]}">${b[0]}</span>
+      <div class="rec-why">${ATX_KIND[r.kind]}${r.check_in ? " · in " + esc(r.check_in) : ""}${r.check_out ? " · out " + esc(r.check_out) : ""}</div>
+      <div class="rec-why">“${esc(r.reason)}”</div>
+      ${r.status !== "pending" ? `<div class="rec-why">${esc(r.reviewer_name)}${r.review_note ? ": " + esc(r.review_note) : ""}</div>` : ""}</div>
+      ${r.status === "pending" ? `<button class="btn btn-ghost btn-sm" onclick="atxCancel('${r._id}')">Cancel</button>` : ""}</div>`;
+  }).join("") : `<div class="pd-empty" style="padding:18px 6px;">No requests yet. If you forgot to check in or out, click “＋ Report”.</div>`;
+}
+async function atxCancel(id) {
+  if (!confirm("Cancel this request?")) return;
+  try { await evApi("/api/attendance/x/requests/" + id, { method: "DELETE" }); atxLoad(); }
+  catch (e) { showToast(e.message, "error"); }
+}
+
+/* ── report modal ── */
+function atxKindChange() {
+  const k = atxEl("atx-kind").value;
+  atxEl("atx-in-row").style.display = k === "missed_checkout" ? "none" : "";
+  atxEl("atx-out-row").style.display = k === "missed_checkin" ? "none" : "";
+}
+function atxOpenReport(date, kind) {
+  if (myRole === "owner") { showToast("You're the account owner — there's no one above you to report to.", "error"); return; }
+  const iso = d => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+  const now = new Date(), dt = atxEl("atx-date");
+  dt.max = iso(now); dt.min = iso(new Date(now.getTime() - 30 * 86400000)); dt.value = date || iso(now);
+  atxEl("atx-kind").value = kind || "both";
+  ["atx-in", "atx-out", "atx-reason"].forEach(id => atxEl(id).value = "");
+  atxKindChange();
+  const rv = ATX.ov && ATX.ov.reviewers && ATX.ov.reviewers.length ? ATX.ov.reviewers.join(", ") : "your manager";
+  atxEl("atx-modal-sub").textContent = "Tell us the times you really worked. This goes to: " + rv + ". Once approved, the hours count in your attendance.";
+  atxEl("atx-modal").classList.add("open");
+}
+async function atxSubmit() {
+  const kind = atxEl("atx-kind").value;
+  const body = { date: atxEl("atx-date").value, kind, check_in: atxEl("atx-in").value, check_out: atxEl("atx-out").value, reason: atxEl("atx-reason").value.trim() };
+  if (!body.date) { showToast("Pick the date", "error"); return; }
+  if (kind !== "missed_checkout" && !body.check_in) { showToast("Enter your actual start time", "error"); return; }
+  if (kind !== "missed_checkin" && !body.check_out) { showToast("Enter your actual finish time", "error"); return; }
+  if (body.reason.length < 3) { showToast("Write a short reason", "error"); return; }
+  const btn = atxEl("atx-submit"); btn.disabled = true;
+  try {
+    await evApi("/api/attendance/x/requests", { method: "POST", body: JSON.stringify(body) });
+    closeModal("atx-modal"); showToast("Sent for approval ✓", "success"); atxLoad();
+  } catch (e) { showToast(e.message, "error"); }
+  finally { btn.disabled = false; }
+}
+
+/* ── review (owner / managers) ── */
+async function atxLoadReview() {
+  try { ATX.review = (await evApi("/api/attendance/x/requests?scope=review")).requests || []; } catch (e) { ATX.review = []; }
+  atxRenderReview();
+}
+function atxRenderReview() {
+  const all = ATX.review, pend = all.filter(r => r.status === "pending");
+  atxEl("atx-review-count").textContent = pend.length ? pend.length + " pending" : "none pending";
+  const rows = ATX.rf === "pending" ? pend : all;
+  atxEl("atx-review-body").innerHTML = rows.length ? rows.map(r => {
+    const b = ATX_BADGE[r.status], ex = r.existing;
+    return `<div class="up-asg"><div style="flex:1;min-width:200px;">
+      <b>${esc(r.member_name)}</b> <span class="inv-chip">${esc(r.role_name)}</span> <span class="cr-badge ${b[1]}">${b[0]}</span>
+      <div class="rec-why">${esc(atDayLabel(r.date))} · ${ATX_KIND[r.kind]}${r.check_in ? " · says in " + esc(r.check_in) : ""}${r.check_out ? " · says out " + esc(r.check_out) : ""}</div>
+      <div class="rec-why">Recorded punches: ${ex && ex.check_in_at ? "in " + atTime(ex.check_in_at) : "no check-in"}${ex && ex.check_out_at ? " · out " + atTime(ex.check_out_at) : " · no check-out"}</div>
+      <div class="rec-why">“${esc(r.reason)}” · sent ${esc(ldFmt(r.created_at))}</div>
+      ${r.status !== "pending" ? `<div class="rec-why">${esc(r.reviewer_name)}${r.review_note ? ": " + esc(r.review_note) : ""}</div>` : ""}</div>
+      ${r.status === "pending" ? `<button class="btn btn-primary btn-sm" onclick="atxDecide('${r._id}','approve')">✓ Approve</button>
+        <button class="btn btn-danger btn-sm" onclick="atxDecide('${r._id}','reject')">✕ Reject</button>` : ""}</div>`;
+  }).join("") : `<div class="pd-empty">${ATX.rf === "pending" ? "No pending requests 🎉" : "No requests yet."}</div>`;
+}
+async function atxDecide(id, decision) {
+  let note = "";
+  if (decision === "reject") { note = prompt("Reason for rejecting (optional):", ""); if (note === null) return; }
+  else if (!confirm("Approve this request? The times will be added to their attendance hours.")) return;
+  try {
+    await evApi(`/api/attendance/x/requests/${id}/decision`, { method: "POST", body: JSON.stringify({ decision, note }) });
+    showToast(decision === "approve" ? "Approved ✓" : "Rejected", "success"); atxLoad();
+  } catch (e) { showToast(e.message, "error"); }
+}
+
+/* ── team hours ── */
+async function atxLoadTeam() {
+  try { ATX.team = (await evApi("/api/attendance/x/team")).members || []; } catch (e) { ATX.team = []; }
+  atxEl("atx-team-body").innerHTML = ATX.team.length ? ATX.team.map(m => {
+    const t = m.today;
+    const today = t.state === "working" ? `<span class="cr-badge cr-cut_by_user">Working since ${atTime(t.since)}</span>`
+      : t.state === "done" ? `<span class="cr-badge cr-answered">Done · ${atxHm(t.hours)}</span>`
+      : `<span class="cr-badge cr-not_answered">Not in</span>`;
+    const low = m.min_hours && m.avg_hours && m.avg_hours < m.min_hours;
+    return `<tr style="cursor:default;">
+      <td><b>${esc(m.name)}</b><div style="font-size:11px;color:var(--text-dim);">${esc(m.role_name)}</div></td><td>${today}</td>
+      <td class="pd-n">${atxHm(m.total_hours)}</td>
+      <td class="pd-n" style="${low ? "color:var(--red);font-weight:700;" : ""}">${atxHm(m.avg_hours)}</td>
+      <td class="pd-n">${m.min_hours ? m.days_short : "—"}</td><td class="pd-n">${m.incomplete}</td>
+      <td class="pd-n">${m.min_hours ? atxHm(m.min_hours) : "—"}</td></tr>`;
+  }).join("") : `<tr><td colspan="7" class="pd-empty">No team members below you yet.</td></tr>`;
+}
+
+/* ── minimum hours settings (owner) ── */
+async function atxLoadSettings() {
+  try { ATX.set = await evApi("/api/attendance/x/settings"); } catch (e) { return; }
+  atxEl("atx-default").value = ATX.set.default_hours || "";
+  atxEl("atx-set-members").innerHTML = ATX.set.members.length ? `<div class="pd-table-wrap"><table class="pd-table"><thead><tr><th>Member</th><th style="width:200px;">Minimum hours / day</th></tr></thead><tbody>` +
+    ATX.set.members.map(m => `<tr style="cursor:default;"><td><b>${esc(m.name)}</b><div style="font-size:11px;color:var(--text-dim);">${esc(m.role_name)}</div></td>
+      <td><input class="form-input atx-min" data-id="${m._id}" type="number" min="0" max="24" step="0.25" placeholder="Default" value="${m.min_hours ?? ""}"></td></tr>`).join("") + `</tbody></table></div>`
+    : `<div class="ev-hint">No team members yet — invite people from the Team page first.</div>`;
+}
+async function atxSaveSettings() {
+  const members = {};
+  document.querySelectorAll(".atx-min").forEach(i => { if (i.value !== "") members[i.dataset.id] = i.value; });
+  try {
+    await evApi("/api/attendance/x/settings", { method: "POST", body: JSON.stringify({ default_hours: atxEl("atx-default").value || 0, members }) });
+    showToast("Minimum working hours saved ✓", "success"); atxLoad();
+  } catch (e) { showToast(e.message, "error"); }
 }
 
 /* ════════════════════════════════════════════════
@@ -14161,6 +14415,7 @@ async function cnLoad() {
   try {
     const [s, p] = await Promise.all([evApi("/api/construction/sites"), evApi("/api/construction/suppliers")]);
     CN.sites = s.sites || []; CN.stages = s.stages || []; CN.types = s.project_types || []; CN.suppliers = p.suppliers || [];
+    CN.supProjKey = "";   // data changed -> supplier→project map is rebuilt next time the Suppliers tab is shown
     cnRender();
   } catch (e) { showToast(e.message, "error"); }
 }
@@ -14190,9 +14445,10 @@ function cnRender() {
 
   if (isSup) {
     const rows = CN.suppliers.filter(x => !q || [x.name, x.contact_person, x.phone, x.city, x.materials].join(" ").toLowerCase().includes(q));
+    cnEnsureSupProjects();
     cnEl("cn-sup-tbody").innerHTML = rows.length ? rows.map(x => `<tr>
-      <td><b>${esc(x.name)}</b><div style="font-size:11.5px;color:var(--text-b);">${esc(x.contact_person || "")}</div></td>
-      <td>${esc(x.phone || "—")}<div style="font-size:11.5px;color:var(--text-b);">${esc(x.email || "")}</div></td>
+      <td><b>${esc(x.name)}</b><div style="font-size:11.5px;color:var(--text-b);">${esc([x.contact_person, x.phone].filter(Boolean).join(" · "))}</div></td>
+      <td>${cnSupProjectsHtml(x._id)}</td>
       <td>${esc(x.materials || "—")}</td><td>${esc(x.city || "—")}</td>
       <td><span class="log-status ${x.status === "active" ? "log-sent" : "log-failed"}">${esc(x.status)}</span></td>
       <td style="white-space:nowrap;"><button class="btn btn-ghost btn-sm" onclick="cnOpenSupplier('${x._id}')">✏️ Edit</button>
@@ -14223,6 +14479,41 @@ function cnSiteCard(s) {
       <div class="row-act-btn" title="Edit site" onclick="cnOpenSite('${s._id}')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.12 2.12 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg></div>
       <div class="row-act-btn danger" title="Delete site" onclick="cnDeleteSite('${s._id}')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></svg></div>
     </div></div>`;
+}
+
+/* ── supplier → projects (one supplier can supply many sites) ── */
+function cnSupProjectsHtml(supId) {
+  if (!CN.supProj) return `<span style="color:var(--text-dim);font-size:12px;">Loading…</span>`;
+  const list = Object.values(CN.supProj[supId] || {});
+  if (!list.length) return `<span style="color:var(--text-dim);font-size:12px;">Not used in any project yet</span>`;
+  return list.map(p => `<span class="inv-chip" style="cursor:pointer;" title="${esc(p.materials.join(", ") || "")}" onclick="cnOpenDetail('${p.id}')">🏗 ${esc(p.name)}${p.materials.length ? ` · ${esc(p.materials.slice(0, 2).join(", "))}${p.materials.length > 2 ? " +" + (p.materials.length - 2) : ""}` : ""}</span>`).join("");
+}
+
+async function cnEnsureSupProjects() {
+  const key = CN.sites.map(s => s._id + ":" + s.materials_count).join("|");
+  if (CN.supProjBusy || (CN.supProj && CN.supProjKey === key)) return;
+  CN.supProjBusy = true;
+  const map = {};
+  try {
+    const queue = CN.sites.slice();
+    const worker = async () => {
+      while (queue.length) {
+        const s = queue.shift();
+        try {
+          const d = await evApi(`/api/construction/sites/${s._id}`);
+          (d.site.materials || []).forEach(m => {
+            if (!m.supplier_id) return;
+            const e = (map[m.supplier_id] = map[m.supplier_id] || {});
+            const p = (e[s._id] = e[s._id] || { id: s._id, name: s.name, materials: [] });
+            if (m.name && !p.materials.includes(m.name)) p.materials.push(m.name);
+          });
+        } catch (e) { /* skip this site */ }
+      }
+    };
+    await Promise.all(Array.from({ length: Math.min(5, queue.length) }, worker));
+    CN.supProj = map; CN.supProjKey = key;
+  } finally { CN.supProjBusy = false; }
+  if (CN.tab === "suppliers") cnRender();
 }
 
 /* ── map helper ── */

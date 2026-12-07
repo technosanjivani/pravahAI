@@ -6626,6 +6626,42 @@ def _apply_leads_date_filter(query, args):
             query["created_at"] = rng
     return query
 
+# ---------- lead SOURCE filter (dynamic — built from the user's own leads) ----------
+def _source_label(raw):
+    return _LEAD_SOURCE_LABELS.get(raw, str(raw).replace("_", " ").title())
+
+
+def _apply_source_filter(query, raw):
+    """raw = comma separated source values (what /api/leads/sources returns in 'value')."""
+    vals = [v.strip() for v in (raw or "").split(",") if v.strip()][:30]
+    if not vals:
+        return query
+    if "manual" in vals:                 # leads with no source saved are shown as 'manual'
+        vals += ["", None]
+    query.setdefault("$and", []).append({"source": {"$in": vals}})
+    return query
+
+
+@app.route("/api/leads/sources", methods=["GET"])
+@login_required
+def api_lead_sources():
+    """Only the sources this account really has (Facebook, Google, Offline, Channel Partner, API ...)."""
+    groups = {}
+    for row in leads_col.aggregate([
+        {"$match": _leads_scope_query()},
+        {"$group": {"_id": "$source", "n": {"$sum": 1}}},
+    ]):
+        raw = row["_id"] or "manual"
+        label = _source_label(raw)
+        g = groups.setdefault(label, {"label": label, "values": [], "count": 0})
+        if raw not in g["values"]:
+            g["values"].append(raw)
+        g["count"] += row["n"]
+    out = sorted(groups.values(), key=lambda g: -g["count"])
+    for g in out:
+        g["value"] = ",".join(g["values"])
+    return jsonify({"sources": out})
+
 @app.route("/api/leads", methods=["GET"])
 @login_required
 def api_list_leads():
@@ -6645,6 +6681,7 @@ def api_list_leads():
         query["segment_id"] = segment_id
     if status in LEAD_STATUSES:
         query["status"] = status
+    query = _apply_source_filter(query, request.args.get("source", ""))
     stage = request.args.get("stage", "").strip()
     if stage in LEAD_STAGES:
         if stage == "new_lead":
@@ -6832,6 +6869,7 @@ def _leads_list_filter_query(args):
         query["status"] = status
     if stage in LEAD_STAGES:
         query["stage"] = {"$in": ["new_lead", "", None]} if stage == "new_lead" else stage
+    query = _apply_source_filter(query, args.get("source", ""))
     return _apply_leads_date_filter(query, args)
 
 
@@ -7264,6 +7302,7 @@ def api_leads_export():
         query["segment_id"] = segment_id
     if status in LEAD_STATUSES:
         query["status"] = status
+    query = _apply_source_filter(query, request.args.get("source", ""))
     query = _apply_leads_date_filter(query, request.args)
     leads = list(leads_col.find(query).sort("created_at", -1))
     segment_names = {str(s["_id"]): s.get("name", "") for s in segments_col.find({"owner_id": current_user_id()})}
@@ -10600,6 +10639,8 @@ def api_admin_delete_user(user_id):
     db["pravah-calls"].delete_many({"owner_id": owner_id})
     db["pravah-widget-sessions"].delete_many({"owner_id": owner_id})
     db["pravah-attendance"].delete_many({"owner_id": owner_id})
+    db["pravah-attendance-settings"].delete_many({"owner_id": owner_id})
+    db["pravah-attendance-requests"].delete_many({"owner_id": owner_id})
     purge_owner_cp(db, MEDIA_ROOT, owner_id)
     purge_owner_construction(db, MEDIA_ROOT, owner_id)    
 
@@ -17764,6 +17805,411 @@ if RUN_WORKERS:
     threading.Thread(target=_outbound_webhook_scanner, daemon=True, name="PravaahOutboundWebhookScanner").start()
     threading.Thread(target=_callbacks_scanner, daemon=True, name="PravaahCallbackScanner").start()
     threading.Thread(target=_campaigns_watchdog, daemon=True, name="PravaahCampaignWatchdog").start()
+
+# ==================================================================
+# ATTENDANCE EXTRAS — minimum working hours + "I forgot to check in/out" requests
+# (does not touch modules/attendance.py — reads its collection, writes its own)
+# ==================================================================
+att_settings_col = db["pravah-attendance-settings"]
+att_requests_col = db["pravah-attendance-requests"]
+try:
+    att_settings_col.create_index("owner_id", unique=True)
+    att_requests_col.create_index([("owner_id", 1), ("status", 1), ("created_at", -1)])
+    att_requests_col.create_index([("owner_id", 1), ("member_id", 1), ("date", 1)])
+except Exception:
+    pass
+
+# ⚠ If your attendance module stores these under other names, change them here:
+ATT_COLLECTION  = "pravah-attendance"
+ATT_IN_KEY      = "check_in_at"
+ATT_OUT_KEY     = "check_out_at"
+ATT_MEMBER_KEYS = ("actor_id", "member_id", "user_id", "employee_id", "staff_id")
+ATT_REQUEST_WINDOW_DAYS = 30
+ATT_KINDS = {"missed_checkin", "missed_checkout", "both"}
+
+
+def _att_dt(v):
+    if isinstance(v, datetime):
+        return v
+    if isinstance(v, str):
+        return parse_iso_utc(v)
+    return None
+
+
+def _att_doc_member(doc, owner_id):
+    for k in ATT_MEMBER_KEYS:
+        if doc.get(k):
+            return str(doc[k])
+    return owner_id          # the owner's own punches
+
+
+def _att_hours(a, b):
+    if a and b and b > a:
+        return round((b - a).total_seconds() / 3600, 2)
+    return None
+
+
+def _att_ist_to_utc(day, hhmm):
+    try:
+        return datetime.strptime(f"{day} {hhmm}", "%Y-%m-%d %H:%M") - IST_OFFSET
+    except ValueError:
+        return None
+
+
+def _att_hhmm(s):
+    s = (s or "").strip()
+    try:
+        datetime.strptime(s, "%H:%M")
+        return s
+    except ValueError:
+        return ""
+
+
+def _att_settings(owner_id):
+    d = att_settings_col.find_one({"owner_id": owner_id}) or {}
+    return {
+        "default_hours": float(d.get("default_hours", 0) or 0),
+        "members": {str(k): float(v) for k, v in (d.get("members") or {}).items()},
+    }
+
+
+def _att_min_for(st, member_id):
+    return st["members"].get(member_id, st["default_hours"])
+
+
+def _att_collect(owner_id, since_day, member_ids=None):
+    """-> {member_id: {'YYYY-MM-DD': {'in': dt, 'out': dt, 'corrected': bool}}}
+    Real punches + APPROVED correction requests merged."""
+    since_utc = datetime.strptime(since_day, "%Y-%m-%d") - IST_OFFSET
+    out = {}
+    for d in db[ATT_COLLECTION].find({"owner_id": owner_id, ATT_IN_KEY: {"$gte": since_utc}}):
+        mid = _att_doc_member(d, owner_id)
+        if member_ids is not None and mid not in member_ids:
+            continue
+        a, b = _att_dt(d.get(ATT_IN_KEY)), _att_dt(d.get(ATT_OUT_KEY))
+        if not a:
+            continue
+        day = (a + IST_OFFSET).strftime("%Y-%m-%d")
+        rec = out.setdefault(mid, {}).setdefault(day, {"in": a, "out": b, "corrected": False})
+        if a < rec["in"]:
+            rec["in"] = a
+        if b and (not rec["out"] or b > rec["out"]):
+            rec["out"] = b
+    for r in att_requests_col.find({"owner_id": owner_id, "status": "approved", "date": {"$gte": since_day}}):
+        mid = r.get("member_id")
+        if member_ids is not None and mid not in member_ids:
+            continue
+        rec = out.setdefault(mid, {}).setdefault(r["date"], {"in": None, "out": None, "corrected": True})
+        ci = _att_ist_to_utc(r["date"], r["check_in"]) if r.get("check_in") else None
+        co = _att_ist_to_utc(r["date"], r["check_out"]) if r.get("check_out") else None
+        if ci:
+            rec["in"] = ci
+        if co:
+            rec["out"] = co
+        rec["corrected"] = True
+    return out
+
+
+def _att_day_row(day, rec, min_h, today_s):
+    h = _att_hours(rec["in"], rec["out"])
+    if not rec["in"] or not rec["out"]:
+        status = "working" if (day == today_s and rec["in"]) else "incomplete"
+    elif min_h and h is not None and h < min_h:
+        status = "short"
+    else:
+        status = "ok"
+    return {
+        "date": day, "check_in_at": _iso_z(rec["in"]), "check_out_at": _iso_z(rec["out"]),
+        "hours": h, "corrected": bool(rec.get("corrected")), "status": status,
+        "short_by": round(min_h - h, 2) if status == "short" else 0,
+    }
+
+
+def _att_summary(days, min_h, month_prefix, today_s):
+    tot, hdays, present, met, short, incomplete = 0.0, 0, 0, 0, 0, 0
+    for day, rec in days.items():
+        if not day.startswith(month_prefix):
+            continue
+        present += 1
+        h = _att_hours(rec["in"], rec["out"])
+        if h is None:
+            if day != today_s:
+                incomplete += 1
+            continue
+        tot += h; hdays += 1
+        if min_h:
+            if h >= min_h: met += 1
+            else: short += 1
+    return {"days_present": present, "total_hours": round(tot, 2),
+            "avg_hours": round(tot / hdays, 2) if hdays else 0,
+            "days_met": met, "days_short": short, "incomplete": incomplete}
+
+
+def _att_members(owner_id):
+    return list(teams_col.find({"owner_id": owner_id, "status": "active"}))
+
+
+def _att_scope_ids(owner_id, actor_id):
+    """Member ids this person oversees (never themselves). Owner = everyone."""
+    members = _att_members(owner_id)
+    all_ids = {str(m["_id"]) for m in members}
+    if is_owner():
+        return all_ids
+    try:
+        ids = visible_member_ids(db, owner_id, actor_id)
+    except Exception:
+        ids = []
+    scope = all_ids if ids is None else ({str(i) for i in ids} & all_ids)
+    scope.discard(actor_id)
+    return scope
+
+
+def _att_reviewers_for(owner_id, member_id):
+    names = []
+    for m in _att_members(owner_id):
+        mid = str(m["_id"])
+        if mid == member_id:
+            continue
+        try:
+            ids = visible_member_ids(db, owner_id, mid)
+        except Exception:
+            continue
+        if ids is None or member_id in {str(i) for i in ids}:
+            names.append(m.get("name") or m.get("email", ""))
+    owner = users_col.find_one({"_id": ObjectId(owner_id)}) or {}
+    names.append((owner.get("business_name") or owner.get("username") or "Owner") + " (Owner)")
+    return names
+
+
+def _att_ser_request(r, role_map, existing=None):
+    return {
+        "_id": str(r["_id"]), "member_id": r.get("member_id", ""), "member_name": r.get("member_name", ""),
+        "role_name": role_map.get(r.get("member_id", ""), ""), "date": r.get("date", ""), "kind": r.get("kind", ""),
+        "check_in": r.get("check_in", ""), "check_out": r.get("check_out", ""), "reason": r.get("reason", ""),
+        "status": r.get("status", "pending"), "reviewer_name": r.get("reviewer_name", ""),
+        "review_note": r.get("review_note", ""), "created_at": _iso_z(r.get("created_at")),
+        "decided_at": _iso_z(r.get("decided_at")), "existing": existing,
+    }
+
+
+# ---------- overview for the logged-in person ----------
+@app.route("/api/attendance/x/overview", methods=["GET"])
+@login_required
+def api_attx_overview():
+    owner_id, actor = current_user_id(), current_actor_id()
+    st = _att_settings(owner_id)
+    min_h = _att_min_for(st, actor)
+    now = _now_ist()
+    today_s = now.strftime("%Y-%m-%d")
+    since = (now - timedelta(days=31)).strftime("%Y-%m-%d")
+    mine = _att_collect(owner_id, since, {actor}).get(actor, {})
+    days = [_att_day_row(d, mine[d], min_h, today_s) for d in sorted(mine.keys(), reverse=True)[:14]]
+    scope = _att_scope_ids(owner_id, actor)
+    pending = att_requests_col.count_documents(
+        {"owner_id": owner_id, "status": "pending", "member_id": {"$in": list(scope)}}) if scope else 0
+    return jsonify({
+        "is_owner": is_owner(), "can_report": not is_owner(), "can_review": bool(scope),
+        "min_hours": min_h, "days": days,
+        "summary": _att_summary(mine, min_h, now.strftime("%Y-%m"), today_s),
+        "reviewers": [] if is_owner() else _att_reviewers_for(owner_id, actor),
+        "pending_review": pending,
+    })
+
+
+# ---------- team hours (owner = everyone, manager = people below them) ----------
+@app.route("/api/attendance/x/team", methods=["GET"])
+@login_required
+def api_attx_team():
+    owner_id, actor = current_user_id(), current_actor_id()
+    scope = _att_scope_ids(owner_id, actor)
+    if not scope:
+        return jsonify({"members": []})
+    st = _att_settings(owner_id)
+    now = _now_ist()
+    today_s, month = now.strftime("%Y-%m-%d"), now.strftime("%Y-%m")
+    data = _att_collect(owner_id, month + "-01", scope)
+    rows = []
+    for m in sorted(_att_members(owner_id), key=lambda x: (x.get("name") or "").lower()):
+        mid = str(m["_id"])
+        if mid not in scope:
+            continue
+        days = data.get(mid, {})
+        min_h = _att_min_for(st, mid)
+        t = days.get(today_s)
+        if not t or not t["in"]:
+            today = {"state": "not_in"}
+        elif not t["out"]:
+            today = {"state": "working", "since": _iso_z(t["in"])}
+        else:
+            today = {"state": "done", "hours": _att_hours(t["in"], t["out"])}
+        rows.append({"_id": mid, "name": m.get("name", ""), "role_name": m.get("role_name") or "Team Member",
+                     "min_hours": min_h, "today": today, **_att_summary(days, min_h, month, today_s)})
+    return jsonify({"members": rows})
+
+
+# ---------- minimum hours (owner only) ----------
+@app.route("/api/attendance/x/settings", methods=["GET"])
+@login_required
+@owner_required
+def api_attx_settings_get():
+    owner_id = current_user_id()
+    st = _att_settings(owner_id)
+    return jsonify({
+        "default_hours": st["default_hours"],
+        "members": [{"_id": str(m["_id"]), "name": m.get("name", ""), "role_name": m.get("role_name") or "Team Member",
+                     "min_hours": st["members"].get(str(m["_id"]))} for m in _att_members(owner_id)],
+    })
+
+
+@app.route("/api/attendance/x/settings", methods=["POST"])
+@login_required
+@owner_required
+def api_attx_settings_save():
+    owner_id = current_user_id()
+    data = request.get_json(silent=True) or {}
+
+    def _h(v):
+        try:
+            f = float(v)
+        except (TypeError, ValueError):
+            raise ValueError("Hours must be a number")
+        if f < 0 or f > 24:
+            raise ValueError("Hours must be between 0 and 24")
+        return round(f, 2)
+
+    try:
+        default = _h(data.get("default_hours") or 0)
+        valid = {str(m["_id"]) for m in teams_col.find({"owner_id": owner_id}, {"_id": 1})}
+        members = {}
+        for k, v in (data.get("members") or {}).items():
+            if k in valid and v not in ("", None):
+                members[k] = _h(v)
+    except ValueError as e:
+        return jsonify({"error": str(e)}), 400
+    att_settings_col.update_one({"owner_id": owner_id},
+        {"$set": {"default_hours": default, "members": members, "updated_at": datetime.utcnow()}}, upsert=True)
+    return jsonify({"saved": True})
+
+
+# ---------- missed check-in / check-out requests ----------
+@app.route("/api/attendance/x/requests", methods=["POST"])
+@login_required
+@limiter.limit("30 per hour")
+def api_attx_request_create():
+    if is_owner():
+        return jsonify({"error": "You are the account owner — there is no one above you to report to."}), 400
+    owner_id, actor = current_user_id(), current_actor_id()
+    data = request.get_json(silent=True) or {}
+    day = (data.get("date") or "").strip()
+    try:
+        d_obj = datetime.strptime(day, "%Y-%m-%d").date()
+    except ValueError:
+        return jsonify({"error": "Pick a valid date"}), 400
+    today = _now_ist().date()
+    if d_obj > today:
+        return jsonify({"error": "You can't report a future date"}), 400
+    if (today - d_obj).days > ATT_REQUEST_WINDOW_DAYS:
+        return jsonify({"error": f"You can only report the last {ATT_REQUEST_WINDOW_DAYS} days"}), 400
+    kind = data.get("kind")
+    if kind not in ATT_KINDS:
+        return jsonify({"error": "Choose what you missed"}), 400
+    ci, co = _att_hhmm(data.get("check_in")), _att_hhmm(data.get("check_out"))
+    if kind in ("missed_checkin", "both") and not ci:
+        return jsonify({"error": "Enter the time you actually started work"}), 400
+    if kind in ("missed_checkout", "both") and not co:
+        return jsonify({"error": "Enter the time you actually finished work"}), 400
+    if kind == "missed_checkin": co = ""
+    if kind == "missed_checkout": ci = ""
+    if ci and co and co <= ci:
+        return jsonify({"error": "Check-out time must be after check-in time"}), 400
+    reason = (data.get("reason") or "").strip()[:500]
+    if len(reason) < 3:
+        return jsonify({"error": "Write a short reason"}), 400
+
+    ex = _att_collect(owner_id, day, {actor}).get(actor, {}).get(day)
+    if ex:
+        if ex["in"] and ex["out"]:
+            return jsonify({"error": "You already have a complete attendance record for that day"}), 400
+        if ex["in"] and co:
+            o = _att_ist_to_utc(day, co)
+            if o and o <= ex["in"]:
+                return jsonify({"error": "Check-out must be after your check-in of " + (ex["in"] + IST_OFFSET).strftime("%H:%M")}), 400
+        if ex["out"] and ci:
+            i = _att_ist_to_utc(day, ci)
+            if i and i >= ex["out"]:
+                return jsonify({"error": "Check-in must be before your check-out of " + (ex["out"] + IST_OFFSET).strftime("%H:%M")}), 400
+    if att_requests_col.find_one({"owner_id": owner_id, "member_id": actor, "date": day, "status": {"$in": ["pending", "approved"]}}):
+        return jsonify({"error": "You already have a pending or approved request for that day"}), 400
+
+    att_requests_col.insert_one({
+        "owner_id": owner_id, "member_id": actor, "member_name": session.get("username", ""),
+        "date": day, "kind": kind, "check_in": ci, "check_out": co, "reason": reason,
+        "status": "pending", "created_at": datetime.utcnow(),
+    })
+    return jsonify({"created": True}), 201
+
+
+@app.route("/api/attendance/x/requests", methods=["GET"])
+@login_required
+def api_attx_request_list():
+    owner_id, actor = current_user_id(), current_actor_id()
+    role_map = {str(m["_id"]): (m.get("role_name") or "Team Member") for m in teams_col.find({"owner_id": owner_id})}
+    if request.args.get("scope") == "review":
+        scope = _att_scope_ids(owner_id, actor)
+        if not scope:
+            return jsonify({"requests": []})
+        rows = list(att_requests_col.find({"owner_id": owner_id, "member_id": {"$in": list(scope)}})
+                    .sort("created_at", -1).limit(150))
+        since = min([r["date"] for r in rows], default=None)
+        punches = _att_collect(owner_id, since, scope) if since else {}
+        out = []
+        for r in rows:
+            ex = (punches.get(r["member_id"], {}) or {}).get(r["date"])
+            out.append(_att_ser_request(r, role_map, {"check_in_at": _iso_z(ex["in"]), "check_out_at": _iso_z(ex["out"])} if ex else None))
+        return jsonify({"requests": out})
+    rows = list(att_requests_col.find({"owner_id": owner_id, "member_id": actor}).sort("created_at", -1).limit(40))
+    return jsonify({"requests": [_att_ser_request(r, role_map) for r in rows]})
+
+
+@app.route("/api/attendance/x/requests/<rid>/decision", methods=["POST"])
+@login_required
+def api_attx_request_decide(rid):
+    owner_id, actor = current_user_id(), current_actor_id()
+    try:
+        oid = ObjectId(rid)
+    except InvalidId:
+        return jsonify({"error": "Invalid request"}), 400
+    r = att_requests_col.find_one({"_id": oid, "owner_id": owner_id})
+    if not r:
+        return jsonify({"error": "Request not found"}), 404
+    if r["status"] != "pending":
+        return jsonify({"error": "This request was already " + r["status"]}), 400
+    if r["member_id"] == actor or r["member_id"] not in _att_scope_ids(owner_id, actor):
+        return jsonify({"error": "You can only review requests from people below you"}), 403
+    data = request.get_json(silent=True) or {}
+    decision = data.get("decision")
+    if decision not in ("approve", "reject"):
+        return jsonify({"error": "decision must be approve or reject"}), 400
+    att_requests_col.update_one({"_id": oid}, {"$set": {
+        "status": "approved" if decision == "approve" else "rejected",
+        "reviewer_id": actor, "reviewer_name": "Owner" if is_owner() else session.get("username", ""),
+        "review_note": (data.get("note") or "").strip()[:300], "decided_at": datetime.utcnow(),
+    }})
+    return jsonify({"updated": True})
+
+
+@app.route("/api/attendance/x/requests/<rid>", methods=["DELETE"])
+@login_required
+def api_attx_request_cancel(rid):
+    try:
+        oid = ObjectId(rid)
+    except InvalidId:
+        return jsonify({"error": "Invalid request"}), 400
+    res = att_requests_col.delete_one({"_id": oid, "owner_id": current_user_id(),
+                                       "member_id": current_actor_id(), "status": "pending"})
+    if res.deleted_count == 0:
+        return jsonify({"error": "Only your own pending requests can be cancelled"}), 404
+    return jsonify({"deleted": True})
 
 init_eva(app, db, users_col, leads_col)
 register_attendance(app, db, login_required, current_user_id, current_actor_id)   # 🕘 Attendance routes (modules/attendance.py)
