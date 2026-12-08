@@ -1554,6 +1554,8 @@ table.logs-table td:first-child{color:var(--text-h);font-weight:600}
     <aside class="flow-palette" id="wf-palette">
       <div class="fb-pl-h">Add a step<small>Drag onto the canvas, or click</small></div>
       <div class="palette-item" style="--nc:#16a34a" draggable="true" data-t="text" ondragstart="wfDragStart(event)" onclick="wfAdd('text')"><span class="pi-ic"><i data-ico="msg"></i></span><span class="pi-tx"><b>Text</b><small>Plain message</small></span></div>
+      <div class="palette-item" style="--nc:#0d9488" draggable="true" data-t="ask" ondragstart="wfDragStart(event)" onclick="wfAdd('ask')"><span class="pi-ic"><i data-ico="msg"></i></span><span class="pi-tx"><b>Ask question</b><small>Customer types answer</small></span></div>
+      <div class="palette-item" style="--nc:#dc2626" draggable="true" data-t="address" ondragstart="wfDragStart(event)" onclick="wfAdd('address')"><span class="pi-ic"><i data-ico="pin"></i></span><span class="pi-tx"><b>Address question</b><small>AI checks full address</small></span></div>      
       <div class="palette-item" style="--nc:#2563eb" draggable="true" data-t="buttons" ondragstart="wfDragStart(event)" onclick="wfAdd('buttons')"><span class="pi-ic"><i data-ico="btns"></i></span><span class="pi-tx"><b>Buttons</b><small>Up to 3 quick replies</small></span></div>
       <div class="palette-item" style="--nc:#4f46e5" draggable="true" data-t="list" ondragstart="wfDragStart(event)" onclick="wfAdd('list')"><span class="pi-ic"><i data-ico="list"></i></span><span class="pi-tx"><b>List</b><small>Up to 10 items</small></span></div>
       <div class="palette-item" style="--nc:#0891b2" draggable="true" data-t="image" ondragstart="wfDragStart(event)" onclick="wfAdd('image')"><span class="pi-ic"><i data-ico="image"></i></span><span class="pi-tx"><b>Image</b><small>JPG / PNG</small></span></div>
@@ -10595,7 +10597,7 @@ function ldRender() {
   const rows = [
     ["Lead Name", L.name], ["Phone", L.phone], ["Email", L.email], ["Business", L.business_name],
     ["Website", L.website], ["Segment", seg ? seg.name : "—"], ["Source", L.source],
-    ["Created On", ldFmt(L.created_at)], ["AI Task", L.ai_task_prompt], ["Requirements", L.requirements], ["Description", L.description],
+    ["Address", L.address], ["Created On", ldFmt(L.created_at)], ["AI Task", L.ai_task_prompt], ["Requirements", L.requirements], ["Description", L.description],
   ].filter(r => r[1]);
   ldSet("ld-summary", rows.map(r => `<div class="ld-kv"><span>${r[0]}</span><span>${esc(r[1])}</span></div>`).join(""));
 
@@ -13197,6 +13199,8 @@ const wfRid = () => Math.random().toString(36).slice(2, 7);
 const WF_T = {
   trigger:  { l: "Trigger",       ic: "bolt",  c: "#f59e0b" },
   text:     { l: "Text message",  ic: "msg",   c: "#16a34a" },
+  ask:      { l: "Ask question",  ic: "msg",   c: "#0d9488" },
+  address:  { l: "Address question", ic: "pin", c: "#dc2626" },
   buttons:  { l: "Buttons",       ic: "btns",  c: "#2563eb" },
   list:     { l: "List",          ic: "list",  c: "#4f46e5" },
   image:    { l: "Image",         ic: "image", c: "#0891b2" },
@@ -13209,6 +13213,8 @@ const WF_T = {
 function wfDefaults(t) {
   return ({
     text:     { body: "" },
+    ask:      { body: "", rule: "", save_as: "answer", retry_message: "Please write a complete answer. {missing}", max_tries: 3 },
+    address:  { body: "Please type your full address.", require_pin: true, retry_message: "Please write your full address (house no, area, city, PIN code).\nMissing: {missing}", max_tries: 3 },
     buttons:  { header: "", body: "", footer: "", buttons: [{ id: "b" + wfRid(), title: "Option 1" }, { id: "b" + wfRid(), title: "Option 2" }] },
     list:     { header: "", body: "", footer: "", button_label: "Choose", rows: [{ id: "r" + wfRid(), title: "Item 1", description: "" }] },
     image:    { url: "", caption: "", media_name: "" },
@@ -13348,7 +13354,8 @@ function wfNodeHtml(n) {
   const _ht = d.header_type || (d.header ? "text" : "none");
   const hdrLine = (["buttons", "list", "cta"].includes(n.type) && _ht !== "none")
     ? `<div class="wf-hdr">Header: ${_ht === "text" ? esc(d.header || "(empty)") : (d.header_url ? "✓ " + _ht + " attached" : _ht + " (no file yet)")}</div>` : "";
-  const main = ["buttons", "list", "api"].includes(n.type) ? "" : `<div class="port out main" data-node="${n.id}" data-handle=""></div>`;
+  if (n.type === "ask" || n.type === "address") rows = `<div class="wf-row ok"><span>✓ Valid answer</span><div class="port out" data-node="${n.id}" data-handle="ok"></div></div><div class="wf-row fail"><span>✕ Too many tries</span><div class="port out" data-node="${n.id}" data-handle="fail"></div></div>`;
+  const main = ["buttons", "list", "api", "ask", "address"].includes(n.type) ? "" : `<div class="port out main" data-node="${n.id}" data-handle=""></div>`;
   const inp = n.type === "trigger" ? "" : `<div class="port in" data-node="${n.id}"></div>`;
   return `<div class="wf-node ${n.id === WF.sel ? "selected" : ""}" data-id="${n.id}" style="--nc:${T.c};left:${n.x}px;top:${n.y}px;">
     <div class="wf-head"><span class="wf-ic">${ico(T.ic)}</span><b>${T.l}</b>${n.type === "trigger" ? "" : `<button class="wf-del" onclick="wfDelNode(event,'${n.id}')" title="Delete">✕</button>`}</div>
@@ -13518,7 +13525,7 @@ async function wfUploadHdr(id, inp) {
     wfRender(); wfInsp(); showToast("Uploaded ✓ — click Save to keep it", "success");
   } catch (e) { if (st) st.textContent = ""; inp.value = ""; showToast(e.message, "error"); }
 }
-const WF_VARS = "Variables: {name} {first_name} {phone} {api_result}";
+const WF_VARS = "Variables: {name} {first_name} {phone} {api_result} {address} {answer}";
 function wfInsp() {
   const n = wfNode(WF.sel); if (!n) return wfInspClose();
   const d = n.data, id = n.id, T = WF_T[n.type];
@@ -13532,6 +13539,16 @@ function wfInsp() {
     h += wfF("Run only once per customer every (hours)", `<input class="step-input" type="number" min="0" value="${d.cooldown_hours ?? 24}" oninput="wfUpd('${id}','cooldown_hours',+this.value)">`, "Default 24. A customer who triggers it won't get it again inside this time. 0 = every time.");
   } else if (n.type === "text") {
     h += wfF("Message", wfTa(id, "body", d.body, "Hi {first_name}, welcome!", 4096), WF_VARS);
+  } else if (n.type === "ask" || n.type === "address") {
+    h += wfF("Question *", wfTa(id, "body", d.body, "What is your question?", 1024), WF_VARS);
+    if (n.type === "ask") {
+      h += wfF("AI check rule (optional)", wfTa(id, "rule", d.rule, "e.g. Must be a valid email address"), "Empty = accept any reply.");
+      h += wfF("Save answer as", wfIn(id, "save_as", d.save_as, "answer", 40));
+    } else {
+      h += `<label class="ev-check-card" style="margin-bottom:12px;"><input type="checkbox" ${d.require_pin !== false ? "checked" : ""} onchange="wfUpd('${id}','require_pin',this.checked)"><span><b>PIN code required</b></span></label>`;
+    }
+    h += wfF("Message if incomplete", wfTa(id, "retry_message", d.retry_message, "", 1024), "{missing} shows what is missing.");
+    h += wfF("Maximum tries", `<input class="step-input" type="number" min="1" max="10" value="${d.max_tries || 3}" oninput="wfUpd('${id}','max_tries',+this.value)">`);
   } else if (n.type === "buttons" || n.type === "list") {
     h += wfHdrHtml(n);
     h += wfF("Body text *", wfTa(id, "body", d.body, "How can we help you today?", 1024), WF_VARS);
