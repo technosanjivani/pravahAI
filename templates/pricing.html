@@ -27,6 +27,8 @@ button{font:inherit;cursor:pointer;border:0;color:inherit;background:none}
 .price{font-size:38px;font-weight:800;letter-spacing:-1px}.price small{font-size:13px;font-weight:600;letter-spacing:0}
 .muted{font-size:12.5px;color:var(--b)}.ai .muted{color:#bfdbfe}
 ul{list-style:none;display:grid;gap:9px;font-size:13.5px;margin-bottom:8px}
+li.no{color:var(--b)}li.no::before{content:'✕';color:#dc2626}
+s{opacity:.65;font-weight:600;margin-right:6px}
 li::before{content:'✓';color:var(--a);font-weight:800;margin-right:9px}.ai li::before{color:#7dd3fc}
 .cta{margin-top:auto;display:block;width:100%;text-align:center;padding:13px;border-radius:14px;font-weight:700;background:var(--card);color:var(--a);box-shadow:var(--sm);text-decoration:none}
 .ai .cta{background:#fff;box-shadow:none}
@@ -56,7 +58,7 @@ li::before{content:'✓';color:var(--a);font-weight:800;margin-right:9px}.ai li:
   </div><br>
   <div class="seg" id="terms" role="group" aria-label="Billing term">
     <button data-v="6" aria-pressed="true">6 months</button>
-    <button data-v="12" aria-pressed="false">1 year</button>
+    <button data-v="12" aria-pressed="false">1 year (10% off Advanced AI)</button>
   </div>
 </header>
 
@@ -74,55 +76,59 @@ li::before{content:'✓';color:var(--a);font-weight:800;margin-right:9px}.ai li:
 
 <script>
 // Edit these values to change pricing
-const VOIP=1700, WHATSAPP=999, PACK=3000, CREDIT_RATE=1 /* ₹ per credit */, GST=.18;
+const VOIP=1700, SETUP=30000, SETUP_OFF=.5, YEAR_OFF=.1, PACK=3000, CREDIT_RATE=1 /* ₹ per credit */, GST=.18;
 const EMAIL='sales@example.com'; // replace with your sales email
 
 const LEAD='Lead & Pre-Sales Management', HR=['Employee & Hierarchy Management','Employee Attendance & Field Tracking'];
 const SALES=['Inventory Management','Sales & Post-Sales Management'], CPM='Channel Partner (CP) Management';
 const DATA={
-  dev:{name:'Real Estate Developer',basic:2999,ai:3999,tools:[LEAD,...SALES,'Construction Level Management',CPM,...HR]},
-  man:{name:'Real Estate Mandate',basic:2999,ai:3999,tools:[LEAD,...SALES,CPM,...HR]},
-  cp:{name:'Real Estate Channel Partner',basic:1499,ai:2999,tools:[LEAD,...HR]}
+  dev:{name:'Real Estate Developer',basic:2100,ai:3100,tools:[LEAD,...SALES,'Construction Level Management',CPM,...HR]},
+  man:{name:'Real Estate Mandate',basic:2000,ai:3000,tools:[LEAD,...SALES,CPM,...HR]},
+  cp:{name:'Real Estate Channel Partner',basic:999,ai:1999,tools:[LEAD,...HR]}
 };
 const state={type:'dev',term:6,users:5,voip:1,packs:1};
 const $=id=>document.getElementById(id);
 const inr=n=>'₹'+Math.round(n).toLocaleString('en-IN');
-const list=a=>'<ul>'+a.map(x=>`<li>${x}</li>`).join('')+'</ul>';
+const list=a=>'<ul>'+a.map(x=>x[0]==='!'?`<li class="no">${x.slice(1)}</li>`:`<li>${x}</li>`).join('')+'</ul>';
+const aiRate=p=>state.term===12?p*(1-YEAR_OFF):p;
+const setupFee=SETUP*(1-SETUP_OFF);
 const mail=plan=>`mailto:${EMAIL}?subject=${encodeURIComponent(`Pravha AI: ${plan}, ${DATA[state.type].name}, ${state.term} months`)}`;
 
 function card(title,price,tools,extra,cta,cls=''){
+  const rate=cls?aiRate(price):price;
   return `<article class="plan ${cls}"><h2>${title}${cls?'<span class="tag">AI powered</span>':''}</h2>
-  <div class="price">${price?inr(price)+' <small>per user / month + GST</small>':'Custom'}</div>
-  <p class="muted">${price?`${inr(price*state.term)} per user, billed for ${state.term} months`:'Price as per your customization'}</p>
+  <div class="price">${price?(rate<price?`<s>${inr(price)}</s>`:'')+inr(rate)+' <small>per user / month + GST</small>':'Custom'}</div>
+  <p class="muted">${price?`${inr(rate*state.term)} per user, billed for ${state.term} months`:'Price as per your customization'}</p>
   ${list(tools)}${extra}<a class="cta" href="${mail(title)}">${cta}</a></article>`;
 }
 
 function render(){
   const d=DATA[state.type];
   $('plans').innerHTML=
-    card('Basic',d.basic,d.tools,'','Choose Basic')+
-    card('Basic + Advanced AI',d.ai,['Everything in Basic','AI Calling Automation','AI Monitoring & Reports'],
-      `<p class="muted">Plus: VoIP number ${inr(VOIP)}/month, WhatsApp API setup ${inr(WHATSAPP)} one time, AI credits from ${inr(PACK*CREDIT_RATE)}</p>`,'Choose Advanced AI','ai')+
+    card('Basic',d.basic,[...d.tools.map(t=>t+' (limited)'),'!No AI access'],'<p class="muted">Basic tools come with usage limits.</p>','Choose Basic')+
+    card('Basic + Advanced AI',d.ai,['All Basic tools with full access','AI Calling Automation','AI Monitoring & Reports'],
+      `<p class="muted">One-time setup, including AI setup: <s>${inr(SETUP)}</s> ${inr(setupFee)} (50% off your first setup)<br>VoIP number: ${inr(VOIP)} every month<br>AI credits: pay as you go, from ${inr(PACK*CREDIT_RATE)}</p>`,'Choose Advanced AI','ai')+
     card('Customized',0,['All Basic tools','AI Calling Automation','Customization as per request'],'','Request a quote');
 
   const stepper=(key,label,hint,val)=>`<div class="row"><span>${label}<small>${hint}</small></span><div class="step">
     <button data-k="${key}" data-s="-1" aria-label="Decrease ${label}">−</button><b>${val}</b>
     <button data-k="${key}" data-s="1" aria-label="Increase ${label}">+</button></div></div>`;
   $('controls').innerHTML=
-    stepper('users','Users',`${inr(d.ai)} each per month`,state.users)+
+    stepper('users','Users',`${inr(aiRate(d.ai))} each per month`,state.users)+
     stepper('voip','VoIP numbers',`${inr(VOIP)} each per month`,state.voip)+
     stepper('packs','AI credit packs','3,000 credits: 1,000 Eva calling minutes and 500K LLM tokens',state.packs)+
-    `<div class="row"><span>WhatsApp API setup<small>One time</small></span><b>${inr(WHATSAPP)}</b></div>`;
+    `<div class="row"><span>Setup, including AI setup<small>One time, 50% off the first</small></span><b><s>${inr(SETUP)}</s>${inr(setupFee)}</b></div>`;
 
-  const monthly=state.users*d.ai+state.voip*VOIP;
+  const monthly=state.users*aiRate(d.ai)+state.voip*VOIP;
   const credits=state.packs*PACK*CREDIT_RATE;
-  const sub=monthly*state.term+WHATSAPP+credits;
+  const sub=monthly*state.term+setupFee+credits;
   const row=(a,b)=>`<div class="row"><span>${a}</span><b>${b}</b></div>`;
   $('summary').innerHTML=`<h3>${d.name}</h3><p class="muted">Monthly cost, before GST</p>
     <div class="total">${inr(monthly)}</div>
     ${row(`Subscription and VoIP, ${state.term} months`,inr(monthly*state.term))}
-    ${row('WhatsApp API setup (one time)',inr(WHATSAPP))}
+    ${row('Setup (one time, after 50% off)',inr(setupFee))}
     ${row(`AI credits (${(state.packs*PACK).toLocaleString('en-IN')})`,inr(credits))}
+    ${state.term===12?row('You save with 1 year, before GST',inr(state.users*d.ai*12*YEAR_OFF)):''}
     ${row('GST 18%',inr(sub*GST))}
     ${row('First payment',inr(sub*(1+GST)))}
     <p class="muted" style="margin:12px 0">Extra credits are bought only when you need them.</p>

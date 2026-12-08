@@ -905,6 +905,10 @@ table.logs-table td:first-child{color:var(--text-h);font-weight:600}
 .wf-mini{border:none;background:var(--bg-base);box-shadow:var(--inset-sm);border-radius:8px;width:28px;height:28px;cursor:pointer;color:var(--red);flex-shrink:0}
 .wf-card-trig{font-size:11.5px;color:var(--text-b);line-height:1.5}
 
+.wf-line{background:var(--bg-base);box-shadow:var(--inset-sm);border-radius:12px;padding:10px;margin-bottom:8px}
+.wf-chip-row{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 10px}
+.wf-use{display:flex;align-items:center;gap:8px;font-size:12px;padding:6px 4px;cursor:pointer}
+
 /* ── ATTENDANCE ── */
 .at-today{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);gap:18px;margin-bottom:20px}
 @media(max-width:1000px){.at-today{grid-template-columns:1fr}}
@@ -1564,6 +1568,7 @@ table.logs-table td:first-child{color:var(--text-h);font-weight:600}
       <div class="palette-item" style="--nc:#475569" draggable="true" data-t="document" ondragstart="wfDragStart(event)" onclick="wfAdd('document')"><span class="pi-ic"><i data-ico="doc"></i></span><span class="pi-tx"><b>Document</b><small>PDF etc.</small></span></div>
       <div class="palette-item" style="--nc:#ea580c" draggable="true" data-t="cta" ondragstart="wfDragStart(event)" onclick="wfAdd('cta')"><span class="pi-ic"><i data-ico="link"></i></span><span class="pi-tx"><b>Link button</b><small>Open a URL</small></span></div>
       <div class="palette-item" style="--nc:#0f254a" draggable="true" data-t="api" ondragstart="wfDragStart(event)" onclick="wfAdd('api')"><span class="pi-ic"><i data-ico="api"></i></span><span class="pi-tx"><b>API request</b><small>POST / GET webhook</small></span></div>
+      <div class="palette-item" style="--nc:#b45309" draggable="true" data-t="calc" ondragstart="wfDragStart(event)" onclick="wfAdd('calc')"><span class="pi-ic"><i data-ico="calc"></i></span><span class="pi-tx"><b>Calculate</b><small>Add, subtract, multiply</small></span></div>    
     </aside>
 
     <aside class="node-inspector" id="wf-insp">
@@ -13192,6 +13197,7 @@ Object.assign(IC, {
   link:'<path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/>',
   api:'<path d="M16 18l6-6-6-6M8 6l-6 6 6 6"/>',
   btns:'<rect x="3" y="4" width="18" height="6" rx="2"/><rect x="3" y="14" width="18" height="6" rx="2"/>',
+  calc:'<rect x="4" y="2" width="16" height="20" rx="2"/><path d="M8 6h8M8 11h.01M12 11h.01M16 11h.01M8 15h.01M12 15h.01M16 15h.01M8 19h.01M12 19h4"/>',
 });
 const WF = { id: null, name: "", status: "draft", nodes: [], edges: [], sel: null, drag: null, conn: null };
 const wfEl = id => document.getElementById(id);
@@ -13200,7 +13206,7 @@ const WF_T = {
   trigger:  { l: "Trigger",       ic: "bolt",  c: "#f59e0b" },
   text:     { l: "Text message",  ic: "msg",   c: "#16a34a" },
   ask:      { l: "Ask question",  ic: "msg",   c: "#0d9488" },
-  address:  { l: "Address question", ic: "pin", c: "#dc2626" },
+  address:  { l: "Address question", ic: "pin", c: "#dc2626"},
   buttons:  { l: "Buttons",       ic: "btns",  c: "#2563eb" },
   list:     { l: "List",          ic: "list",  c: "#4f46e5" },
   image:    { l: "Image",         ic: "image", c: "#0891b2" },
@@ -13209,20 +13215,22 @@ const WF_T = {
   document: { l: "Document",      ic: "doc",   c: "#475569" },
   cta:      { l: "Link button",   ic: "link",  c: "#ea580c" },
   api:      { l: "API request",   ic: "api",   c: "#0f254a" },
+  calc:     { l: "Calculate",     ic: "calc",  c: "#b45309" },
 };
 function wfDefaults(t) {
   return ({
-    text:     { body: "" },
+    text:     { body: "", tag_var: "", tag_value: "", tag_fmt: "plain" },
     ask:      { body: "", rule: "", save_as: "answer", retry_message: "Please write a complete answer. {missing}", max_tries: 3 },
     address:  { body: "Please type your full address.", require_pin: true, retry_message: "Please write your full address (house no, area, city, PIN code).\nMissing: {missing}", max_tries: 3 },
-    buttons:  { header: "", body: "", footer: "", buttons: [{ id: "b" + wfRid(), title: "Option 1" }, { id: "b" + wfRid(), title: "Option 2" }] },
-    list:     { header: "", body: "", footer: "", button_label: "Choose", rows: [{ id: "r" + wfRid(), title: "Item 1", description: "" }] },
-    image:    { url: "", caption: "", media_name: "" },
-    video:    { url: "", caption: "", media_name: "" },
-    audio:    { url: "", media_name: "" },
-    document: { url: "", caption: "", media_name: "" },
-    cta:      { header: "", body: "", footer: "", label: "Open link", url: "https://" },
+    buttons:  { header: "", body: "", footer: "", var_name: "", var_fmt: "plain", buttons: [{ id: "b" + wfRid(), title: "Option 1", value: "" }, { id: "b" + wfRid(), title: "Option 2", value: "" }] },
+    list:     { header: "", body: "", footer: "", button_label: "Choose", var_name: "", var_fmt: "plain", rows: [{ id: "r" + wfRid(), title: "Item 1", description: "", value: "" }] },
+    image:    { url: "", caption: "", media_name: "", tag_var: "", tag_value: "", tag_fmt: "plain" },
+    video:    { url: "", caption: "", media_name: "", tag_var: "", tag_value: "", tag_fmt: "plain" },
+    audio:    { url: "", media_name: "", tag_var: "", tag_value: "", tag_fmt: "plain" },
+    document: { url: "", caption: "", media_name: "", tag_var: "", tag_value: "", tag_fmt: "plain" },
+    cta:      { header: "", body: "", footer: "", label: "Open link", url: "https://", tag_var: "", tag_value: "", tag_fmt: "plain" },
     api:      { method: "POST", url: "", headers: "", body: "", response_field: "" },
+    calc:     { lines: [{ var: "total", formula: "", fmt: "inr" }], use_nodes: [] },
   })[t] || {};
 }
 
@@ -13343,23 +13351,27 @@ function wfSummary(n) {
   if (n.type === "image" || n.type === "video" || n.type === "audio" || n.type === "document") return d.url ? "✓ " + (d.media_name || "file attached") + (d.caption ? "\n" + d.caption : "") : "No file yet";
   if (n.type === "api") return `${d.method || "POST"} ${d.url || "(set URL)"}`;
   if (n.type === "cta") return (d.body || "No text") + "\n🔗 " + (d.label || "");
+  if (n.type === "calc") return (d.lines || []).map(l => `${l.var || "?"} = ${l.formula || "…"}`).join("\n") || "No formula yet";
   return d.body || "No text yet";
 }
 function wfNodeHtml(n) {
   const T = WF_T[n.type], d = n.data || {};
+  const pv = o => (o.value !== undefined && String(o.value).trim() !== "") ? ` · ${esc(o.value)}` : "";
   let rows = "";
-  if (n.type === "buttons") rows = (d.buttons || []).map(b => `<div class="wf-row"><span>${esc(b.title || "Button")}</span><div class="port out" data-node="${n.id}" data-handle="${b.id}"></div></div>`).join("");
-  if (n.type === "list") rows = (d.rows || []).map(r => `<div class="wf-row"><span>${esc(r.title || "Item")}</span><div class="port out" data-node="${n.id}" data-handle="${r.id}"></div></div>`).join("");
+  if (n.type === "buttons") rows = (d.buttons || []).map(b => `<div class="wf-row"><span>${esc(b.title || "Button")}${pv(b)}</span><div class="port out" data-node="${n.id}" data-handle="${b.id}"></div></div>`).join("");
+  if (n.type === "list") rows = (d.rows || []).map(r => `<div class="wf-row"><span>${esc(r.title || "Item")}${pv(r)}</span><div class="port out" data-node="${n.id}" data-handle="${r.id}"></div></div>`).join("");
   if (n.type === "api") rows = `<div class="wf-row ok"><span>✓ Success</span><div class="port out" data-node="${n.id}" data-handle="ok"></div></div><div class="wf-row fail"><span>✕ Failed</span><div class="port out" data-node="${n.id}" data-handle="fail"></div></div>`;
   const _ht = d.header_type || (d.header ? "text" : "none");
   const hdrLine = (["buttons", "list", "cta"].includes(n.type) && _ht !== "none")
     ? `<div class="wf-hdr">Header: ${_ht === "text" ? esc(d.header || "(empty)") : (d.header_url ? "✓ " + _ht + " attached" : _ht + " (no file yet)")}</div>` : "";
+  const tagLine = (["buttons", "list"].includes(n.type) && d.var_name) ? `<div class="wf-hdr">🏷 saves {${esc(d.var_name)}}</div>`
+    : (d.tag_var ? `<div class="wf-hdr">🏷 {${esc(d.tag_var)}}${d.tag_value !== "" && d.tag_value != null ? " = " + esc(d.tag_value) : ""}</div>` : "");
   if (n.type === "ask" || n.type === "address") rows = `<div class="wf-row ok"><span>✓ Valid answer</span><div class="port out" data-node="${n.id}" data-handle="ok"></div></div><div class="wf-row fail"><span>✕ Too many tries</span><div class="port out" data-node="${n.id}" data-handle="fail"></div></div>`;
   const main = ["buttons", "list", "api", "ask", "address"].includes(n.type) ? "" : `<div class="port out main" data-node="${n.id}" data-handle=""></div>`;
   const inp = n.type === "trigger" ? "" : `<div class="port in" data-node="${n.id}"></div>`;
   return `<div class="wf-node ${n.id === WF.sel ? "selected" : ""}" data-id="${n.id}" style="--nc:${T.c};left:${n.x}px;top:${n.y}px;">
     <div class="wf-head"><span class="wf-ic">${ico(T.ic)}</span><b>${T.l}</b>${n.type === "trigger" ? "" : `<button class="wf-del" onclick="wfDelNode(event,'${n.id}')" title="Delete">✕</button>`}</div>
-    ${hdrLine}<div class="wf-body">${esc(wfSummary(n))}</div>${rows}${inp}${main}</div>`;
+    ${hdrLine}${tagLine}<div class="wf-body">${esc(wfSummary(n))}</div>${rows}${inp}${main}</div>`;
 }
 function wfRender() {
   wfEl("wf-nodes").innerHTML = WF.nodes.map(wfNodeHtml).join("");
@@ -13464,7 +13476,7 @@ function wfListAdd(id, list) {
   const n = wfNode(id); if (!n) return;
   const max = list === "buttons" ? 3 : 10;
   if (n.data[list].length >= max) { showToast("Maximum " + max + " " + (list === "buttons" ? "buttons" : "items"), "error"); return; }
-  n.data[list].push(list === "buttons" ? { id: "b" + wfRid(), title: "Option " + (n.data[list].length + 1) } : { id: "r" + wfRid(), title: "Item " + (n.data[list].length + 1), description: "" });
+  n.data[list].push(list === "buttons" ? { id: "b" + wfRid(), title: "Option " + (n.data[list].length + 1), value: "" } : { id: "r" + wfRid(), title: "Item " + (n.data[list].length + 1), description: "", value: "" });
   wfRender(); wfInsp();
 }
 function wfListDel(id, list, i) {
@@ -13526,9 +13538,155 @@ async function wfUploadHdr(id, inp) {
   } catch (e) { if (st) st.textContent = ""; inp.value = ""; showToast(e.message, "error"); }
 }
 const WF_VARS = "Variables: {name} {first_name} {phone} {api_result} {address} {answer}";
+const WF_RESERVED = ["name","first_name","business_name","email","phone","website","description","requirements","status","address","answer","api_result"];
+const WF_KW = ["if","in","is","or","and","not","for","while","lambda","def","class","from","import","as","with","del","pass","try","else","elif","global","return","yield","raise","break","continue","assert","async","await","nonlocal","except","finally"];
+const WF_TAG_T = ["text","image","video","audio","document","cta"];
+const WF_FMT_OPTS = [["plain","Plain number (5000)"],["inr","₹ Indian (₹1,25,000)"],["usd","$ (1,250)"],["commas","Commas (125,000)"]];
+
+function wfVname(s) {
+  let v = String(s || "").trim().toLowerCase().replace(/[^a-z0-9_]/g, "_").replace(/^_+|_+$/g, "").slice(0, 40);
+  if (!v) return "";
+  if (/^[0-9]/.test(v)) v = "v_" + v;
+  if (WF_RESERVED.includes(v) || WF_KW.includes(v)) v += "_v";
+  return v;
+}
+function wfAskKey(s) { let v = String(s || "answer").trim().toLowerCase().replace(/[^a-z0-9_]/g, "_").slice(0, 40) || "answer"; return /^[0-9]/.test(v) ? "v_" + v : v; }
+
+/* every node connected BEFORE this one */
+function wfAnc(id) {
+  const seen = new Set(), st = [id];
+  while (st.length) { const c = st.pop(); WF.edges.forEach(e => { if (e.target === c && !seen.has(e.source)) { seen.add(e.source); st.push(e.source); } }); }
+  return seen;
+}
+/* variables that connected earlier nodes provide */
+function wfUpVars(id) {
+  const anc = wfAnc(id), out = [];
+  WF.nodes.forEach(n => {
+    if (!anc.has(n.id)) return;
+    const d = n.data || {}, title = WF_T[n.type].l;
+    const add = (name, hint) => { if (name) out.push({ node: n.id, title, name, hint }); };
+    if (n.type === "buttons" || n.type === "list") { const v = wfVname(d.var_name); if (v) { add(v, "price of chosen option"); add(v + "_label", "name of chosen option"); } }
+    else if (n.type === "ask") add(wfAskKey(d.save_as), "typed answer (numbers can be calculated)");
+    else if (WF_TAG_T.includes(n.type)) add(wfVname(d.tag_var), "tagged value");
+    else if (n.type === "calc") (d.lines || []).forEach(l => add(wfVname(l.var), "calculated"));
+  });
+  return out;
+}
+function wfVH(id) {
+  const u = wfUpVars(id);
+  return WF_VARS + (u.length ? " · Yours: " + [...new Set(u.map(x => "{" + x.name + "}"))].join(" ") : "");
+}
+
+function wfFmtSel(cur, onchange) {
+  return `<select class="step-select" onchange="${onchange}">${WF_FMT_OPTS.map(o => `<option value="${o[0]}" ${(cur || "plain") === o[0] ? "selected" : ""}>${o[1]}</option>`).join("")}</select>`;
+}
+
+/* tag a fixed price / value on a normal message step */
+function wfTagHtml(n) {
+  const d = n.data, id = n.id;
+  return `<div class="step-field ai-block"><label style="color:var(--accent-1);font-weight:700;">🏷 Tag a price / value on this step <span style="font-weight:400;color:var(--text-dim);">(optional)</span></label>
+    <div class="wf-pi-row">
+      <input class="step-input" placeholder="variable e.g. fee" value="${esc(d.tag_var || "")}" onchange="this.value=wfVname(this.value);wfUpd('${id}','tag_var',this.value);wfInsp()">
+      <input class="step-input" style="flex:0 0 100px;" placeholder="value" value="${esc(d.tag_value || "")}" oninput="wfUpd('${id}','tag_value',this.value)">
+    </div>
+    ${wfFmtSel(d.tag_fmt, `wfUpd('${id}','tag_fmt',this.value)`)}
+    <div class="vars-hint">When the customer reaches this step the value is saved. Use it as {${esc(d.tag_var || "fee")}} in any later connected step or in a Calculate step.</div></div>`;
+}
+
+/* Calculate node */
+function wfCalcSet(id, i, k, v) { const n = wfNode(id); if (n && n.data.lines[i]) { n.data.lines[i][k] = v; wfRender(); } }
+function wfCalcAddLine(id) {
+  const n = wfNode(id); if (!n) return;
+  if (n.data.lines.length >= 10) { showToast("Maximum 10 lines", "error"); return; }
+  n.data.lines.push({ var: "", formula: "", fmt: "inr" }); wfInsp();
+}
+function wfCalcDelLine(id, i) { const n = wfNode(id); if (!n) return; n.data.lines.splice(i, 1); if (!n.data.lines.length) n.data.lines.push({ var: "total", formula: "", fmt: "inr" }); wfRender(); wfInsp(); }
+function wfCalcUse(id) {
+  const n = wfNode(id); if (!n) return;
+  const boxes = [...document.querySelectorAll(".wf-use-cb")], on = boxes.filter(b => b.checked).map(b => b.value);
+  n.data.use_nodes = on.length === boxes.length ? [] : (on.length ? on : ["__none__"]);
+  wfRender();
+}
+function wfFormulaIns(id, txt) {
+  const n = wfNode(id), i = WF.fi || 0, el = wfEl("wf-f-" + i);
+  if (!n || !el || !n.data.lines[i]) { showToast("Click inside a formula box first", "error"); return; }
+  const s = el.selectionStart ?? el.value.length, e = el.selectionEnd ?? s;
+  el.value = el.value.slice(0, s) + txt + el.value.slice(e);
+  n.data.lines[i].formula = el.value;
+  el.focus(); const p = s + txt.length; el.setSelectionRange(p, p); wfRender();
+}
+async function wfAiFormula(id) {
+  const n = wfNode(id), i = WF.fi || 0, box = wfEl("wf-ai-prompt");
+  if (!n || !n.data.lines[i]) return;
+  const prompt = box.value.trim();
+  if (!prompt) { showToast("Describe the calculation in words first", "error"); return; }
+  const names = [...new Set(wfUpVars(id).map(u => u.name).concat(n.data.lines.slice(0, i).map(l => wfVname(l.var)).filter(Boolean)))];
+  const btn = wfEl("wf-ai-btn"); btn.disabled = true; const old = btn.textContent; btn.textContent = "Thinking…";
+  try {
+    const d = await evApi("/api/wa-flows/ai-formula", { method: "POST", body: JSON.stringify({ prompt, variables: names }) });
+    n.data.lines[i].formula = d.formula;
+    if (!n.data.lines[i].var && d.var_name) n.data.lines[i].var = d.var_name;
+    wfRender(); wfInsp();
+    showToast("Formula written ✓ " + (d.explain || ""), "success");
+  } catch (e) { showToast(e.message, "error"); btn.disabled = false; btn.textContent = old; }
+}
+function wfCalcHtml(n) {
+  const d = n.data, id = n.id;
+  if (!d.lines || !d.lines.length) d.lines = [{ var: "total", formula: "", fmt: "inr" }];
+  const ups = wfUpVars(id);
+  const byNode = {};
+  ups.forEach(u => { (byNode[u.node] = byNode[u.node] || { title: u.title, vars: [] }).vars.push(u.name); });
+  const nodeIds = Object.keys(byNode), use = d.use_nodes || [];
+  const chips = [...new Set(ups.map(u => u.name))].filter(x => !x.endsWith("_label"));
+  let h = `<div class="vars-hint" style="margin-bottom:10px;">Adds, subtracts, multiplies or divides prices collected earlier in the flow and saves the result as a variable you can show in any later step. It sends nothing to the customer.</div>`;
+
+  h += `<div class="step-field"><label>Use values from (connected earlier steps)</label>` +
+    (nodeIds.length ? nodeIds.map(nid => `<label class="wf-use"><input type="checkbox" class="wf-use-cb" value="${nid}" ${(!use.length || use.includes(nid)) ? "checked" : ""} onchange="wfCalcUse('${id}')"><span><b>${esc(byNode[nid].title)}</b> · ${byNode[nid].vars.map(v => "{" + esc(v) + "}").join(" ")}</span></label>`).join("")
+      : `<div class="vars-hint" style="color:var(--red);">No variables yet. Connect this step AFTER a Buttons / List / question step that saves a price variable.</div>`) +
+    `<div class="vars-hint">Untick a step to leave its value out of the calculation. Only steps connected before this one can ever be used.</div></div>`;
+
+  h += `<div class="step-field"><label>Click to insert into the formula</label><div class="wf-chip-row">` +
+    chips.map(c => `<span class="var-chip" onmousedown="event.preventDefault()" onclick="wfFormulaIns('${id}','{${c}}')">{${esc(c)}}</span>`).join("") +
+    ["+", "-", "*", "/", "(", ")"].map(o => `<span class="var-chip" style="color:var(--text-h);" onmousedown="event.preventDefault()" onclick="wfFormulaIns('${id}',' ${o} ')">${o === "*" ? "×" : (o === "/" ? "÷" : o)}</span>`).join("") +
+    `</div></div>`;
+
+  h += d.lines.map((l, i) => `<div class="wf-line">
+      <div class="wf-pi-row"><input class="step-input" style="flex:0 0 110px;" placeholder="result name" value="${esc(l.var || "")}" onchange="this.value=wfVname(this.value);wfCalcSet('${id}',${i},'var',this.value);wfInsp()">
+        <span style="font-weight:800;">=</span>
+        <button class="wf-mini" onclick="wfCalcDelLine('${id}',${i})" title="Remove line">✕</button></div>
+      <textarea id="wf-f-${i}" class="step-textarea" style="min-height:48px;" placeholder="{room} + {food}   or   ({room}+{food}) * 18%" onfocus="WF.fi=${i}" oninput="wfCalcSet('${id}',${i},'formula',this.value)">${esc(l.formula || "")}</textarea>
+      ${wfFmtSel(l.fmt, `wfCalcSet('${id}',${i},'fmt',this.value)`)}
+      <div class="vars-hint">Show it in a later message as {${esc(wfVname(l.var) || "result")}}</div></div>`).join("");
+  h += `<button class="btn btn-ghost btn-sm" onclick="wfCalcAddLine('${id}')">＋ Add another calculation</button>`;
+
+  h += `<div class="step-field ai-block" style="margin-top:12px;"><label>✨ Let AI write the formula</label>
+      <textarea id="wf-ai-prompt" class="step-textarea" style="min-height:48px;" placeholder="e.g. room price plus food price, then add 18% GST"></textarea>
+      <button id="wf-ai-btn" class="btn btn-ghost btn-sm" style="margin-top:6px;" onclick="wfAiFormula('${id}')">✨ Write formula</button>
+      <div class="vars-hint">Fills the formula box you last clicked. Supports + − × ÷ ( ) and percentages like 18%.</div></div>`;
+  return h;
+}
+
+function wfHdrHtml(n) {
+  const d = n.data, id = n.id, isList = n.type === "list";
+  const ht = d.header_type || (d.header ? "text" : "none");
+  const opts = isList ? [["none", "No header"], ["text", "Text"]]
+    : [["none", "No header"], ["text", "Text"], ["image", "Image"], ["video", "Video"], ["document", "File / PDF"]];
+  let h = wfF("Header", `<select class="step-select" onchange="wfHdrType('${id}',this.value)">${opts.map(o => `<option value="${o[0]}" ${ht === o[0] ? "selected" : ""}>${o[1]}</option>`).join("")}</select>`,
+    isList ? "WhatsApp lists only allow a text header." : "Shown at the top of the message, above the body text.");
+  if (ht === "text") h += wfF("Header text", wfIn(id, "header", d.header, "", 60));
+  if (["image", "video", "document"].includes(ht)) {
+    const acc = { image: "image/jpeg,image/png", video: "video/mp4,video/3gpp", document: ".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt" }[ht];
+    h += wfF("Header file", `<input type="file" class="step-input" accept="${acc}" onchange="wfUploadHdr('${id}',this)">`,
+      `<span id="wf-hup-status">${d.header_url ? "✓ " + esc(d.header_name || "Uploaded") + " — choose another to replace." : "Max 5 MB image · 16 MB video · 25 MB document."}</span>`);
+    if (d.header_url && ht === "image") h += `<img src="${esc(d.header_url)}" style="max-width:100%;max-height:120px;border-radius:8px;margin-bottom:10px;">`;
+    if (d.header_url && ht === "video") h += `<video src="${esc(d.header_url)}" controls style="max-width:100%;max-height:120px;border-radius:8px;margin-bottom:10px;"></video>`;
+  }
+  return h;
+}
+
 function wfInsp() {
   const n = wfNode(WF.sel); if (!n) return wfInspClose();
-  const d = n.data, id = n.id, T = WF_T[n.type];
+  const d = n.data, id = n.id, T = WF_T[n.type], VH = wfVH(id);
   let h = `<div class="inspector-title">${ico(T.ic)} ${T.l}</div>`;
   if (n.type === "trigger") {
     h += wfF("When should this run?", `<select class="step-select" onchange="wfUpd('${id}','mode',this.value);wfInsp()"><option value="any" ${d.mode !== "keywords" ? "selected" : ""}>Any message from a customer</option><option value="keywords" ${d.mode === "keywords" ? "selected" : ""}>Message matches keywords</option></select>`);
@@ -13538,12 +13696,12 @@ function wfInsp() {
     }
     h += wfF("Run only once per customer every (hours)", `<input class="step-input" type="number" min="0" value="${d.cooldown_hours ?? 24}" oninput="wfUpd('${id}','cooldown_hours',+this.value)">`, "Default 24. A customer who triggers it won't get it again inside this time. 0 = every time.");
   } else if (n.type === "text") {
-    h += wfF("Message", wfTa(id, "body", d.body, "Hi {first_name}, welcome!", 4096), WF_VARS);
+    h += wfF("Message", wfTa(id, "body", d.body, "Your total is {total}", 4096), VH) + wfTagHtml(n);
   } else if (n.type === "ask" || n.type === "address") {
-    h += wfF("Question *", wfTa(id, "body", d.body, "What is your question?", 1024), WF_VARS);
+    h += wfF("Question *", wfTa(id, "body", d.body, "What is your question?", 1024), VH);
     if (n.type === "ask") {
-      h += wfF("AI check rule (optional)", wfTa(id, "rule", d.rule, "e.g. Must be a valid email address"), "Empty = accept any reply.");
-      h += wfF("Save answer as", wfIn(id, "save_as", d.save_as, "answer", 40));
+      h += wfF("AI check rule (optional)", wfTa(id, "rule", d.rule, "e.g. Must be a valid email address"), "Empty = accept any reply. For a number (guests, quantity) use: Must be a number.");
+      h += wfF("Save answer as", `<input class="step-input" value="${esc(d.save_as || "")}" placeholder="answer" onchange="this.value=wfAskKey(this.value);wfUpd('${id}','save_as',this.value);wfInsp()">`, "A numeric answer can be used in a Calculate step as {" + esc(wfAskKey(d.save_as)) + "}.");
     } else {
       h += `<label class="ev-check-card" style="margin-bottom:12px;"><input type="checkbox" ${d.require_pin !== false ? "checked" : ""} onchange="wfUpd('${id}','require_pin',this.checked)"><span><b>PIN code required</b></span></label>`;
     }
@@ -13551,13 +13709,19 @@ function wfInsp() {
     h += wfF("Maximum tries", `<input class="step-input" type="number" min="1" max="10" value="${d.max_tries || 3}" oninput="wfUpd('${id}','max_tries',+this.value)">`);
   } else if (n.type === "buttons" || n.type === "list") {
     h += wfHdrHtml(n);
-    h += wfF("Body text *", wfTa(id, "body", d.body, "How can we help you today?", 1024), WF_VARS);
+    h += wfF("Body text *", wfTa(id, "body", d.body, "How can we help you today?", 1024), VH);
     h += wfF("Footer (optional)", wfIn(id, "footer", d.footer, "", 60));
     if (n.type === "list") h += wfF("Menu button label", wfIn(id, "button_label", d.button_label, "Choose", 20));
+    const vn = wfVname(d.var_name);
+    h += `<div class="step-field ai-block"><label style="color:var(--accent-1);font-weight:700;">🏷 Save the chosen option's price as variable</label>
+      <input class="step-input" placeholder="e.g. room" value="${esc(d.var_name || "")}" onchange="this.value=wfVname(this.value);wfUpd('${id}','var_name',this.value);wfInsp()">
+      ${wfFmtSel(d.var_fmt, `wfUpd('${id}','var_fmt',this.value)`)}
+      <div class="vars-hint">${vn ? `The tapped option's price is saved as {${esc(vn)}} and its name as {${esc(vn)}_label}. Use a different variable name on each step so values don't overwrite each other.` : "Leave empty if these options carry no price. Type a name (e.g. room) and put a price next to each option below."}</div></div>`;
     const L = n.type === "buttons" ? "buttons" : "rows";
-    h += `<div class="step-field"><label>${n.type === "buttons" ? "Buttons (max 3, title ≤ 20 chars)" : "List items (max 10, title ≤ 24 chars)"}</label>` +
+    h += `<div class="step-field"><label>${n.type === "buttons" ? "Buttons (max 3, title ≤ 20 chars)" : "List items (max 10, title ≤ 24 chars)"} · price</label>` +
       (d[L] || []).map((b, i) => `<div class="wf-pi-row"><input class="step-input" maxlength="${n.type === "buttons" ? 20 : 24}" value="${esc(b.title)}" oninput="wfListSet('${id}','${L}',${i},'title',this.value)">
         ${n.type === "list" ? `<input class="step-input" maxlength="72" placeholder="description" value="${esc(b.description || "")}" oninput="wfListSet('${id}','rows',${i},'description',this.value)">` : ""}
+        <input class="step-input" style="flex:0 0 84px;" placeholder="price" value="${esc(b.value || "")}" oninput="wfListSet('${id}','${L}',${i},'value',this.value)">
         <button class="wf-mini" onclick="wfListDel('${id}','${L}',${i})">✕</button></div>`).join("") +
       `<button class="btn btn-ghost btn-sm" onclick="wfListAdd('${id}','${L}')">＋ Add ${n.type === "buttons" ? "button" : "item"}</button>
        <div class="vars-hint">Drag from the dot beside each ${n.type === "buttons" ? "button" : "item"} to the step that should run when it is tapped.</div></div>`;
@@ -13567,21 +13731,25 @@ function wfInsp() {
     if (d.url && n.type === "image") h += `<img src="${esc(d.url)}" style="max-width:100%;max-height:140px;border-radius:8px;margin-bottom:10px;">`;
     if (d.url && n.type === "video") h += `<video src="${esc(d.url)}" controls style="max-width:100%;max-height:140px;border-radius:8px;margin-bottom:10px;"></video>`;
     if (d.url && n.type === "audio") h += `<audio src="${esc(d.url)}" controls style="width:100%;margin-bottom:10px;"></audio>`;
-    if (n.type !== "audio") h += wfF("Caption (optional)", wfTa(id, "caption", d.caption, "", 1024), WF_VARS);
+    if (n.type !== "audio") h += wfF("Caption (optional)", wfTa(id, "caption", d.caption, "", 1024), VH);
     else h += `<div class="vars-hint">WhatsApp audio can't have a caption. Use a Text step before or after it.</div>`;
+    h += wfTagHtml(n);
   } else if (n.type === "cta") {
     h += wfHdrHtml(n);
-    h += wfF("Body text *", wfTa(id, "body", d.body, "Tap below to see our brochure", 1024), WF_VARS);
+    h += wfF("Body text *", wfTa(id, "body", d.body, "Tap below to see our brochure", 1024), VH);
     h += wfF("Footer (optional)", wfIn(id, "footer", d.footer, "", 60));
     h += wfF("Button label * (≤ 20)", wfIn(id, "label", d.label, "Open link", 20));
     h += wfF("URL *", wfIn(id, "url", d.url, "https://example.com"));
+    h += wfTagHtml(n);
   } else if (n.type === "api") {
     h += wfF("Method", `<select class="step-select" onchange="wfUpd('${id}','method',this.value)"><option ${d.method !== "GET" ? "selected" : ""}>POST</option><option ${d.method === "GET" ? "selected" : ""}>GET</option></select>`);
     h += wfF("URL *", wfIn(id, "url", d.url, "https://your-server.com/hook"), "Must be a public https address.");
     h += wfF("Headers (JSON, optional)", wfTa(id, "headers", d.headers, '{"Authorization":"Bearer xyz"}'));
-    h += wfF("Body (JSON, optional)", wfTa(id, "body", d.body, '{"phone":"{phone}","name":"{name}"}'), "Empty POST body sends phone + name automatically. Variables work here.");
+    h += wfF("Body (JSON, optional)", wfTa(id, "body", d.body, '{"phone":"{phone}","total":"{total}"}'), "Empty POST body sends phone + name automatically. " + VH);
     h += wfF("Pick value from response (optional)", wfIn(id, "response_field", d.response_field, "data.price"), "Dot path into the JSON reply. Use it in later messages as {api_result}.");
     h += `<div class="vars-hint">Connect the green dot (✓ Success) and red dot (✕ Failed) to the steps that should follow.</div>`;
+  } else if (n.type === "calc") {
+    h += wfCalcHtml(n);
   }
   wfEl("wf-insp-body").innerHTML = h;
   wfEl("wf-insp").classList.add("open");
