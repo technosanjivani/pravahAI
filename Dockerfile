@@ -25,8 +25,10 @@ RUN pip install --no-cache-dir --upgrade pip \
 COPY . .
 
 # Run as a non-root user — a break-in no longer gets root inside the container
-RUN addgroup --system app && adduser --system --ingroup app app \
-    && chown -R app:app /app
+RUN addgroup --system --gid 10001 app \
+    && adduser --system --uid 10001 --ingroup app app \
+    && mkdir -p /data/pravah-media \
+    && chown -R app:app /app /data/pravah-media
 USER app
 
 
