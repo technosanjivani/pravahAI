@@ -14091,7 +14091,25 @@ WF_MEDIA_EXT = {
     "xlsx": "document", "ppt": "document", "pptx": "document", "txt": "document",
 }
 WF_MEDIA_MAX_MB = {"image": 5, "video": 16, "audio": 16, "document": 25}
+WF_MEDIA_TYPES = ("image", "video", "audio", "document")
 WF_STEP_GAP_SECS = float(os.getenv("WF_STEP_GAP_SECS", "0.8"))   # keeps messages in order
+
+# correct Content-Type for /media files (WhatsApp downloads them from your server)
+import mimetypes as _mimetypes
+for _ext, _mime in {
+    ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png",
+    ".mp4": "video/mp4", ".3gp": "video/3gpp",
+    ".mp3": "audio/mpeg", ".ogg": "audio/ogg", ".aac": "audio/aac",
+    ".amr": "audio/amr", ".m4a": "audio/mp4",
+    ".pdf": "application/pdf", ".txt": "text/plain",
+    ".doc": "application/msword",
+    ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    ".xls": "application/vnd.ms-excel",
+    ".xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    ".ppt": "application/vnd.ms-powerpoint",
+    ".pptx": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+}.items():
+    _mimetypes.add_type(_mime, _ext)
 
 # ---------- variables + calculations (prices tagged on nodes, Calculate node) ----------
 import ast as _ast
@@ -15062,18 +15080,16 @@ def api_wa_flows_upload_media():
         return jsonify({"error": "File is empty"}), 400
     if size > WF_MEDIA_MAX_MB[mtype] * 1024 * 1024:
         return jsonify({"error": f"{mtype.capitalize()} files can be at most {WF_MEDIA_MAX_MB[mtype]} MB on WhatsApp"}), 400
-    if not _ensure_cloudinary_ready():
-        return jsonify({"error": "Cloudinary is not configured on the server"}), 500
+    safe = re.sub(r"[^a-zA-Z0-9_.-]", "_", f.filename)[-80:]
+    rel = f"wa-flows/{current_user_id()}/{secrets.token_urlsafe(8)}_{safe}"
+    full = os.path.join(MEDIA_ROOT, *rel.split("/"))
     try:
-        kw = {"folder": "pravah-wa-flows"}
-        if mtype == "document":
-            kw.update(resource_type="raw", use_filename=True, unique_filename=True)
-        else:
-            kw["resource_type"] = "image" if mtype == "image" else "video"   # Cloudinary stores audio as 'video'
-        result = cloudinary.uploader.upload(f, **kw)
+        os.makedirs(os.path.dirname(full), exist_ok=True)
+        f.save(full)
     except Exception as e:
-        return jsonify({"error": f"Upload failed: {e}"}), 400
-    return jsonify({"url": result.get("secure_url", ""), "media_type": mtype,
+        return jsonify({"error": f"Could not save file: {e}"}), 500
+    # WhatsApp needs a full public https link, not just /media/...
+    return jsonify({"url": public_https_url("/media/" + rel), "media_type": mtype,
                     "filename": os.path.basename(f.filename)[:120]})
 
 # ==================================================================
