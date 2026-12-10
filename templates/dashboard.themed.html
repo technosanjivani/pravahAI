@@ -3351,6 +3351,8 @@ table.logs-table td:first-child{color:var(--text-h);font-weight:600}
                       <tr><td><code>phone</code></td><td>Yes</td><td>Lead's number (min 10 digits). Added as a lead automatically if new.</td></tr>
                       <tr><td><code>name</code></td><td>No</td><td>Used only when a new lead is created.</td></tr>
                       <tr><td><code>mode</code></td><td>No</td><td><code>ai</code> (live AI conversation) or <code>ivr</code> (play your IVR recording). Default: follows the agent's IVR toggle.</td></tr>
+                      <tr><td><code>tag</code></td><td>For IVR</td><td>Send <code>ivr</code> together with <code>agent_id</code> to play that agent's IVR recording.</td></tr>
+                      <tr><td><code>tag</code></td><td>For IVR</td><td>Send <code>ivr</code> together with <code>agent_id</code> to play that agent's IVR recording.</td></tr>
                       <tr><td><code>agent_id</code></td><td>Recommended</td><td>The Agent ID of the agent that should make the call, copied from the agent card in Eva. If omitted, your Voice channel agent is used. The API returns <code>404</code> if the ID does not belong to your account and <code>400</code> if it is not a valid ID.</td></tr>
                       <tr><td><code>callback_url</code></td><td>No</td><td>Public https URL. The final result is POSTed here.</td></tr>
                       <tr><td><code>callback_secret</code></td><td>No</td><td>Any string — sent back to you in the <code>X-PravaahAI-Secret</code> header so you can verify the request is ours.</td></tr>
@@ -3359,6 +3361,8 @@ table.logs-table td:first-child{color:var(--text-h);font-weight:600}
                   </table>
                   <div style="font-size:12px;font-weight:700;color:var(--text-h);margin-bottom:6px;">cURL</div>
                   <div class="dev-code-wrap"><button class="btn btn-ghost btn-sm" onclick="devCopyEl('dev-code-place')">Copy</button><pre class="dev-code" id="dev-code-place"></pre></div>
+                  <div style="font-size:12px;font-weight:700;color:var(--text-h);margin-bottom:6px;">cURL (IVR call)</div>
+                  <div class="dev-code-wrap"><button class="btn btn-ghost btn-sm" onclick="devCopyEl('dev-code-place-ivr')">Copy</button><pre class="dev-code" id="dev-code-place-ivr"></pre></div>
                   <div style="font-size:12px;font-weight:700;color:var(--text-h);margin-bottom:6px;">Immediate response (202)</div>
                   <div class="dev-code-wrap"><pre class="dev-code" id="dev-code-place-resp"></pre></div>
                   <div style="font-size:12px;font-weight:700;color:var(--text-h);margin-bottom:6px;">Callback we POST to your <code>callback_url</code> when everything is ready</div>
@@ -12059,6 +12063,17 @@ function renderDeveloperCallDocs() {
     "reference_id": "order-1042",
     "callback_url": "https://yourapp.com/hooks/pravaah-call",
     "callback_secret": "any-secret-string"
+  }'`;
+
+  g("dev-code-place-ivr").textContent =
+`curl -X POST "${base}/calls/place" \\
+  -H "X-API-Key: ${key}" \\
+  -H "Content-Type: application/json" \\
+  -d '{
+    "phone": "9876543210",
+    "tag": "ivr",
+    "agent_id": "665f1c2e9b1d4a0012ab5555",
+    "callback_url": "https://yourapp.com/hooks/pravaah-call"
   }'`;
 
   g("dev-code-place-resp").textContent = JSON.stringify({

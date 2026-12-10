@@ -6013,9 +6013,16 @@ def api_public_place_call(owner):
     phone = (data.get("phone") or "").strip()
     if len(re.sub(r"\D", "", phone)) < 10:
         return jsonify({"error": "phone must have at least 10 digits"}), 400
-    mode = (data.get("mode") or "").strip().lower()
+    # IVR can be requested with {"tag": "ivr", "agent_id": "..."}; "mode" still works as before
+    tag = str(data.get("tag") or "").strip().lower()
+    mode = str(data.get("mode") or "").strip().lower()
+    if tag and mode and tag != mode:
+        return jsonify({"error": "tag and mode do not match"}), 400
+    if tag == "ivr" and not data.get("agent_id"):
+        return jsonify({"error": "agent_id is required for IVR calls (the recording is taken from that agent)"}), 400
+    mode = tag or mode
     if mode not in ("", "ai", "ivr"):
-        return jsonify({"error": "mode must be 'ai' or 'ivr'"}), 400
+        return jsonify({"error": "tag/mode must be 'ai' or 'ivr'"}), 400
     cb_url = (data.get("callback_url") or "").strip()
     if cb_url and not _is_public_http_url(cb_url):
         return jsonify({"error": "callback_url must be a public http(s) URL"}), 400
