@@ -13383,6 +13383,7 @@ function wfNodeHtml(n) {
     : (d.tag_var ? `<div class="wf-hdr">🏷 {${esc(d.tag_var)}}${d.tag_value !== "" && d.tag_value != null ? " = " + esc(d.tag_value) : ""}</div>` : "");
   if (n.type === "ask" || n.type === "address") rows = `<div class="wf-row ok"><span>✓ Valid answer</span><div class="port out" data-node="${n.id}" data-handle="ok"></div></div><div class="wf-row fail"><span>✕ Too many tries</span><div class="port out" data-node="${n.id}" data-handle="fail"></div></div>`;
   const main = ["buttons", "list", "api", "ask", "address"].includes(n.type) ? "" : `<div class="port out main" data-node="${n.id}" data-handle=""></div>`;
+  if (n.type === "buttons" || n.type === "list") rows += `<div class="wf-row" style="border:1.5px dashed var(--accent-3);"><span>➜ Then also send…</span><div class="port out" data-node="${n.id}" data-handle=""></div></div>`;
   const inp = n.type === "trigger" ? "" : `<div class="port in" data-node="${n.id}"></div>`;
   return `<div class="wf-node ${n.id === WF.sel ? "selected" : ""}" data-id="${n.id}" style="--nc:${T.c};left:${n.x}px;top:${n.y}px;">
     <div class="wf-head"><span class="wf-ic">${ico(T.ic)}</span><b>${T.l}</b>${n.type === "trigger" ? "" : `<button class="wf-del" onclick="wfDelNode(event,'${n.id}')" title="Delete">✕</button>`}</div>
@@ -13531,6 +13532,7 @@ function wfHdrHtml(n) {
       `<span id="wf-hup-status">${d.header_url ? "✓ " + esc(d.header_name || "Uploaded") + " — choose another to replace." : "Max 5 MB image · 16 MB video · 25 MB document."}</span>`);
     if (d.header_url && ht === "image") h += `<img src="${esc(d.header_url)}" style="max-width:100%;max-height:120px;border-radius:8px;margin-bottom:10px;">`;
     if (d.header_url && ht === "video") h += `<video src="${esc(d.header_url)}" controls style="max-width:100%;max-height:120px;border-radius:8px;margin-bottom:10px;"></video>`;
+    if (d.header_url) h += `<button class="btn btn-danger btn-sm" style="margin-bottom:10px;" onclick="wfRemoveFile('${id}','header')">🗑 Remove file</button>`;
   }
   return h;
 }
@@ -13539,6 +13541,22 @@ function wfHdrType(id, v) {
   n.data.header_type = v; n.data.header_url = ""; n.data.header_name = "";
   wfRender(); wfInsp();
 }
+
+function wfDropFile(url) {
+  if (!url) return;
+  fetch("/api/wa-flows/delete-media", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ url }) }).catch(() => {});
+}
+async function wfRemoveFile(id, field) {
+  const n = wfNode(id); if (!n) return;
+  if (!confirm("Remove this file from the step and delete it from the server?")) return;
+  const key = field === "header" ? "header_url" : "url";
+  const nameKey = field === "header" ? "header_name" : "media_name";
+  const old = n.data[key];
+  n.data[key] = ""; n.data[nameKey] = "";
+  wfRender(); wfInsp();
+  if (await wfSave(true)) { wfDropFile(old); showToast("File removed ✓ — upload a new one if the step still needs it", "success"); }
+}
+
 async function wfUploadHdr(id, inp) {
   const f = inp.files && inp.files[0]; if (!f) return;
   const n = wfNode(id); if (!n) return;
@@ -13739,13 +13757,14 @@ function wfInsp() {
         <input class="step-input" style="flex:0 0 84px;" placeholder="price" value="${esc(b.value || "")}" oninput="wfListSet('${id}','${L}',${i},'value',this.value)">
         <button class="wf-mini" onclick="wfListDel('${id}','${L}',${i})">✕</button></div>`).join("") +
       `<button class="btn btn-ghost btn-sm" onclick="wfListAdd('${id}','${L}')">＋ Add ${n.type === "buttons" ? "button" : "item"}</button>
-       <div class="vars-hint">Drag from the dot beside each ${n.type === "buttons" ? "button" : "item"} to the step that should run when it is tapped.</div></div>`;
+       <div class="vars-hint">Drag from the dot beside each ${n.type === "buttons" ? "button" : "item"} to the step that should run when it is tapped.<br><b>➜ Then also send…</b> (dashed row at the bottom): connect it to another step (for example another Buttons step with more options) and it is sent right after this message. WhatsApp allows only 3 buttons per message, so chain several Buttons steps to show more options.</div></div>`;
   } else if (["image", "video", "audio", "document"].includes(n.type)) {
     const acc = { image: "image/jpeg,image/png", video: "video/mp4,video/3gpp", audio: "audio/mpeg,audio/ogg,audio/aac,audio/amr,audio/mp4,.mp3,.ogg,.aac,.amr,.m4a", document: ".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt" }[n.type];
     h += wfF("File", `<input type="file" class="step-input" accept="${acc}" onchange="wfUpload('${id}',this)">`, `<span id="wf-up-status">${d.url ? "✓ " + esc(d.media_name || "Uploaded") + " — choose another file to replace." : "Max 5 MB image · 16 MB video/audio · 25 MB document."}</span>`);
     if (d.url && n.type === "image") h += `<img src="${esc(d.url)}" style="max-width:100%;max-height:140px;border-radius:8px;margin-bottom:10px;">`;
     if (d.url && n.type === "video") h += `<video src="${esc(d.url)}" controls style="max-width:100%;max-height:140px;border-radius:8px;margin-bottom:10px;"></video>`;
     if (d.url && n.type === "audio") h += `<audio src="${esc(d.url)}" controls style="width:100%;margin-bottom:10px;"></audio>`;
+    if (d.url) h += `<button class="btn btn-danger btn-sm" style="margin-bottom:10px;" onclick="wfRemoveFile('${id}','url')">🗑 Remove file</button>`;
     if (n.type !== "audio") h += wfF("Caption (optional)", wfTa(id, "caption", d.caption, "", 1024), VH);
     else h += `<div class="vars-hint">WhatsApp audio can't have a caption. Use a Text step before or after it.</div>`;
     h += wfTagHtml(n);

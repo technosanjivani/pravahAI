@@ -14896,7 +14896,12 @@ def wa_flow_run(owner_id, phone, decision):
                            caption=(payload[t].get("caption") or ""))
             messages_col.insert_one(doc)
         if t in ("buttons", "list"):
-            break                       # wait for the customer's choice
+            nxt = edge.get((cur, ""))   # optional "then also send" connection
+            if not nxt:
+                break                   # nothing connected -> just wait for the customer's choice
+            cur = nxt                   # send the connected step too (e.g. a 2nd Buttons node with more options)
+            time.sleep(WF_STEP_GAP_SECS)
+            continue
         if t in WF_INPUT_TYPES:         # wait for the customer's typed answer
             wa_flow_pending_col.update_one(
                 {"owner_id": owner_id, "phone_key": phone_key},
@@ -15066,6 +15071,29 @@ def api_wa_flows_ai_formula():
         return jsonify({"error": err or "AI could not write a valid formula, try rephrasing."}), 400
     return jsonify({"formula": formula, "var_name": _wf_vname(out.get("var_name")),
                     "explain": str(out.get("explain") or "")[:200]})
+
+@app.route("/api/wa-flows/delete-media", methods=["POST"])
+@login_required
+@owner_required
+def api_wa_flows_delete_media():
+    """Deletes a file this owner uploaded for a WhatsApp automation step."""
+    url = ((request.get_json(silent=True) or {}).get("url") or "")
+    marker = f"/media/wa-flows/{current_user_id()}/"
+    i = url.find(marker)
+    if i < 0:
+        return jsonify({"error": "That file does not belong to your account"}), 400
+    rel = url[i + len("/media/"):]
+    full = os.path.abspath(os.path.join(MEDIA_ROOT, *rel.split("/")))
+    root = os.path.abspath(os.path.join(MEDIA_ROOT, "wa-flows", current_user_id()))
+    if not full.startswith(root + os.sep):
+        return jsonify({"error": "Invalid file"}), 400
+    try:
+        os.remove(full)
+    except FileNotFoundError:
+        pass
+    except Exception as e:
+        return jsonify({"error": f"Could not delete file: {e}"}), 500
+    return jsonify({"deleted": True})
 
 @app.route("/api/wa-flows/upload-media", methods=["POST"])
 @login_required
