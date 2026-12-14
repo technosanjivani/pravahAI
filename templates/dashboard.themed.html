@@ -4260,6 +4260,44 @@ table.logs-table td:first-child{color:var(--text-h);font-weight:600}
   </div>
 </div>
 
+<!-- Project master -->
+<div class="modal-overlay" id="project-modal">
+  <div class="modal-box wide" style="max-width:640px;">
+    <div class="modal-title" id="prj-title">New Project</div>
+    <div class="modal-sub">Shared details are stored once. Every unit linked to this project inherits them.</div>
+    <div class="form-row"><label>Project name *</label><input class="form-input" id="prj-name"></div>
+    <div class="filter-row">
+      <div class="form-row"><label>RERA registration ID</label><input class="form-input" id="prj-rera"></div>
+      <div class="form-row"><label>Expected possession</label><input class="form-input" type="date" id="prj-poss"></div>
+    </div>
+    <div class="filter-row">
+      <div class="form-row"><label>City *</label><input class="form-input" id="prj-city"></div>
+      <div class="form-row"><label>Area / locality</label><input class="form-input" id="prj-area"></div>
+      <div class="form-row"><label>Project location</label><input class="form-input" id="prj-location" placeholder="Sector 82, near metro"></div>
+    </div>
+    <div class="form-row"><label>Site address</label><input class="form-input" id="prj-address"></div>
+    <div class="form-row"><label>Amenities <span style="color:var(--text-dim);font-size:11px;">(comma separated)</span></label><input class="form-input" id="prj-amenities" placeholder="Pool, Gym, Clubhouse"></div>
+    <div class="modal-actions">
+      <button class="btn btn-danger" id="prj-del-btn" style="margin-right:auto;display:none;" onclick="prjDelete()">🗑 Delete / archive</button>
+      <button class="btn btn-ghost" onclick="closeModal('project-modal')">Cancel</button>
+      <button class="btn btn-primary" onclick="prjSave()">Save</button>
+    </div>
+  </div>
+</div>
+
+<!-- Bulk import preview -->
+<div class="modal-overlay" id="inv-import-modal">
+  <div class="modal-box wide" style="max-width:760px;">
+    <div class="modal-title">Import preview</div>
+    <div class="modal-sub" id="imp-summary"></div>
+    <div id="imp-errors" style="max-height:260px;overflow-y:auto;margin-bottom:10px;"></div>
+    <div class="modal-actions">
+      <button class="btn btn-ghost" onclick="closeModal('inv-import-modal')">Cancel</button>
+      <button class="btn btn-primary" id="imp-confirm" onclick="invImportConfirm()">Add valid units</button>
+    </div>
+  </div>
+</div>
+
 <!-- Recommended / browse inventory popup -->
 <div class="modal-overlay" id="rec-modal">
   <div class="modal-box wide" style="max-width:860px;">
@@ -4284,6 +4322,13 @@ table.logs-table td:first-child{color:var(--text-h);font-weight:600}
       <div class="segmented-opt active" data-val="single" onclick="invSetKind('single')">🏠 Single property</div>
       <div class="segmented-opt" data-val="project" onclick="invSetKind('project')">🏢 Project (multiple unit types)</div>
     </div>
+    <div class="form-row"><label>Parent project <span style="color:var(--text-dim);font-size:11px;">(optional — units inherit its location, RERA, possession date and amenities)</span></label>
+      <div style="display:flex;gap:8px;">
+        <select class="form-input" id="inv-project-id" onchange="invOnProjectChange()"></select>
+        <button type="button" class="btn btn-ghost btn-sm" onclick="prjOpen()">＋ New</button>
+        <button type="button" class="btn btn-ghost btn-sm" onclick="prjOpen(upEl('inv-project-id').value)">✏️</button>
+      </div></div>
+
     <div class="form-row"><label>Title *</label><input class="form-input" id="inv-headline" placeholder="Green Valley Residency / 3BHK Sea View"></div>
     <div class="filter-row">
       <div class="form-row"><label>City *</label><input class="form-input" id="inv-city" placeholder="Gurgaon"></div>
@@ -4301,10 +4346,12 @@ table.logs-table td:first-child{color:var(--text-h);font-weight:600}
       </div>
     </div>
     <div id="inv-project-box" style="display:none;">
-      <label style="font-size:12px;font-weight:700;color:var(--text-b);">Unit types</label>
-      <div class="ev-hint" style="margin:2px 0 8px;">Label · BHK · Qty · Price · Area (sq ft). Add as many as you need (1 BHK, 2 BHK, Penthouse…).</div>
-      <div id="inv-units"></div>
-      <button class="btn btn-ghost btn-sm" onclick="invUnitAdd()">＋ Add unit type</button>
+      <div class="up-grid" id="inv-proj"></div>
+      <div class="ev-hint">Rate applies on built-up area (carpet if blank). PLC is per sq.ft, e.g. Garden=200, Corner=150. For villas and plots, Tower means Phase/Block and Floor means Street/Cluster.</div>
+      <div id="inv-units" style="margin:10px 0;"></div>
+      <button class="btn btn-ghost btn-sm" onclick="invUnitAdd()">＋ Add single unit</button>
+      <label class="btn btn-ghost btn-sm">⬆ Bulk CSV / Excel<input type="file" accept=".csv,.xlsx,.xls" hidden onchange="invImportPreview(this)"></label>
+      <div class="ev-hint">Columns (any order): unit_no*, tower / phase, block, street, floor, label, bhk, bedrooms, bathrooms, facing, orientation, carpet, builtup, balcony, plot_area, price, release. You preview and validate before anything is added.</div>
     </div>
 
     <div class="form-row" style="margin-top:14px;"><label>Key specifications</label>
@@ -8773,7 +8820,7 @@ function renderInventory() {
       <div class="camp-desc"><span class="inv-chip">${i.kind === "project" ? "Project" : "Single"}</span>${i.property_type ? `<span class="inv-chip">${esc(i.property_type)}</span>` : ""}
         📍 ${esc(i.city)}${i.area ? ", " + esc(i.area) : ""} &nbsp; 💰 ${esc(i.budget_text || "—")}</div>
       <div class="camp-desc">${esc((i.description || "").slice(0, 110))}</div>
-      <div class="camp-desc">${(i.units || []).map(u => `<span class="inv-chip">${esc(u.label)}: ${u.left}/${u.qty} left${u.price_text ? " · " + esc(u.price_text) : ""}</span>`).join("")}</div>
+      <div class="camp-desc"><button class="btn btn-ghost btn-sm" onclick="invStack('${i._id}')">🏢 Stacking plan & cost sheet</button></div>
       <div class="camp-meta">
         <span class="camp-stat ok">✅ ${i.qty_left} available</span>
         <span class="camp-stat bad">🏁 ${i.qty_booked} booked</span>
@@ -8802,7 +8849,8 @@ function invSetKind(k) {
   if (k === "project" && !INV.units.length) invUnitAdd();
 }
 function invReset(item) {
-  INV.units = item ? item.units.map(u => ({ key: u.key, label: u.label, bhk: u.bhk, qty: u.qty, price: u.price ? upFmt(u.price) : "", area_sqft: u.area_sqft || "" })) : [];
+  INV.units = item ? item.units.map(u => ({ ...u, price: u.manual_price ? String(u.manual_price) : "" })) : [];
+  invFillProject(item);
   INV.specs = item ? item.specs.map(s => ({ ...s })) : [];
   INV.images = item ? [...item.images] : []; INV.videos = item ? [...item.videos] : [];
   INV.files = item ? [...(item.files || [])] : [];
@@ -8816,34 +8864,128 @@ function invReset(item) {
   upEl("inv-bmax").value = item && item.budget_max && item.budget_max !== item.budget_min ? upFmt(item.budget_max) : "";
   upEl("inv-qty").value = item && item.kind === "single" ? (item.units[0] ? item.units[0].qty : 1) : 1;
   upEl("inv-bhk").value = item && item.kind === "single" && item.units[0] ? item.units[0].bhk : "";
+  upEl("inv-project-id").value = item && item.project_id ? item.project_id : "";
   invRenderUnits(); invRenderSpecs(); invRenderFiles();
   invSetKind(item ? item.kind : "single");
+  invOnProjectChange(true);
 }
-function openAddInventoryModal() {
-  editingInventoryId = null; invReset(null);
+async function openAddInventoryModal() {
+  editingInventoryId = null;
+  await Promise.all([loadProjects(), invLoadCfg()]);
+  invReset(null);
   upEl("inventory-modal-title").textContent = "Add Property";
   upEl("inventory-modal").classList.add("open");
 }
-function openEditInventory(id) {
+async function openEditInventory(id) {
   const item = inventoryItems.find(i => i._id === id); if (!item) return;
-  editingInventoryId = id; invReset(item);
+  editingInventoryId = id;
+  await Promise.all([loadProjects(), invLoadCfg()]);
+  invReset(item);
   upEl("inventory-modal-title").textContent = "Edit Property";
   upEl("inventory-modal").classList.add("open");
 }
 
-function invRenderUnits() {
-  upEl("inv-units").innerHTML = INV.units.map((u, i) => `
-    <div class="inv-unit-row">
-      <input class="form-input" placeholder="2 BHK" value="${esc(u.label)}" oninput="INV.units[${i}].label=this.value">
-      <input class="form-input" placeholder="BHK" value="${esc(u.bhk || "")}" oninput="INV.units[${i}].bhk=this.value">
-      <input class="form-input" type="number" min="1" placeholder="Qty" value="${u.qty || 1}" oninput="INV.units[${i}].qty=this.value">
-      <input class="form-input" placeholder="Price e.g. 85 lakh" value="${esc(u.price || "")}" oninput="INV.units[${i}].price=this.value">
-      <input class="form-input" placeholder="sq ft" value="${esc(u.area_sqft || "")}" oninput="INV.units[${i}].area_sqft=this.value">
-      <button class="row-act-btn danger" onclick="invUnitDel(${i})">✕</button>
-    </div>`).join("");
+const INV_SUB = { "": [""], Residential: ["Apartment","Villa","Row House","Studio","Penthouse"], Commercial: ["Office Space","Retail Shop","Showroom","Food Court"], Plotted: ["Residential Plot","Commercial Plot","Villa Plot"] };
+const INV_TYPE = { Apartment:"Flat", Studio:"Flat", Penthouse:"Flat", Villa:"Villa", "Row House":"Villa", "Office Space":"Office", "Retail Shop":"Shop", Showroom:"Shop", "Food Court":"Commercial" };
+const INV_P = { rera_id:"RERA ID", possession_date:"Possession date", base_rate:"Base rate ₹/sq.ft", floor_rise:"Floor rise ₹/sq.ft/floor", rise_after:"Rise starts above floor", plc:"PLC ₹/sq.ft (Garden=200, Corner=150)", club:"Clubhouse ₹", parking:"Parking ₹", infra:"Infra / development ₹", payment_plan:"Payment plan (CLP, 20:80)", other_charges:"Other charges ₹ (Legal=25000, Maintenance=50000)", gst_percent:"GST % (blank = taxes NOT included)" };
+const INV_U = { tower:"Tower / Wing", phase:"Phase", block:"Sector / Block", street:"Street / Cluster", floor:"Floor", unit_no:"Unit no.", label:"Typology", bhk:"BHK", bedrooms:"Bedrooms", bathrooms:"Bathrooms", facing:"Facing", orientation:"Orientation", layout:"Series / layout", carpet:"RERA carpet (sq.ft)", builtup:"Built-up (sq.ft)", balcony:"Balcony / terrace (sq.ft)", plot_area:"Plot area (sq.ft)", dimensions:"Dimensions (e.g. 30x60)", price:"Manual price", floor_plan:"Floor plan URL", key_plan:"Key plan URL", tour_url:"3D tour URL", walkthrough_url:"Virtual tour URL" };
+const INV_REL = { available:"Available", hold:"Hold / Blocked", unreleased:"Pre-launch / Unreleased" };
+let INV_CFG = null;
+async function invLoadCfg() { if (!INV_CFG) { try { INV_CFG = await evApi("/api/inventory/property-config"); } catch (e) { INV_CFG = null; } } }
+function invUnitFields() {
+  const sub = (upEl("invp-sub_type") || {}).value || "";
+  const g = INV_CFG && INV_CFG.groups[sub];
+  return (g && INV_CFG.fields[g]) || Object.keys(INV_U);
 }
-function invUnitAdd() { INV.units.push({ key: "", label: "", bhk: "", qty: 1, price: "", area_sqft: "" }); invRenderUnits(); }
+function invUnitKey(u) { return [u.tower, u.phase, u.block, u.street, u.unit_no].map(x => String(x || "").trim().toLowerCase()).join("|"); }
+async function invUnitUpload(i, field, input) {
+  const f = input.files[0]; if (!f) return;
+  const fd = new FormData(); fd.append("file", f);
+  try {
+    const res = await fetch("/api/inventory/upload/file", { method: "POST", body: fd });
+    const d = await res.json(); if (!res.ok) throw new Error(d.error || "Upload failed");
+    INV.units[i][field] = d.url; invRenderUnits(); showToast("Uploaded ✓", "success");
+  } catch (e) { showToast(e.message, "error"); }
+  input.value = "";
+}
+
+function invFillProject(item) {
+  const v = { ...(item || {}), ...((item || {}).pricing || {}) };
+  const opts = (list, cur) => list.map(o => `<option value="${o}" ${o === cur ? "selected" : ""}>${o || "—"}</option>`).join("");
+  upEl("inv-proj").innerHTML =
+    `<select class="form-input" id="invp-category" onchange="upEl('invp-sub_type').innerHTML=INV_SUB[this.value].map(o=>'<option>'+o+'</option>').join('');invRenderUnits()">${opts(Object.keys(INV_SUB), v.category || "")}</select>
+     <select class="form-input" id="invp-sub_type" onchange="invRenderUnits()">${opts(INV_SUB[v.category || ""], v.sub_type)}</select>` +
+    Object.entries(INV_P).map(([k, l]) => `<input class="form-input" id="invp-${k}" placeholder="${l}" title="${l}" type="${k === "possession_date" ? "date" : "text"}" value="${esc(v[k] || "")}">`).join("");
+}
+function invProjectData() {
+  if (INV.kind !== "project") return {};
+  const g = k => upEl("invp-" + k).value.trim(), sub = g("sub_type");
+  const out = { category: g("category"), sub_type: sub, rera_id: g("rera_id"), possession_date: g("possession_date"),
+    pricing: Object.fromEntries(Object.keys(INV_P).slice(2).map(k => [k, g(k)])) };
+  if (sub) out.property_type = INV_TYPE[sub] || "Plot";
+  return out;
+}
+function invRenderUnits() {
+  const fields = invUnitFields();
+  upEl("inv-units").innerHTML = INV.units.map((u, i) => `
+    <details class="st-faq" ${u.unit_no || u.label ? "" : "open"}><summary>${esc([u.tower || u.phase, u.unit_no, u.label].filter(Boolean).join(" · ") || "New unit")}${u.release && u.release !== "available" ? ` <span class="inv-chip">${esc(INV_REL[u.release] || u.release)}</span>` : ""}</summary>
+      <div class="up-grid">${fields.map(k => `<input class="form-input" placeholder="${INV_U[k] || k}" title="${INV_U[k] || k}" value="${esc(String(u[k] || ""))}" oninput="INV.units[${i}].${k}=this.value">`).join("")}
+        <select class="form-input" onchange="INV.units[${i}].release=this.value">${Object.entries(INV_REL).map(([k, l]) => `<option value="${k}" ${(u.release || "available") === k ? "selected" : ""}>${l}</option>`).join("")}</select>
+        <label class="ev-inline-check"><input type="checkbox" ${u.price_locked ? "checked" : ""} onchange="INV.units[${i}].price_locked=this.checked"> Lock manual price</label>
+        <label class="btn btn-ghost btn-sm">⬆ Floor plan<input type="file" hidden accept="image/*,.pdf" onchange="invUnitUpload(${i},'floor_plan',this)"></label>
+        <label class="btn btn-ghost btn-sm">⬆ Key plan<input type="file" hidden accept="image/*,.pdf" onchange="invUnitUpload(${i},'key_plan',this)"></label>
+        <button class="btn btn-danger btn-sm" onclick="invUnitDel(${i})">Remove</button></div></details>`).join("");
+}
+function invUnitAdd() { INV.units.push({ qty: 1, release: "available" }); invRenderUnits(); }
 function invUnitDel(i) { INV.units.splice(i, 1); invRenderUnits(); }
+
+
+
+function invStack(id) {
+  const inv = inventoryItems.find(i => i._id === id); if (!inv) return;
+  let m = upEl("inv-stack");
+  if (!m) { m = document.createElement("div"); m.id = "inv-stack"; m.className = "modal-overlay"; m.onclick = e => { if (e.target === m) m.classList.remove("open"); }; document.body.appendChild(m); }
+  const tree = {};
+  inv.units.forEach((u, i) => {
+    const t = u.tower || u.phase || "—", f = u.floor || [u.block, u.street].filter(Boolean).join(" / ") || "—";
+    ((tree[t] ||= {})[f] ||= []).push([u, i]);
+  });
+  const color = u => u.booked >= u.qty ? "#fecaca" : u.release === "hold" ? "#fde68a" : u.release === "unreleased" ? "#cbd5e1" : "#bbf7d0";
+  m.innerHTML = `<div class="modal-box wide" style="max-width:900px;"><div class="modal-title">${esc(inv.headline)}</div>
+    <div class="modal-sub"><span class="inv-chip" style="background:#bbf7d0">Available</span><span class="inv-chip" style="background:#fde68a">Management hold</span><span class="inv-chip" style="background:#cbd5e1">Pre-launch / unreleased</span><span class="inv-chip" style="background:#fecaca">Sold</span> — click a unit for its cost sheet and status controls.
+      <button class="btn btn-ghost btn-sm" style="float:right;" onclick="invRecalc('${id}')">🔄 Recalculate all prices</button></div>
+    ${Object.entries(tree).map(([t, floors]) => `<h4>${esc(t)}</h4>` + Object.keys(floors).sort((a, b) => b.localeCompare(a, undefined, { numeric: true })).map(fl =>
+      `<div class="up-row" style="margin:6px 0;"><b style="min-width:50px;">${esc(fl)}</b>${floors[fl].map(([u, i]) => `<button class="btn btn-sm" style="background:${color(u)}" onclick="invCost('${id}',${i})">${esc(u.unit_no || u.label)}</button>`).join("")}</div>`).join("")).join("")}
+    <div id="inv-cost" class="ev-box" style="margin-top:12px;">Select a unit.</div></div>`;
+  m.classList.add("open");
+}
+async function invRecalc(id) {
+  const inv = inventoryItems.find(i => i._id === id); if (!inv) return;
+  try { await evApi(`/api/inventory/${id}/pricing`, { method: "PUT", body: JSON.stringify({ pricing: inv.pricing || {} }) });
+    await loadInventory(); invStack(id); showToast("All unit prices recalculated ✓ (locked manual prices untouched)", "success");
+  } catch (e) { showToast(e.message, "error"); }
+}
+async function invSetRelease(id, key, val) {
+  const note = val !== "available" ? (prompt("Reason / note (optional):", "") || "") : "";
+  try { await evApi(`/api/inventory/${id}/units/${key}/release`, { method: "PATCH", body: JSON.stringify({ release: val, note }) });
+    await loadInventory(); invStack(id); showToast("Status updated ✓ — recommendations and stacking plan now reflect it", "success");
+  } catch (e) { showToast(e.message, "error"); }
+}
+function invCost(id, i) {
+  const inv = inventoryItems.find(x => x._id === id), u = inv.units[i], c = u.cost || {};
+  const rs = n => "₹" + Number(n || 0).toLocaleString("en-IN");
+  const link = (url, l) => /^(https?:\/\/|\/media\/)/.test(url || "") ? `<a class="ld-link" href="${esc(url)}" target="_blank" rel="noopener">${l}</a> ` : "";
+  const sold = u.booked >= u.qty;
+  const src = { calculated: "Calculated from cost sheet", manual_override: "Manual price (locked)", manual: "Manual price", none: "Price not set" }[u.price_source] || "";
+  const btn = v => `<button class="btn btn-sm ${u.release === v ? "btn-primary" : "btn-ghost"}" ${sold || u.release === v ? "disabled" : ""} onclick="invSetRelease('${id}','${u.key}','${v}')">${INV_REL[v]}</button>`;
+  upEl("inv-cost").innerHTML = `<b>${esc(u.unit_no || u.label)}</b> · ${esc(u.label)} · ${esc(u.facing || "")} <span class="inv-chip">${sold ? "Sold" : INV_REL[u.release || "available"]}</span><br>
+    <span class="rec-why">${esc(u.hierarchy_path || "")}</span><br>` +
+    (u.cost ? `Base ${rs(c.base)}<br>Floor rise ${rs(c.floor_rise)}<br>PLC ${rs(c.plc)}<br>Fixed charges ${rs(c.fixed)}<br>Other charges ${rs(c.other)}<br><b>Total ${rs(c.total)}</b>
+      <br>${c.gst_percent ? `GST ${c.gst_percent}% ${rs(c.gst)}<br><b>Grand total ${rs(c.grand_total)}</b>` : `<span class="rec-why">Taxes, stamp duty & registration not included (GST not configured)</span>`}`
+      : `Price: ${esc(u.price_text || "—")}`) +
+    `<br><span class="rec-why">${src}</span><br>${esc((inv.pricing || {}).payment_plan || "")}<br>${link(u.floor_plan, "Floor plan")}${link(u.key_plan, "Key plan")}${link(u.tour_url, "3D tour")}${link(u.walkthrough_url, "Virtual tour")}
+    <div class="up-row" style="margin-top:10px;">${btn("available")}${btn("hold")}${btn("unreleased")}</div>`;
+}
 
 function invRenderSpecs() {
   upEl("inv-specs").innerHTML = INV.specs.map((s, i) => `
@@ -8882,11 +9024,12 @@ async function invUpload(inputId) {
 
 async function saveInventory() {
   const payload = {
-    kind: INV.kind, headline: upEl("inv-headline").value.trim(), city: upEl("inv-city").value.trim(),
+    kind: INV.kind, project_id: upEl("inv-project-id").value, headline: upEl("inv-headline").value.trim(), city: upEl("inv-city").value.trim(),
     area: upEl("inv-area").value.trim(), property_type: upEl("inv-ptype").value,
     description: upEl("inv-description").value.trim(), features: upEl("inv-features").value,
     specs: INV.specs, images: INV.images, videos: INV.videos, files: INV.files,
     units: INV.units, budget_min: upEl("inv-bmin").value.trim(), budget_max: upEl("inv-bmax").value.trim(),
+    ...invProjectData(),
     quantity: upEl("inv-qty").value, bhk: upEl("inv-bhk").value.trim(),
   };
   if (INV.kind === "project") { payload.budget_min = ""; payload.budget_max = ""; }   // derived from unit prices
@@ -8897,6 +9040,83 @@ async function saveInventory() {
       { method: editingInventoryId ? "PATCH" : "POST", body: JSON.stringify(payload) });
     closeModal("inventory-modal"); showToast("Saved ✓", "success"); loadInventory();
   } catch (err) { showToast(err.message, "error"); }
+}
+
+/* ════════ PROJECT MASTER + BULK IMPORT PREVIEW ════════ */
+INV.projects = [];
+async function loadProjects() {
+  try { INV.projects = (await evApi("/api/projects")).projects || []; } catch (e) { INV.projects = []; }
+  const sel = upEl("inv-project-id"), keep = sel.value;
+  sel.innerHTML = `<option value="">— No project (standalone) —</option>` +
+    INV.projects.map(p => `<option value="${p._id}">${esc(p.project_name)}${p.city ? " · " + esc(p.city) : ""}</option>`).join("");
+  sel.value = keep;
+}
+function invOnProjectChange(silent) {
+  const p = INV.projects.find(x => x._id === upEl("inv-project-id").value), lock = !!p;
+  [["inv-city", "city"], ["inv-area", "area"]].forEach(([id, k]) => { const el = upEl(id); if (p) el.value = p[k] || (k === "area" ? p.location || "" : ""); el.readOnly = lock; });
+  const r = upEl("invp-rera_id"), d = upEl("invp-possession_date");
+  if (r) { if (p) r.value = p.rera_id || ""; r.readOnly = lock; }
+  if (d) { if (p) d.value = p.possession_date || ""; d.readOnly = lock; }
+  if (p && silent !== true) {
+    const f = upEl("inv-features"), have = f.value.split(",").map(s => s.trim()).filter(Boolean);
+    f.value = [...new Set(have.concat(p.amenities || []))].join(", ");
+  }
+}
+let PRJ_EDIT = null;
+function prjOpen(id) {
+  const p = id ? INV.projects.find(x => x._id === id) : null;
+  PRJ_EDIT = p ? p._id : null;
+  upEl("prj-title").textContent = p ? "Edit Project" : "New Project";
+  upEl("prj-del-btn").style.display = p ? "inline-flex" : "none";
+  const set = (k, v) => upEl("prj-" + k).value = v || "";
+  set("name", p && p.project_name); set("rera", p && p.rera_id); set("poss", p && p.possession_date);
+  set("city", p && p.city); set("area", p && p.area); set("location", p && p.location);
+  set("address", p && p.address); set("amenities", p ? (p.amenities || []).join(", ") : "");
+  upEl("project-modal").classList.add("open");
+}
+async function prjSave() {
+  const g = k => upEl("prj-" + k).value.trim();
+  const payload = { project_name: g("name"), rera_id: g("rera"), possession_date: g("poss"), city: g("city"), area: g("area"),
+    location: g("location"), address: g("address"), amenities: g("amenities") };
+  if (!payload.project_name || !payload.city) { showToast("Project name and city are required", "error"); return; }
+  try {
+    const d = await evApi(PRJ_EDIT ? "/api/projects/" + PRJ_EDIT : "/api/projects", { method: PRJ_EDIT ? "PATCH" : "POST", body: JSON.stringify(payload) });
+    closeModal("project-modal");
+    await loadProjects(); upEl("inv-project-id").value = d.project._id; invOnProjectChange();
+    showToast("Project saved ✓" + (PRJ_EDIT ? " — linked units updated" : ""), "success");
+  } catch (e) { showToast(e.message, "error"); }
+}
+async function prjDelete() {
+  if (!confirm("Delete this project? If units are linked it will be archived instead.")) return;
+  try {
+    const d = await evApi("/api/projects/" + PRJ_EDIT, { method: "DELETE" });
+    closeModal("project-modal"); await loadProjects(); upEl("inv-project-id").value = "";
+    showToast(d.archived ? "Project archived (it has linked inventory)" : "Project deleted", "success");
+  } catch (e) { showToast(e.message, "error"); }
+}
+
+const IMP = { rows: [], errors: [] };
+async function invImportPreview(input) {
+  const f = input.files[0]; if (!f) return;
+  const fd = new FormData(); fd.append("file", f);
+  fd.append("existing_keys", JSON.stringify(INV.units.filter(u => u.unit_no).map(invUnitKey)));
+  try {
+    const res = await fetch("/api/inventory/import/preview", { method: "POST", body: fd });
+    const d = await res.json(); if (!res.ok) throw new Error(d.error || "Could not read file");
+    IMP.rows = d.rows; IMP.errors = d.errors;
+    upEl("imp-summary").innerHTML = `<b>${d.total_rows}</b> rows read · <b style="color:var(--green)">${d.valid} valid</b> · <b style="color:var(--red)">${d.invalid} with errors</b> (errors are skipped, nothing is saved until you click Save on the property).`;
+    upEl("imp-errors").innerHTML = d.errors.length ? `<table class="logs-table"><thead><tr><th>Row</th><th>Unit</th><th>Problem</th></tr></thead><tbody>` +
+      d.errors.map(e => `<tr><td>${e.row}</td><td>${esc(e.unit_no)}</td><td style="color:var(--red)">${e.errors.map(esc).join("; ")}</td></tr>`).join("") + `</tbody></table>` : "";
+    upEl("imp-confirm").disabled = !d.valid;
+    upEl("imp-confirm").textContent = `Add ${d.valid} valid unit${d.valid === 1 ? "" : "s"}`;
+    upEl("inv-import-modal").classList.add("open");
+  } catch (e) { showToast(e.message, "error"); }
+  input.value = "";
+}
+function invImportConfirm() {
+  INV.units = INV.units.filter(u => u.unit_no || u.label).concat(IMP.rows.map(r => ({ qty: 1, ...r })));
+  invRenderUnits(); closeModal("inv-import-modal");
+  showToast(`${IMP.rows.length} unit(s) added${IMP.errors.length ? `, ${IMP.errors.length} skipped` : ""} — click Save to publish`, "success");
 }
 
 /* ════════════════════════════════════════════════
@@ -10468,7 +10688,7 @@ function recRender() {
     const inv = r.inventory, img = (inv.images || [])[0];
     const btns = (inv.units || []).filter(u => u.left > 0).map(u => {
       const on = (r.assigned_keys || []).includes(u.key);
-      return `<button class="btn btn-sm ${on ? "btn-ghost" : "btn-primary"}" ${on ? "disabled" : ""} onclick="recAssign(${i},'${u.key}')">${on ? "✓ Assigned" : "Assign"}${inv.kind === "project" ? " " + esc(u.label) : ""}${u.price_text ? " · " + esc(u.price_text) : ""} <span style="opacity:.7;">(${u.left} left)</span></button>`;
+      return `<button class="btn btn-sm ${on ? "btn-ghost" : "btn-primary"}" ${on ? "disabled" : ""} onclick="recAssign(${i},'${u.key}')">${on ? "✓ Assigned" : "Assign"}${inv.kind === "project" ? " " + esc([...new Set([u.tower, u.unit_no, u.label].filter(Boolean))].join(" · ")) : ""}${u.price_text ? " · " + esc(u.price_text) : ""} <span style="opacity:.7;">(${u.left} left)</span></button>`;
     }).join(" ");
     return `<div class="rec-card">
       <div class="rec-img" style="${img ? `background-image:url('${esc(img)}')` : ""}"></div>

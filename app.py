@@ -39,6 +39,7 @@ import threading
 import time
 import json
 import queue
+from decimal import Decimal, ROUND_HALF_UP
 from collections import deque
 from pywebpush import webpush, WebPushException
 import pandas as pd
@@ -64,6 +65,7 @@ from modules.hierarchy import (                          # 🏢 Team hierarchy m
 from modules.recommendation import (                     # 🏠 Requirement → inventory matching
     build_req, req_has_data, req_has_criteria, req_summary, parse_amount, fmt_money, fmt_range,
     recommend_inventory, browse_inventory, item_units, unit_left, item_left, item_status,
+    normalize_release, unit_release, unit_available,
 )
 
 from modules.cp import (                                  # 🤝 Channel Partner management
@@ -308,9 +310,15 @@ def serialize_inventory(inv):
     units = []
     for u in item_units(inv):
         qty, booked = int(u.get("qty", 0) or 0), int(u.get("booked", 0) or 0)
+        release = unit_release(u)
         units.append({
+            **{k: u.get(k, "") for k in UNIT_TEXT},
+            "release": release, "cost": u.get("cost"),
+            "manual_price": u.get("manual_price", None if u.get("cost") else u.get("price")),
             "key": u.get("key", ""), "label": u.get("label", ""), "bhk": u.get("bhk", ""),
-            "qty": qty, "booked": booked, "left": max(0, qty - booked),
+            "price_locked": bool(u.get("price_locked")), "price_source": u.get("price_source", ""),
+            "hierarchy_path": u.get("hierarchy_path", ""), "release_note": u.get("release_note", ""),
+            "qty": qty, "booked": booked, "left": max(0, qty - booked) if release == "available" else 0,
             "price": u.get("price"), "price_text": fmt_money(u.get("price")),
             "area_sqft": u.get("area_sqft"),
         })
@@ -320,6 +328,7 @@ def serialize_inventory(inv):
     return {
         "_id": str(inv["_id"]),
         "view_id": inv.get("view_id", ""),
+        "project_id": inv.get("project_id", ""), "project_name": inv.get("project_name", ""),
         "kind": inv.get("kind", "single"),
         "headline": inv.get("headline", ""),
         "description": inv.get("description", ""),
@@ -336,7 +345,8 @@ def serialize_inventory(inv):
         "files": inv.get("files", []),
         "pdf_url": inv.get("pdf_url", ""),
         "units": units,
-        "qty_total": total, "qty_booked": booked_total, "qty_left": max(0, total - booked_total),
+        "qty_total": total, "qty_booked": booked_total, "qty_left": sum(u["left"] for u in units),
+        **{k: inv.get(k, "") for k in PROJECT_TEXT}, "pricing": inv.get("pricing") or {},
         "status": inv.get("status", "active"),
         "view_url": public_https_url(f"/view/{inv.get('view_id','')}"),
         "created_at": inv.get("created_at").isoformat() if inv.get("created_at") else None,
@@ -847,6 +857,7 @@ webhook_logs_col      = db["pravah-webhook-logs"]         # raw inbound/outbound
 
 webhook_logs_col      = db["pravah-webhook-logs"]         # raw inbound/outbound webhook events, for debugging
 inventory_col         = db["pravah-inventory"]             # real-estate property listings
+projects_col          = db["pravah-projects"]              # builder project master (parent of inventory)
 site_visits_col       = db["pravah-site-visits"]
 caller_ids_col         = db["pravah-caller-ids"]            # VaniSetu/VoiceLink number -> owner + agent mapping
 voicelink_col          = db["pravah-voicelink"]              # per-owner VoiceLink login + DID config
@@ -891,7 +902,8 @@ try:
     webhook_logs_col.create_index([("owner_id", 1), ("created_at", -1)])
     inventory_col.create_index("owner_id")
     inventory_col.create_index("view_id", unique=True)
-    inventory_col.create_index([("owner_id", 1), ("city", 1)])
+    inventory_col.create_index([("owner_id", 1), ("project_id", 1)])
+    projects_col.create_index([("owner_id", 1), ("project_name", 1)])
     site_visits_col.create_index("owner_id")
     site_visits_col.create_index([("owner_id", 1), ("status", 1)])
     caller_ids_col.create_index("owner_id")
@@ -1779,7 +1791,7 @@ ROUTE_PERMISSIONS = {
     "/api/calls/orphans": None, "/api/calls/link-orphans": None, "/api/calls": "eva",
     "/api/campaigns": "campaigns", "/api/wa-flows": "wa_automation", "/api/ai/generate": "campaigns",
     "/api/meeting-template": "meetings", "/api/meetings": "meetings",
-    "/api/site-visits": "site_visits", "/api/inventory": "inventory", "/api/construction": "construction",
+    "/api/site-visits": "site_visits", "/api/inventory": "inventory", "/api/projects": "inventory", "/api/construction": "construction",
     "/api/integrations": "settings", "/api/meta-api/templates": ("campaigns", "settings"), "/api/whatsapp-bot": "settings", "/api/wirebase-api": "settings",
     "/api/caller-ids": "settings", "/api/voicelink": "settings", "/api/voip": "settings",
     "/api/team": None, "/api/hierarchy": "hierarchy", "/api/developer": None, "/api/outbound-webhook": None, "/api/wa-api": None,
@@ -7676,17 +7688,20 @@ def api_lead_activity_add(lead_id):
     return jsonify({"entry": _ser_activity(doc)}), 201
 
 
+def _ser_reco(r, assigned=None):
+    it = r["item"]
+    return {"inventory": serialize_inventory(it), "score": r["score"], "reasons": r["reasons"],
+            "matched_unit": r["unit_key"], "unit": r.get("unit"), "matches": r.get("matches", []),
+            "price_estimate": r.get("price_estimate", False),
+            "assigned_keys": (assigned or {}).get(str(it["_id"]), [])}
+
+
 def _lead_recommendations(lead, limit=8):
     owner_id = current_user_id()
     assigned = {}
     for a in (lead.get("inventory_assignments") or []):
         assigned.setdefault(a.get("inventory_id"), []).append(a.get("unit_key"))
-    out = []
-    for r in recommend_inventory(inventory_col, owner_id, lead.get("req") or {}, limit=limit):
-        it = r["item"]
-        out.append({"inventory": serialize_inventory(it), "score": r["score"], "reasons": r["reasons"],
-                    "matched_unit": r["unit_key"], "assigned_keys": assigned.get(str(it["_id"]), [])})
-    return out
+    return [_ser_reco(r, assigned) for r in recommend_inventory(inventory_col, owner_id, lead.get("req") or {}, limit=limit)]
 
 
 @app.route("/api/leads/<lead_id>/requirements", methods=["PATCH", "PUT"])
@@ -7757,8 +7772,8 @@ def inventory_book_unit(owner_id, inv_id, unit_key):
         u = next((x for x in inv["units"] if x.get("key") == unit_key), None)
         if not u:
             return False, "That unit type no longer exists"
-        if unit_left(u) <= 0:
-            return False, "This unit type is sold out"
+        if unit_left(u) <= 0 or unit_release(u) != "available":
+            return False, "This unit is not available"
         res = inventory_col.update_one(
             {"_id": oid, "units": {"$elemMatch": {"key": unit_key, "booked": int(u.get("booked", 0) or 0)}}},
             {"$inc": {"units.$.booked": 1}, "$set": {"updated_at": datetime.utcnow()}})
@@ -7818,7 +7833,8 @@ def book_lead_inventory(lead, inventory_id, unit_key):
         {"$set": {"inventory_assignments.$.booked": True, "inventory_assignments.$.booked_at": now}})
     if res.matched_count == 0:
         leads_col.update_one({"_id": lead["_id"]}, {"$push": {"inventory_assignments": {
-            "inventory_id": inventory_id, "unit_key": unit_key, "unit_label": unit.get("label", ""),
+            "inventory_id": inventory_id, "unit_key": unit_key,
+            "unit_label": " · ".join(dict.fromkeys(filter(None, (unit.get(k) for k in ("tower", "unit_no", "label"))))),
             "headline": inv.get("headline", ""), "assigned_by": session.get("username", ""),
             "assigned_at": now, "booked": True, "booked_at": now}}})
     leads_col.update_one({"_id": lead["_id"]}, {"$set": {"stage": "booked", "updated_at": now}})
@@ -7868,12 +7884,13 @@ def api_lead_assign_inventory(lead_id):
     if not inv or inv.get("status") in ("deleted", "sold"):
         return jsonify({"error": "This property is not available"}), 400
     unit = next((u for u in item_units(inv) if u.get("key") == unit_key), None)
-    if not unit or unit_left(unit) <= 0:
+    if not unit or unit_left(unit) <= 0 or unit_release(unit) != "available":
         return jsonify({"error": "This unit type is sold out"}), 400
     if any(a.get("inventory_id") == inv_id and a.get("unit_key") == unit_key for a in (lead.get("inventory_assignments") or [])):
         return jsonify({"error": "Already assigned to this lead"}), 400
     leads_col.update_one({"_id": lead["_id"]}, {"$push": {"inventory_assignments": {
-        "inventory_id": inv_id, "unit_key": unit_key, "unit_label": unit.get("label", ""),
+        "inventory_id": inv_id, "unit_key": unit_key,
+        "unit_label": " · ".join(dict.fromkeys(filter(None, (unit.get(k) for k in ("tower", "unit_no", "label"))))),
         "headline": inv.get("headline", ""), "assigned_by": session.get("username", ""),
         "assigned_by_id": current_actor_id(), "assigned_at": datetime.utcnow(), "booked": False}},
         "$set": {"updated_at": datetime.utcnow()}})
@@ -8142,37 +8159,155 @@ def api_delete_segment(segment_id):
 # REAL ESTATE — INVENTORY API  (owner only)
 # ==================================================================
 
-def _clean_units(raw_units, existing_units):
+UNIT_TEXT = ("tower", "floor", "unit_no", "layout", "facing", "carpet", "builtup", "balcony",
+             "floor_plan", "key_plan", "tour_url",
+             "phase", "block", "street", "orientation", "bedrooms", "bathrooms",
+             "plot_area", "dimensions", "walkthrough_url")
+PROJECT_TEXT = ("category", "sub_type", "rera_id", "possession_date")
+
+PROPERTY_CATALOG = {
+    "Residential": ["Apartment", "Villa", "Row House", "Studio", "Penthouse"],
+    "Commercial": ["Office Space", "Retail Shop", "Showroom", "Food Court"],
+    "Plotted": ["Residential Plot", "Commercial Plot", "Villa Plot"],
+}
+_COMMON_MEDIA = ["price", "floor_plan", "key_plan", "tour_url", "walkthrough_url"]
+UNIT_FIELD_GROUPS = {   # which unit fields the form shows per property group
+    "apartment": ["tower", "floor", "unit_no", "label", "bhk", "bedrooms", "bathrooms", "facing", "orientation",
+                  "layout", "carpet", "builtup", "balcony"] + _COMMON_MEDIA,
+    "villa": ["phase", "block", "street", "unit_no", "label", "bhk", "bedrooms", "bathrooms", "facing", "orientation",
+              "plot_area", "carpet", "builtup"] + _COMMON_MEDIA,
+    "commercial": ["tower", "floor", "unit_no", "label", "facing", "carpet", "builtup"] + _COMMON_MEDIA,
+    "plot": ["phase", "block", "street", "unit_no", "facing", "plot_area", "dimensions"] + ["price", "key_plan", "tour_url"],
+}
+SUBTYPE_GROUP = {
+    "Apartment": "apartment", "Studio": "apartment", "Penthouse": "apartment",
+    "Villa": "villa", "Row House": "villa",
+    "Office Space": "commercial", "Retail Shop": "commercial", "Showroom": "commercial", "Food Court": "commercial",
+    "Residential Plot": "plot", "Commercial Plot": "plot", "Villa Plot": "plot",
+}
+
+
+def _num(v):
+    try:
+        return float(str(v or 0).replace(",", "").strip() or 0)
+    except ValueError:
+        return 0.0
+
+
+def _D(v):
+    """Safe Decimal (money maths never uses floats)."""
+    try:
+        return Decimal(str(v if v not in (None, "") else 0).replace(",", "").strip() or "0")
+    except Exception:
+        return Decimal(0)
+
+
+def _rupee(d):
+    return int(d.quantize(Decimal("1"), rounding=ROUND_HALF_UP))
+
+
+def _pairs(text):
+    """'Garden=200, Corner=150' -> {'garden': Decimal(200), 'corner': Decimal(150)}"""
+    out = {}
+    for part in re.split(r"[,;\n]", text or ""):
+        k, _s, v = part.partition("=")
+        if k.strip():
+            out[k.strip().lower()] = _D(v)
+    return out
+
+
+def clean_pricing(p):
+    p = p if isinstance(p, dict) else {}
+    out = {k: _num(p.get(k)) for k in ("base_rate", "floor_rise", "rise_after")}
+    out["gst_percent"] = min(100.0, max(0.0, _num(p.get("gst_percent"))))   # 0 = not configured -> taxes NOT included
+    out.update({k: parse_amount(p.get(k)) or 0 for k in ("club", "parking", "infra")})
+    out.update({k: str(p.get(k) or "")[:500] for k in ("plc", "payment_plan", "other_charges")})
+    return out
+
+
+def unit_cost(u, p):
+    """Cost sheet (Decimal maths, whole rupees).
+    total = base + floor rise + PLC + fixed (club/parking/infra) + other charges   (taxes excluded)
+    grand_total = total + GST, only when gst_percent is configured."""
+    area = _D(u.get("builtup")) or _D(u.get("carpet")) or _D(u.get("plot_area"))
+    base_rate = _D(p.get("base_rate"))
+    if not (base_rate and area):
+        return None
+    tokens = {x.strip().lower() for x in re.split(r"[,/+]", f"{u.get('facing', '')},{u.get('orientation', '')}") if x.strip()}
+    plc_rate = sum((v for k, v in _pairs(p.get("plc", "")).items() if k in tokens), Decimal(0))
+    floors = max(Decimal(0), _D(u.get("floor")) - _D(p.get("rise_after")))
+    base = base_rate * area
+    rise = _D(p.get("floor_rise")) * floors * area
+    plc = plc_rate * area
+    fixed = _D(p.get("club")) + _D(p.get("parking")) + _D(p.get("infra"))
+    other = sum(_pairs(p.get("other_charges", "")).values(), Decimal(0))
+    total = base + rise + plc + fixed + other
+    gst_pct = _D(p.get("gst_percent"))
+    gst = total * gst_pct / 100
+    return {"base": _rupee(base), "floor_rise": _rupee(rise), "plc": _rupee(plc), "fixed": _rupee(fixed),
+            "other": _rupee(other), "total": _rupee(total), "gst_percent": float(gst_pct),
+            "gst": _rupee(gst), "grand_total": _rupee(total + gst)}
+
+
+def _unit_key(u):
+    return "|".join(str(u.get(k, "") or "").strip().lower() for k in ("tower", "phase", "block", "street", "unit_no"))
+
+
+def dup_unit(units):
+    seen = set()
+    for u in units:
+        if not str(u.get("unit_no") or "").strip():
+            continue
+        k = _unit_key(u)
+        if k in seen:
+            return f"Duplicate unit: {u.get('tower') or u.get('phase') or ''} {u['unit_no']}".replace("  ", " ")
+        seen.add(k)
+    return ""
+
+
+def _clean_units(raw_units, existing_units, pricing):
     old = {u.get("key"): u for u in (existing_units or [])}
     out = []
-    for u in (raw_units or [])[:50]:
+    for u in (raw_units or [])[:1000]:
         if not isinstance(u, dict):
             continue
-        label = (u.get("label") or "").strip()[:60]
+        extra = {k: str(u.get(k) or "").strip()[:300] for k in UNIT_TEXT}
+        label = str(u.get("label") or extra["unit_no"]).strip()[:60]
         if not label:
             continue
-        try:
-            qty = max(1, min(100000, int(float(u.get("qty") or 1))))
-        except (TypeError, ValueError):
-            qty = 1
-        key = u.get("key") if u.get("key") in old else secrets.token_hex(3)
-        booked = int(old.get(key, {}).get("booked", 0) or 0)
-        qty = max(qty, booked)
-        try:
-            area = float(u.get("area_sqft")) if str(u.get("area_sqft") or "").strip() else None
-        except (TypeError, ValueError):
-            area = None
-        out.append({"key": key, "label": label, "bhk": str(u.get("bhk") or "").strip()[:10],
-                    "qty": qty, "booked": booked, "price": parse_amount(u.get("price")), "area_sqft": area})
-    return out
+        key = u.get("key") if u.get("key") in old else secrets.token_hex(4)
+        prev = old.get(key, {})
+        booked = int(prev.get("booked", 0) or 0)
+        qty = 1 if extra["unit_no"] else int(_num(u.get("qty")) or 1)
+        manual = parse_amount(u.get("price") or u.get("manual_price"))
+        locked = bool(u.get("price_locked")) and bool(manual)          # manual override survives every recalculation
+        cost = unit_cost(extra, pricing)
+        cost_price = ((cost["grand_total"] if cost["gst_percent"] else cost["total"]) if cost else None)
+        price = manual if locked else (cost_price or manual)
+        source = "manual_override" if locked else ("calculated" if cost_price else ("manual" if manual else "none"))
+        parts = [extra["tower"], extra["floor"]] if (extra["tower"] or extra["floor"]) else [extra["phase"], extra["block"], extra["street"]]
+        out.append({**extra, "key": key, "label": label, "bhk": str(u.get("bhk") or "").strip()[:10],
+                    "qty": max(1, qty, booked), "booked": booked, "release": normalize_release(u.get("release")),
+                    **{k: prev[k] for k in ("release_note", "release_changed_at") if prev.get(k)},
+                    "manual_price": manual, "price_locked": locked, "cost": cost, "price": price, "price_source": source,
+                    "area_sqft": _num(extra["builtup"] or extra["carpet"] or extra["plot_area"] or u.get("area_sqft")) or None,
+                    "hierarchy_path": " › ".join(x for x in parts if x)})
+    kept = {u["key"] for u in out}   # never lose a booked unit
+    return out + [u for k, u in old.items() if k not in kept and u.get("booked")]
 
 
 def clean_inventory_payload(data, existing=None):
     kind = "project" if data.get("kind") == "project" else "single"
     headline = (data.get("headline") or "").strip()[:150]
     old_units = (existing or {}).get("units") or []
+
+    # parent project -> children inherit location / RERA / possession / amenities
+    project, pid = None, str(data.get("project_id") or "")
+    if pid and ObjectId.is_valid(pid):
+        project = projects_col.find_one({"_id": ObjectId(pid), "owner_id": current_user_id(), "status": {"$ne": "archived"}})
+
     if kind == "project":
-        units = _clean_units(data.get("units"), old_units)
+        units = _clean_units(data.get("units"), old_units, clean_pricing(data.get("pricing")))
     else:
         try:
             qty = max(1, int(float(data.get("quantity") or 1)))
@@ -8181,7 +8316,8 @@ def clean_inventory_payload(data, existing=None):
         keep = old_units[0] if old_units else {}
         booked = int(keep.get("booked", 0) or 0)
         units = [{"key": keep.get("key") or "main", "label": headline or "Property", "bhk": str(data.get("bhk") or "")[:10],
-                  "qty": max(qty, booked), "booked": booked, "price": None, "area_sqft": None}]
+                  "qty": max(qty, booked), "booked": booked, "release": normalize_release(keep.get("release")),
+                  "price": None, "area_sqft": None}]
     bmin, bmax = parse_amount(data.get("budget_min")), parse_amount(data.get("budget_max"))
     prices = [u["price"] for u in units if u.get("price")]
     if prices and bmin is None and bmax is None:
@@ -8193,17 +8329,28 @@ def clean_inventory_payload(data, existing=None):
     feats = data.get("features") or []
     if isinstance(feats, str):
         feats = feats.split(",")
+    feats = [str(x).strip() for x in feats if str(x).strip()]
+    proj_text = {k: str(data.get(k) or "").strip()[:80] for k in PROJECT_TEXT}
+    city, area = (data.get("city") or "").strip()[:80], (data.get("area") or "").strip()[:120]
+    if project:
+        city = project.get("city") or city
+        area = project.get("area") or project.get("location") or area
+        proj_text["rera_id"] = str(project.get("rera_id") or "")[:80]
+        proj_text["possession_date"] = str(project.get("possession_date") or "")[:80]
+        feats += [a for a in (project.get("amenities") or []) if a not in feats]
     files = [{"url": str(f.get("url") or ""), "name": str(f.get("name") or "")[:120]}
              for f in (data.get("files") or []) if isinstance(f, dict) and f.get("url")][:30]
     return {
         "kind": kind, "headline": headline, "description": (data.get("description") or "").strip()[:5000],
-        "city": (data.get("city") or "").strip()[:80], "area": (data.get("area") or "").strip()[:120],
+        "project_id": str(project["_id"]) if project else "", "project_name": (project or {}).get("project_name", ""),
+        "city": city, "area": area,
         "property_type": (data.get("property_type") or "").strip()[:40],
         "budget_min": bmin, "budget_max": bmax, "price": fmt_range(bmin, bmax),
-        "specs": specs, "features": [str(x).strip() for x in feats if str(x).strip()][:40],
+        "specs": specs, "features": feats[:60],
         "images": [str(x) for x in (data.get("images") or [])][:40],
         "videos": [str(x) for x in (data.get("videos") or [])][:20],
-        "files": files, "units": units,
+        "files": files, "units": units, "pricing": clean_pricing(data.get("pricing")),
+        **proj_text,
     }
 
 
@@ -8253,6 +8400,12 @@ def api_create_inventory():
         return jsonify({"error": "Location (city) is required"}), 400
     if f["kind"] == "project" and not f["units"]:
         return jsonify({"error": "Add at least one unit type (e.g. 2 BHK) to this project"}), 400
+
+    if dup_unit(f["units"]):
+        return jsonify({"error": dup_unit(f["units"])}), 400
+    if data.get("project_id") and not f["project_id"]:
+        return jsonify({"error": "Selected project was not found"}), 400
+
     f.update({"owner_id": current_user_id(), "view_id": generate_view_id(), "status": item_status(f["units"]),
               "created_at": datetime.utcnow(), "updated_at": datetime.utcnow()})
     result = inventory_col.insert_one(f)
@@ -8274,6 +8427,10 @@ def api_update_inventory(inv_id):
         f = clean_inventory_payload({**existing, **data}, existing)
         if not f["headline"] or not f["city"]:
             return jsonify({"error": "Title and location are required"}), 400
+        if dup_unit(f["units"]):
+            return jsonify({"error": dup_unit(f["units"])}), 400
+        if data.get("project_id") and not f["project_id"]:
+            return jsonify({"error": "Selected project was not found"}), 400
         update.update(f)
         if existing.get("status") not in ("paused", "deleted"):
             update["status"] = item_status(f["units"])
@@ -8314,6 +8471,322 @@ def api_upload_inventory_file():
         return jsonify({"error": result.get("error", "Upload failed")}), 400
     return jsonify(result)
 
+
+# ==================================================================
+# BUILDER INVENTORY v2 — projects, property config, import preview,
+# release status, cost sheet, pricing recalculation, recommend, browse
+# ==================================================================
+IMPORT_UNIT_ALIASES = {
+    "unitno": "unit_no", "unitnumber": "unit_no", "unit": "unit_no", "flatno": "unit_no", "flatnumber": "unit_no",
+    "plotno": "unit_no", "shopno": "unit_no", "tower": "tower", "wing": "tower", "building": "tower",
+    "phase": "phase", "block": "block", "sector": "block", "street": "street", "cluster": "street",
+    "floor": "floor", "floorno": "floor", "typology": "label", "label": "label", "type": "label", "configuration": "label",
+    "bhk": "bhk", "bedrooms": "bedrooms", "bedroom": "bedrooms", "bathrooms": "bathrooms", "bathroom": "bathrooms",
+    "facing": "facing", "orientation": "orientation", "layout": "layout", "series": "layout",
+    "carpet": "carpet", "carpetarea": "carpet", "reracarpet": "carpet", "reracarpetarea": "carpet",
+    "builtup": "builtup", "builtuparea": "builtup", "superarea": "builtup", "saleablearea": "builtup",
+    "balcony": "balcony", "balconyarea": "balcony", "terrace": "balcony", "plotarea": "plot_area",
+    "dimensions": "dimensions", "dimension": "dimensions", "price": "price", "manualprice": "price",
+    "release": "release", "status": "release", "availability": "release",
+    "floorplan": "floor_plan", "keyplan": "key_plan", "toururl": "tour_url", "walkthrough": "walkthrough_url",
+}
+_IMPORT_NUMERIC = ("carpet", "builtup", "balcony", "plot_area", "bedrooms", "bathrooms")
+
+
+def serialize_project(p):
+    return {
+        "_id": str(p["_id"]), "project_name": p.get("project_name", ""), "rera_id": p.get("rera_id", ""),
+        "location": p.get("location", ""), "city": p.get("city", ""), "area": p.get("area", ""),
+        "address": p.get("address", ""), "possession_date": p.get("possession_date", ""),
+        "amenities": p.get("amenities") or [], "status": p.get("status", "active"),
+        "inventory_count": inventory_col.count_documents({"owner_id": p["owner_id"], "project_id": str(p["_id"]), "status": {"$ne": "deleted"}}),
+        "created_at": p["created_at"].isoformat() if p.get("created_at") else None,
+    }
+
+
+def _clean_project(data):
+    am = data.get("amenities") or []
+    if isinstance(am, str):
+        am = am.split(",")
+    g = lambda k, n: str(data.get(k) or "").strip()[:n]
+    return {"project_name": g("project_name", 150), "rera_id": g("rera_id", 80), "location": g("location", 150),
+            "city": g("city", 80), "area": g("area", 120), "address": g("address", 300),
+            "possession_date": g("possession_date", 80), "amenities": [str(x).strip()[:60] for x in am if str(x).strip()][:60]}
+
+
+@app.route("/api/projects", methods=["GET"])
+@login_required
+@owner_required
+def api_list_projects():
+    q = {"owner_id": current_user_id()}
+    if request.args.get("include_archived") != "1":
+        q["status"] = {"$ne": "archived"}
+    return jsonify({"projects": [serialize_project(p) for p in projects_col.find(q).sort("project_name", 1)]})
+
+
+@app.route("/api/projects", methods=["POST"])
+@login_required
+@owner_required
+@require_feature("inventory")
+def api_create_project():
+    f = _clean_project(request.get_json(silent=True) or {})
+    if not f["project_name"] or not f["city"]:
+        return jsonify({"error": "Project name and city are required"}), 400
+    if projects_col.find_one({"owner_id": current_user_id(), "status": {"$ne": "archived"},
+                              "project_name": {"$regex": f"^{re.escape(f['project_name'])}$", "$options": "i"}}):
+        return jsonify({"error": "A project with this name already exists"}), 400
+    f.update({"owner_id": current_user_id(), "status": "active", "created_at": datetime.utcnow(), "updated_at": datetime.utcnow()})
+    res = projects_col.insert_one(f)
+    return jsonify({"project": serialize_project(projects_col.find_one({"_id": res.inserted_id}))}), 201
+
+
+@app.route("/api/projects/<pid>", methods=["GET"])
+@login_required
+@owner_required
+def api_get_project(pid):
+    p = projects_col.find_one({"_id": ObjectId(pid), "owner_id": current_user_id()}) if ObjectId.is_valid(pid) else None
+    if not p:
+        return jsonify({"error": "Project not found"}), 404
+    return jsonify({"project": serialize_project(p)})
+
+
+@app.route("/api/projects/<pid>", methods=["PUT", "PATCH"])
+@login_required
+@owner_required
+def api_update_project(pid):
+    owner = current_user_id()
+    p = projects_col.find_one({"_id": ObjectId(pid), "owner_id": owner}) if ObjectId.is_valid(pid) else None
+    if not p:
+        return jsonify({"error": "Project not found"}), 404
+    f = _clean_project({**p, **(request.get_json(silent=True) or {})})
+    if not f["project_name"] or not f["city"]:
+        return jsonify({"error": "Project name and city are required"}), 400
+    f["updated_at"] = datetime.utcnow()
+    projects_col.update_one({"_id": p["_id"]}, {"$set": f})
+    # children inherit: push the shared fields down to every linked inventory item
+    inventory_col.update_many({"owner_id": owner, "project_id": pid}, {
+        "$set": {"city": f["city"], "area": f["area"] or f["location"], "rera_id": f["rera_id"],
+                 "possession_date": f["possession_date"], "project_name": f["project_name"], "updated_at": datetime.utcnow()},
+        "$addToSet": {"features": {"$each": f["amenities"]}}})
+    return jsonify({"project": serialize_project(projects_col.find_one({"_id": p["_id"]}))})
+
+
+@app.route("/api/projects/<pid>", methods=["DELETE"])
+@login_required
+@owner_required
+def api_delete_project(pid):
+    if not is_owner():
+        return jsonify({"error": "Only the account owner can delete projects"}), 403
+    owner = current_user_id()
+    p = projects_col.find_one({"_id": ObjectId(pid), "owner_id": owner}) if ObjectId.is_valid(pid) else None
+    if not p:
+        return jsonify({"error": "Project not found"}), 404
+    if inventory_col.count_documents({"owner_id": owner, "project_id": pid, "status": {"$ne": "deleted"}}):
+        projects_col.update_one({"_id": p["_id"]}, {"$set": {"status": "archived", "updated_at": datetime.utcnow()}})
+        return jsonify({"deleted": False, "archived": True})
+    projects_col.delete_one({"_id": p["_id"]})
+    return jsonify({"deleted": True, "archived": False})
+
+
+@app.route("/api/inventory/property-config", methods=["GET"])
+@login_required
+@owner_required
+def api_inventory_property_config():
+    return jsonify({"categories": PROPERTY_CATALOG, "groups": SUBTYPE_GROUP, "fields": UNIT_FIELD_GROUPS,
+                    "hierarchy": {"apartment": ["tower", "floor", "unit_no"], "commercial": ["tower", "floor", "unit_no"],
+                                  "villa": ["phase", "block", "street", "unit_no"], "plot": ["phase", "block", "street", "unit_no"]}})
+
+
+@app.route("/api/inventory/import/preview", methods=["POST"])
+@login_required
+@owner_required
+@limiter.limit("30 per hour")
+def api_inventory_import_preview():
+    """Validates a CSV/XLSX unit matrix WITHOUT saving. Returns clean rows + per-row errors (row 1 = header)."""
+    f = request.files.get("file")
+    if not f or not f.filename:
+        return jsonify({"error": "No file selected"}), 400
+    ext = f.filename.rsplit(".", 1)[-1].lower() if "." in f.filename else ""
+    if ext not in ALLOWED_IMPORT_EXTENSIONS:
+        return jsonify({"error": "Upload a .csv, .xlsx or .xls file"}), 400
+    try:
+        if ext == "csv":
+            try:
+                df = pd.read_csv(f, dtype=str, keep_default_na=False)
+            except UnicodeDecodeError:
+                f.seek(0)
+                df = pd.read_csv(f, dtype=str, keep_default_na=False, encoding="latin-1")
+        else:
+            df = pd.read_excel(f, dtype=str, keep_default_na=False)
+    except Exception as e:
+        return jsonify({"error": f"Could not read file: {e}"}), 400
+    if len(df) > 5000:
+        return jsonify({"error": "Maximum 5000 rows per import"}), 400
+    mapping = {}
+    for col in df.columns:
+        field = IMPORT_UNIT_ALIASES.get(normalize_header(col))
+        if field and field not in mapping.values():
+            mapping[str(col)] = field
+    if "unit_no" not in mapping.values():
+        return jsonify({"error": "No unit number column found. Add a column named unit_no (or Unit No / Flat No / Plot No)."}), 400
+    try:
+        seen = {str(k).lower() for k in json.loads(request.form.get("existing_keys") or "[]")}
+    except Exception:
+        seen = set()
+    rows, errors = [], []
+    for i, rec in enumerate(df.to_dict("records"), start=2):
+        unit = {}
+        for col, field in mapping.items():
+            v = str(rec.get(col, "")).strip()
+            if v.lower() in ("nan", "none", "null"):
+                v = ""
+            if v:
+                unit[field] = v
+        if not unit:
+            continue
+        errs = []
+        if not unit.get("unit_no"):
+            errs.append("unit_no is missing")
+        for nf in _IMPORT_NUMERIC:
+            if nf in unit and not re.fullmatch(r"\d+(\.\d+)?", unit[nf].replace(",", "")):
+                errs.append(f"{nf} must be a number")
+        if "price" in unit and parse_amount(unit["price"]) is None:
+            errs.append("price is not a valid amount")
+        if "release" in unit:
+            rel = normalize_release(unit["release"], strict=True)
+            if not rel:
+                errs.append(f"release '{unit['release']}' is not valid (use Available / Hold / Unreleased)")
+            else:
+                unit["release"] = rel
+        if unit.get("unit_no"):
+            k = _unit_key(unit)
+            if k in seen:
+                errs.append("duplicate unit in this file / project")
+            elif not errs:
+                seen.add(k)
+        if errs:
+            errors.append({"row": i, "unit_no": unit.get("unit_no", ""), "errors": errs})
+            continue
+        unit.setdefault("release", "available")
+        rows.append(unit)
+    return jsonify({"columns": [str(c) for c in df.columns], "mapping": mapping, "rows": rows, "errors": errors,
+                    "total_rows": len(rows) + len(errors), "valid": len(rows), "invalid": len(errors)})
+
+
+@app.route("/api/inventory/<inv_id>/units/<unit_key>/release", methods=["PATCH", "POST"])
+@login_required
+@owner_required
+def api_inventory_unit_release(inv_id, unit_key):
+    """Available <-> Management Hold <-> Pre-launch/Unreleased. Sold units cannot change status."""
+    data = request.get_json(silent=True) or {}
+    new = normalize_release(data.get("release"), strict=True)
+    if not new:
+        return jsonify({"error": "release must be available, hold or unreleased"}), 400
+    owner = current_user_id()
+    inv = inventory_col.find_one({"_id": ObjectId(inv_id), "owner_id": owner}) if ObjectId.is_valid(inv_id) else None
+    if not inv or inv.get("status") == "deleted":
+        return jsonify({"error": "Property not found"}), 404
+    u = next((x for x in item_units(inv) if x.get("key") == unit_key), None)
+    if not u:
+        return jsonify({"error": "Unit not found"}), 404
+    booked = int(u.get("booked", 0) or 0)
+    if unit_left(u) <= 0:
+        return jsonify({"error": "This unit is sold/booked — release the booking first, then change its status"}), 400
+    if unit_release(u) == new:
+        return jsonify({"updated": False, "release": new})
+    now = datetime.utcnow()
+    res = inventory_col.update_one(
+        {"_id": inv["_id"], "owner_id": owner, "units": {"$elemMatch": {"key": unit_key, "booked": booked}}},
+        {"$set": {"units.$.release": new, "units.$.release_note": str(data.get("note") or "")[:200],
+                  "units.$.release_changed_at": now, "updated_at": now}})
+    if not res.modified_count:
+        return jsonify({"error": "Unit changed while you were editing — refresh and retry"}), 409
+    _inv_refresh_status(inv["_id"])
+    return jsonify({"updated": True, "release": new})
+
+
+@app.route("/api/inventory/<inv_id>/units/<unit_key>/cost-sheet", methods=["GET"])
+@login_required
+@owner_required
+def api_inventory_cost_sheet(inv_id, unit_key):
+    inv = inventory_col.find_one({"_id": ObjectId(inv_id), "owner_id": current_user_id()}) if ObjectId.is_valid(inv_id) else None
+    u = next((x for x in item_units(inv or {}) if x.get("key") == unit_key), None) if inv else None
+    if not u:
+        return jsonify({"error": "Unit not found"}), 404
+    cost = u.get("cost") or {}
+    return jsonify({
+        "project": inv.get("headline", ""), "unit": {k: u.get(k, "") for k in ("label", "unit_no", "tower", "floor", "facing", "area_sqft")},
+        "cost": u.get("cost"), "price": u.get("price"), "price_text": fmt_money(u.get("price")),
+        "price_source": u.get("price_source", ""), "payment_plan": (inv.get("pricing") or {}).get("payment_plan", ""),
+        "taxes_note": (f"GST {cost.get('gst_percent')}% is included in grand_total." if cost.get("gst_percent")
+                       else "Taxes, stamp duty and registration are NOT included (not configured)."),
+    })
+
+
+@app.route("/api/inventory/<inv_id>/pricing", methods=["PUT", "PATCH"])
+@login_required
+@owner_required
+def api_inventory_update_pricing(inv_id):
+    """Saves pricing rules and recalculates every unit. Locked manual prices are never overwritten."""
+    if not is_owner():
+        return jsonify({"error": "Only the account owner can change pricing"}), 403
+    owner = current_user_id()
+    inv = inventory_col.find_one({"_id": ObjectId(inv_id), "owner_id": owner}) if ObjectId.is_valid(inv_id) else None
+    if not inv:
+        return jsonify({"error": "Property not found"}), 404
+    pricing = clean_pricing((request.get_json(silent=True) or {}).get("pricing"))
+    raw = [{**u, "price": u.get("manual_price")} for u in (inv.get("units") or [])]
+    units = _clean_units(raw, inv.get("units"), pricing)
+    upd = {"pricing": pricing, "units": units, "updated_at": datetime.utcnow()}
+    if inv.get("kind") == "project":
+        prices = [u["price"] for u in units if u.get("price")]
+        if prices:
+            upd.update(budget_min=min(prices), budget_max=max(prices), price=fmt_range(min(prices), max(prices)))
+    if inv.get("status") not in ("paused", "deleted"):
+        upd["status"] = item_status(units)
+    inventory_col.update_one({"_id": inv["_id"]}, {"$set": upd})
+    return jsonify({"inventory": serialize_inventory(inventory_col.find_one({"_id": inv["_id"]}))})
+
+
+@app.route("/api/inventory/recommend", methods=["POST"])
+@login_required
+@owner_required
+def api_inventory_recommend():
+    """Body: {"req": {...}} or {"lead_id": "..."}; optional per_unit (bool), limit."""
+    data = request.get_json(silent=True) or {}
+    req = None
+    if data.get("lead_id"):
+        lead = _lead_for_actor(data["lead_id"])
+        if not lead:
+            return jsonify({"error": "Lead not found"}), 404
+        req = lead.get("req") or {}
+    else:
+        req = build_req(data.get("req") if isinstance(data.get("req"), dict) else data)
+    if not req_has_criteria(req):
+        return jsonify({"error": "Give at least one of: budget, location, BHK, property type"}), 400
+    try:
+        limit = max(1, min(int(data.get("limit", 8)), 50))
+    except (TypeError, ValueError):
+        limit = 8
+    rows = recommend_inventory(inventory_col, current_user_id(), req, limit=limit, per_unit=bool(data.get("per_unit")))
+    return jsonify({"req": req, "recommendations": [_ser_reco(r) for r in rows]})
+
+
+@app.route("/api/inventory/browse", methods=["GET"])
+@login_required
+@owner_required
+def api_inventory_browse():
+    a = request.args
+    try:
+        page = max(1, int(a.get("page", 1)))
+        per = max(1, min(int(a.get("per_page", 30)), 100))
+    except ValueError:
+        page, per = 1, 30
+    items, total = browse_inventory(
+        inventory_col, current_user_id(), a.get("q", "").strip(), a.get("city", "").strip(), limit=per, skip=(page - 1) * per,
+        property_type=a.get("property_type", ""), bhk=a.get("bhk", ""), price_min=a.get("price_min"), price_max=a.get("price_max"),
+        availability=a.get("availability", "available"), project_id=a.get("project_id", ""), unit_no=a.get("unit_no", ""))
+    return jsonify({"items": [serialize_inventory(i) for i in items], "total": total, "page": page})
 
 # ==================================================================
 # PUBLIC PROPERTY VIEW PAGE  (no auth — public link shared with leads)
@@ -10639,6 +11112,7 @@ def api_admin_delete_user(user_id):
     meetings_col.delete_many({"owner_id": owner_id})
     webhook_logs_col.delete_many({"owner_id": owner_id})
     inventory_col.delete_many({"owner_id": owner_id})
+    projects_col.delete_many({"owner_id": owner_id})    
     site_visits_col.delete_many({"owner_id": owner_id})
     caller_ids_col.delete_many({"owner_id": owner_id})
     db["pravah-agents"].delete_many({"owner_id": owner_id})
