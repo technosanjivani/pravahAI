@@ -1764,14 +1764,15 @@ TEAM_PERMISSION_KEYS = {
     "meetings":    {"label": "Meetings",       "hint": "Schedule meetings and edit meeting templates"},
     "site_visits": {"label": "Site visits",    "hint": "Real-estate site visits"},
     "channel_partners": {"label": "Channel Partners", "hint": "Developer / Mandate Firm only — manage channel partners and their documents"},
-    "construction": {"label": "Construction", "hint": "Developer accounts only — construction sites, stages, materials and suppliers"},    
+    "construction": {"label": "Construction", "hint": "Developer accounts only — construction sites, stages, materials and suppliers"},
+    "construction_approve": {"label": "Approve excess material", "hint": "Manager approval for consumption above the BOQ allowance"},    
     "settings":    {"label": "Settings",       "hint": "WhatsApp, calling and email connections"},
 }
 TEAM_ROLE_PRESETS = {
     "sales":   {"label": "Sales Executive", "permissions": {"leads": True, "inbox": True, "dialer": True, "meetings": True}},
     "caller":  {"label": "Telecaller",      "permissions": {"leads": True, "inbox": True, "dialer": True}},
     "manager": {"label": "Manager",         "permissions": {"leads": True, "inbox": True, "leads_assign": True, "leads_all": True, "leads_data": True, "dialer": True, "eva": True,
-                                                            "campaigns": True, "wa_automation": True, "meetings": True, "site_visits": True, "inventory": True, "channel_partners": True, "construction": True}},
+                                                            "campaigns": True, "wa_automation": True, "meetings": True, "site_visits": True, "inventory": True, "channel_partners": True, "construction": True, "construction_approve": True}},
     "viewer":  {"label": "Viewer",          "permissions": {"leads": True, "inbox": True}},
     "custom":  {"label": "Custom — choose below", "permissions": {}},
 }
@@ -8810,6 +8811,46 @@ def public_inventory_view(view_id):
 # SITE VISITS API  (owner only)
 # ==================================================================
 
+@app.route("/api/site-visits/manual", methods=["POST"])
+@login_required
+@owner_required
+def api_site_visit_manual():
+    d = request.get_json(silent=True) or {}
+    lead = _lead_for_actor(d.get("lead_id", ""))
+    if not lead:
+        return jsonify({"error": "Lead not found"}), 404
+    visit_date = (d.get("visit_date") or "").strip()
+    if not visit_date:
+        return jsonify({"error": "Visit date is required"}), 400
+
+    # link the property if one was picked (gives the card its "view link")
+    prop, inv_id = None, (d.get("inventory_id") or "").strip()
+    if inv_id and ObjectId.is_valid(inv_id):
+        prop = inventory_col.find_one({"_id": ObjectId(inv_id), "owner_id": current_user_id()})
+
+    doc = {
+        "owner_id": current_user_id(),
+        "lead_id": str(lead["_id"]),
+        "lead_name": lead.get("name", ""),
+        "lead_phone": lead.get("phone", ""),
+        "budget": (d.get("budget") or "").strip(),
+        "preferred_location": (d.get("preferred_location") or "").strip(),
+        "property_id": str(prop["_id"]) if prop else "",
+        "property_headline": (d.get("property_headline") or (prop or {}).get("headline", "")).strip(),
+        "view_url": public_https_url(f"/view/{prop.get('view_id', '')}") if prop else "",
+        "visit_date": visit_date,
+        "visit_time": (d.get("visit_time") or "").strip(),
+        "notes": (d.get("notes") or "").strip()[:500],
+        "status": "new",
+        "source": "manual",
+        "created_at": datetime.utcnow(),
+    }
+    res = site_visits_col.insert_one(doc)
+    log_lead_activity(str(lead["_id"]), "log",
+                      f"Site visit booked for {visit_date} {doc['visit_time']}".strip()
+                      + (f" — {doc['property_headline']}" if doc["property_headline"] else ""))
+    return jsonify({"success": True, "id": str(res.inserted_id)})
+
 @app.route("/api/site-visits", methods=["GET"])
 @login_required
 @owner_required
@@ -11123,6 +11164,9 @@ def api_admin_delete_user(user_id):
     db["pravah-attendance"].delete_many({"owner_id": owner_id})
     db["pravah-attendance-settings"].delete_many({"owner_id": owner_id})
     db["pravah-attendance-requests"].delete_many({"owner_id": owner_id})
+    
+
+    db["pravah-attendance-sites"].delete_many({"owner_id": owner_id})
     purge_owner_cp(db, MEDIA_ROOT, owner_id)
     purge_owner_construction(db, MEDIA_ROOT, owner_id)    
 
