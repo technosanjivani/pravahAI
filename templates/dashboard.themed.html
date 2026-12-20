@@ -51,7 +51,7 @@ svg.ic{width:18px;height:18px;flex-shrink:0;display:block}
 .sidebar-logo{padding:14px 14px;background:var(--bg-card);border-radius:var(--radius);box-shadow:var(--raise);flex-shrink:0}
 .logo-wrap{display:flex;align-items:center;gap:12px}
 .logo-icon{width:42px;height:42px;border-radius:14px;display:grid;place-items:center;background:var(--bg-base);box-shadow:var(--inset-sm);overflow:hidden;flex-shrink:0}
-.logo-icon img{width:28px;height:28px;object-fit:contain;filter:none}
+.logo-icon img{width:100%;height:100%;object-fit:cover;display:block;filter:none}
 .logo-text h2{font-size:16px;font-weight:800;color:var(--text-h);letter-spacing:-.2px}
 .logo-text p{font-size:10px;color:var(--text-dim);margin-top:1px;letter-spacing:.02em}
 .sidebar-nav-card{flex:1;min-height:0;display:flex;flex-direction:column;background:var(--bg-card);border-radius:var(--radius);box-shadow:var(--raise);overflow:hidden}
@@ -995,7 +995,7 @@ table.logs-table td:first-child{color:var(--text-h);font-weight:600}
 /* ═════════ SAMVIX AI — new sidebar + role dashboard ═════════ */
 #sidebar{gap:0;background:#2E3340;border-radius:var(--radius);box-shadow:var(--raise);overflow:hidden}
 .sidebar-logo{background:transparent;box-shadow:none;border-radius:0;border-bottom:1px solid rgba(255,255,255,.07);padding:14px 16px;cursor:pointer}
-.logo-icon{background:linear-gradient(135deg,#2563EB,#38BDF8);box-shadow:none;border-radius:11px;width:38px;height:38px}
+.logo-icon{background:transparent;box-shadow:none;border-radius:11px;width:40px;height:40px;overflow:hidden}
 .logo-icon svg{width:22px;height:22px}
 .logo-text h2{color:#fff;font-size:15.5px;letter-spacing:-.2px}
 .logo-text p{color:#38BDF8;font-size:9px;font-weight:800;letter-spacing:.16em;text-transform:uppercase}
@@ -1187,12 +1187,7 @@ body.nav-collapsed .sx-plan{display:none}
   <div class="sidebar-logo" onclick="showPage('dashboard', document.getElementById('nav-dashboard'))">
     <div class="logo-wrap">
       <div class="logo-icon">
-        <svg viewBox="0 0 28 28" fill="none">
-          <path d="M5 23V10.5L12 7v16" stroke="#FFFFFF" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/>
-          <path d="M12 13.5L19 10v13" stroke="#FFFFFF" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/>
-          <path d="M3 23h22" stroke="#FFFFFF" stroke-width="2.3" stroke-linecap="round"/>
-          <circle cx="21.5" cy="5.5" r="2" fill="#FFFFFF"/>
-        </svg>
+        <img src="{{ url_for('static', filename='img/PravaahAI-logo.png') }}" alt="Logo">
       </div>
       <div class="logo-text"><h2>Samvix AI</h2><p>Real Estate OS</p></div>
     </div>
