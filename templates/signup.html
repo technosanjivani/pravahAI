@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Create Your Account — PravaahAI</title>
+<title>Create Your Account — Samvix AI</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <style>
@@ -25,6 +25,10 @@
   .brand-logo{display:flex;align-items:center;gap:12px;font-weight:800;font-size:22px;letter-spacing:-0.02em;position:relative;z-index:1;}
   .brand-logo .mark{width:40px;height:40px;border-radius:11px;background:rgba(255,255,255,0.16);display:flex;align-items:center;justify-content:center;}
   .brand-logo .mark svg{width:22px;height:22px;}
+
+  .logo-icon{width:40px;height:40px;border-radius:11px;background:rgba(255,255,255,0.16);display:flex;align-items:center;justify-content:center;flex-shrink:0;overflow:hidden;padding:6px;}
+  .logo-icon img{width:100%;height:100%;object-fit:contain;}
+  .mobile-logo .logo-icon{width:34px;height:34px;border-radius:9px;background:linear-gradient(135deg,var(--blue-600),var(--cyan-400));padding:5px;}
   .brand-copy{position:relative;z-index:1;max-width:420px;}
   .brand-copy h1{font-size:32px;line-height:1.28;font-weight:800;letter-spacing:-0.02em;margin:0 0 14px;}
   .brand-copy p{font-size:15.5px;line-height:1.6;color:rgba(255,255,255,0.85);margin:0;}
@@ -153,8 +157,10 @@
   <!-- LEFT: brand panel -->
   <aside class="brand-panel">
     <div class="brand-logo">
-      <span class="mark"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 2 11 13"/><path d="M22 2 15 22l-4-9-9-4 20-7z"/></svg></span>
-      Pravaah<span style="color:#9fe0ee">AI</span>
+      <div class="logo-icon">
+        <img src="{{ url_for('static', filename='img/PravaahAI-logo.png') }}" alt="Logo">
+      </div>
+      Samvix <span style="color:#9fe0ee">AI</span>
     </div>
 
     <div class="brand-copy">
@@ -168,7 +174,7 @@
       <div class="item" data-step="3"><span class="dot"><i>3</i></span> Business details</div>
     </div>
 
-    <div class="brand-footer">© 2026 PravaahAI · The complete BusinessOS for conversations</div>
+    <div class="brand-footer">© 2026 Samvix AI · The complete BusinessOS for conversations</div>
   </aside>
 
   <!-- RIGHT: form panel -->
@@ -181,8 +187,10 @@
       </a>
 
       <div class="mobile-logo">
-        <span class="mark"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 2 11 13"/><path d="M22 2 15 22l-4-9-9-4 20-7z"/></svg></span>
-        PravaahAI
+        <div class="logo-icon">
+          <img src="{{ url_for('static', filename='img/PravaahAI-logo.png') }}" alt="Logo">
+        </div>
+        Samvix AI
       </div>
 
       <div class="progress-track" id="progressTrack">

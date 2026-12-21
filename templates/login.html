@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>PravaahAI Login</title>
+<title>Samvix AI Login</title>
 
 <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -83,6 +83,24 @@
         flex:0 0 auto;
     }
     .brand-badge svg{ width:20px; height:20px; stroke:#fff; }
+
+    .logo-icon{
+        width:40px;
+        height:40px;
+        border-radius:12px;
+        background:rgba(255,255,255,.16);
+        display:flex;
+        align-items:center;
+        justify-content:center;
+        flex:0 0 auto;
+        overflow:hidden;
+        padding:6px;
+    }
+    .logo-icon img{
+        width:100%;
+        height:100%;
+        object-fit:contain;
+    }
 
     .brand-name{
         font-size:22px;
@@ -321,10 +339,10 @@
 
         <div>
             <div class="brand-row">
-                <div class="brand-badge">
-                    <svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 2 11 13"/><path d="M22 2 15 22l-4-9-9-4 20-7z"/></svg>
+                <div class="logo-icon">
+                    <img src="{{ url_for('static', filename='img/PravaahAI-logo.png') }}" alt="Logo">
                 </div>
-                <span class="brand-name">Pravaah <span class="accent">AI</span></span>
+                <span class="brand-name">Samvix <span class="accent">AI</span></span>
             </div>
 
             <div class="left-body" style="margin-top:56px;">
@@ -352,14 +370,14 @@
             </div>
         </div>
 
-        <div class="left-footer">© 2026 PravaahAI · The complete BusinessOS for conversations</div>
+        <div class="left-footer">© 2026 Samvix AI · The complete BusinessOS for conversations</div>
     </div>
 
     <!-- RIGHT: login form -->
     <div class="auth-right">
         <div class="auth-card">
             <h1 class="auth-title">Welcome back</h1>
-            <p class="auth-sub">Sign in to your PravaahAI account to continue.</p>
+            <p class="auth-sub">Sign in to your Samvix AI account to continue.</p>
 
             {% with messages = get_flashed_messages() %}
             {% if messages %}
