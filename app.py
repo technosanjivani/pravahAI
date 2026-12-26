@@ -4958,7 +4958,8 @@ def api_public_widget_config(public_id):
         #    or voice) inside the same widget window
         "greeting": widget.get("greeting") or "Hi! How can I help you today?",
         "icon_url": widget.get("icon_url", ""),
-        "require_lead_before_chat": widget.get("require_lead_before_chat", True),
+        "require_lead_before_chat": True,
+        "lead_form_fields": ["name", "phone"],
         "chat_endpoint": "/api/eva-webhook/widget-chat",
         "auto_greet": {
             "enabled": bool(widget.get("auto_greet_enabled", False)),
@@ -5005,10 +5006,12 @@ def api_eva_webhook_widget_lead():
         return jsonify({"error": "owner_id, name and phone are required"}), 400
 
     norm = normalize_phone(phone)
+    if len(norm) < 10:
+        return jsonify({"error": "Enter a valid 10 digit mobile number"}), 400
     existing = leads_col.find_one({
         "owner_id": owner_id,
         "phone": {"$regex": re.escape(norm[-9:])},
-    }) if norm else None
+    })
 
     now = datetime.utcnow()
     if existing:
@@ -5031,7 +5034,6 @@ def api_eva_webhook_widget_lead():
         new_lead = leads_col.find_one({"_id": inserted.inserted_id})
         fire_trigger_campaigns(owner_id, new_lead, "lead_added")   # 🔔 trigger campaigns
         fire_status_trigger(owner_id, new_lead, "", "warm")        # 🔔 trigger campaigns
-        auto_call_new_lead(owner_id, new_lead)                     # 📞 auto-call (office-hours aware)
         send_push_notification(owner_id, "🆕 New Lead (Web Widget)", f"{name} just chatted with your widget")
 
     return jsonify({"received": True, "lead_id": lead_id})
@@ -5083,25 +5085,17 @@ def api_eva_webhook_widget_chat():
     if lead_id and ObjectId.is_valid(lead_id):
         lead = leads_col.find_one({"_id": ObjectId(lead_id), "owner_id": owner_id})
     if not lead:
-        # No lead captured yet (require_lead_before_chat was off) — still
-        # let the AI reply using whatever the frontend passed in directly.
-        lead = {
-            "_id": None,
-            "name": (data.get("name") or "Visitor").strip(),
-            "phone": (data.get("phone") or "").strip(),
-            "email": (data.get("email") or "").strip(),
-            "business_name": "", "website": "", "description": "",
-        }
+        return jsonify({"error": "Please enter your name and number first"}), 403
 
-    lead_id_str = str(lead["_id"]) if lead.get("_id") else ""
-    history = []
-    if lead_id_str:
-        messages_col.insert_one({
-            "owner_id": owner_id, "lead_id": lead_id_str, "direction": "in",
-            "channel": "widget", "text": message, "created_at": datetime.utcnow(),
-        })
-        trim_message_history(owner_id, lead_id_str, keep=10)
-        history = list(messages_col.find({"owner_id": owner_id, "lead_id": lead_id_str}).sort("created_at", 1))
+    lead_id_str = str(lead["_id"])
+    messages_col.insert_one({
+        "owner_id": owner_id, "lead_id": lead_id_str, "direction": "in",
+        "channel": "widget", "text": message, "created_at": datetime.utcnow(),
+    })
+    history = list(messages_col.find(
+        {"owner_id": owner_id, "lead_id": lead_id_str, "channel": "widget"}
+    ).sort("created_at", -1).limit(10))
+    history.reverse()
 
     tasks = agent.get("tasks") or {}
     if owner.get("category") == "real_estate" and tasks.get("site_visit"):
@@ -5161,9 +5155,9 @@ def api_eva_webhook_widget_session_result():
 
     if lead_id and transcript:
         try:
-            lead = leads_col.find_one({"_id": ObjectId(lead_id)})
+            lead = leads_col.find_one({"_id": ObjectId(lead_id), "owner_id": owner_id})
             if lead:
-                lead_text = " ".join(t.get("text", "") for t in transcript if t.get("role") == "lead")
+                lead_text = " ".join(t.get("text", "") for t in transcript if t.get("role") in ("lead", "user"))
                 if lead_text:
                     old_status = lead.get("status", "warm")
                     new_status = classify_lead_temperature(lead, lead_text, [], old_status)
@@ -7480,6 +7474,30 @@ def api_lead_messages(lead_id):
     if not lead: return jsonify({"error": "Lead not found"}), 404
     msgs = list(messages_col.find({"owner_id": current_user_id(), "lead_id": lead_id}).sort("created_at", 1))
     return jsonify({"messages": [serialize_message(m) for m in msgs]})
+
+@app.route("/api/leads/<lead_id>/widget-chat", methods=["GET"])
+@login_required
+def api_lead_widget_chat(lead_id):
+    try: oid = ObjectId(lead_id)
+    except InvalidId: return jsonify({"error": "Invalid lead id"}), 400
+    if not leads_col.find_one(_scoped_lead_query(oid)):
+        return jsonify({"error": "Lead not found"}), 404
+
+    owner_id = current_user_id()
+    msgs = list(messages_col.find(
+        {"owner_id": owner_id, "lead_id": lead_id, "channel": "widget"}
+    ).sort("created_at", 1))
+    sessions = list(db["pravah-widget-sessions"].find(
+        {"owner_id": owner_id, "lead_id": lead_id}
+    ).sort("created_at", -1).limit(50))
+    return jsonify({
+        "messages": [serialize_message(m) for m in msgs],
+        "voice": [{
+            "created_at": _iso(s.get("created_at")),
+            "duration_secs": s.get("duration_secs", 0),
+            "transcript": s.get("transcript", []),
+        } for s in sessions],
+    })
 
 #for lead detailes page
 # ==================================================================
@@ -12047,16 +12065,12 @@ def trim_message_history(owner_id: str, lead_id: str, keep: int = 10):
     """Keeps only the most recent `keep` messages (both directions) for this
     lead's WhatsApp thread. Older messages are deleted so the AI context we
     send stays bounded to the last N and the inbox stays fast."""
+    base = {"owner_id": owner_id, "lead_id": lead_id, "channel": {"$ne": "widget"}}
     ids_to_keep = [
-        m["_id"] for m in messages_col.find(
-            {"owner_id": owner_id, "lead_id": lead_id}
-        ).sort("created_at", -1).limit(keep)
+        m["_id"] for m in messages_col.find(base).sort("created_at", -1).limit(keep)
     ]
     if ids_to_keep:
-        messages_col.delete_many({
-            "owner_id": owner_id, "lead_id": lead_id,
-            "_id": {"$nin": ids_to_keep},
-        })
+        messages_col.delete_many({**base, "_id": {"$nin": ids_to_keep}})
 
 def _extract_incoming_text(message_obj: dict) -> str:
     if not message_obj:

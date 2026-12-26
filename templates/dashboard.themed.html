@@ -1805,6 +1805,7 @@ body.nav-collapsed .sx-plan{display:none}
        <div class="ld-tab ld-needs-lead" data-tab="requirements" onclick="ldSwitchTab('requirements')">Requirements</div>
        <div class="ld-tab ld-needs-lead" data-tab="recordings" onclick="ldSwitchTab('recordings')">Call Recordings</div>
        <div class="ld-tab ld-needs-lead" data-tab="whatsapp" onclick="ldSwitchTab('whatsapp')">WhatsApp Chats</div>
+       <div class="ld-tab ld-needs-lead" data-tab="widget" onclick="ldSwitchTab('widget')">Web Widget</div>
        <div class="ld-tab ld-needs-lead" data-tab="email" onclick="ldSwitchTab('email')">Email</div>
        <div class="ld-tab ld-needs-lead" data-tab="followups" onclick="ldSwitchTab('followups')">Followups</div>
        <div class="ld-tab" data-tab="leads" onclick="ldSwitchTab('leads')">👥 Leads &amp; Filters</div>
@@ -1924,6 +1925,11 @@ body.nav-collapsed .sx-plan{display:none}
      </div>
 
      <!-- Email -->
+     <div class="ld-pane" id="ld-pane-widget">
+       <div class="ld-card"><h4>Widget text chat</h4><div id="ld-widget-chat"></div></div>
+       <div class="ld-card"><h4>Widget voice conversations</h4><div id="ld-widget-voice"></div></div>
+     </div>
+
      <div class="ld-pane" id="ld-pane-email">
        <div class="ld-card"><h4>Emails sent to this lead</h4><div id="ld-emails"></div></div>
      </div>
@@ -5164,7 +5170,7 @@ const Q_COLOR = {hot:'#16a34a', warm:'#eab308', cold:'#2563eb', pending:'#93a3c2
 const pct = (a, b) => b ? Math.round(a / b * 100) : 0;
 // Use <i data-ico="phone"></i> anywhere in static HTML instead of an emoji
 function hydrateIcons(root) { (root || document).querySelectorAll('[data-ico]').forEach(e => e.outerHTML = ico(e.dataset.ico)); }
-const LD_TAB_ICO = {overview:'grid', transcription:'doc', calls:'phone', requirements:'list', recordings:'mic', whatsapp:'msg', email:'mail', followups:'clock', leads:'users', update:'refresh',};
+const LD_TAB_ICO = {overview:'grid', transcription:'doc', calls:'phone', requirements:'list', recordings:'mic', whatsapp:'msg', email:'mail', followups:'clock', leads:'users', update:'refresh', widget:'globe',};
 function ldDecorateTabs() {
   document.querySelectorAll('#ld-tabs .ld-tab').forEach(t => {
     if (t.querySelector('.ico')) return;
@@ -11434,6 +11440,30 @@ function ldSwitchTab(tab) {
   if (tab === "leads") ldLoadLeadList();
   if (tab === "whatsapp") { const b = document.getElementById("ld-wa-thread"); if (b) b.scrollTop = b.scrollHeight; }
   if (tab === "update") upLoadActivity();
+  if (tab === "widget") ldLoadWidgetChat();
+}
+
+async function ldLoadWidgetChat() {
+  const id = ldLeadId;
+  ldSet("ld-widget-chat", ldEmpty("Loading..."));
+  ldSet("ld-widget-voice", "");
+  try {
+    const res = await fetch(`/api/leads/${id}/widget-chat`);
+    const d = await res.json();
+    if (!res.ok) throw new Error(d.error || "Could not load widget chat");
+    if (id !== ldLeadId) return;
+    const name = (ldData && ldData.lead.name) || "Visitor";
+
+    ldSet("ld-widget-chat", d.messages.length
+      ? `<div class="chat-thread" style="max-height:340px;">` + d.messages.map(m =>
+          `<div class="chat-bubble ${m.direction === "in" ? "in" : "out"}"><b style="font-size:10.5px;">${m.direction === "in" ? esc(name) : "AI"} · ${ldFmt(m.created_at)}</b><br>${esc(m.text)}</div>`
+        ).join("") + `</div>`
+      : ldEmpty("No widget text chat yet."));
+
+    ldSet("ld-widget-voice", d.voice.length
+      ? d.voice.map(v => `<div style="font-weight:700;margin:12px 0 6px;">${ldFmt(v.created_at)} · ${ldDur(v.duration_secs)}</div>` + ldTranscriptHtml(v, name)).join("")
+      : ldEmpty("No widget voice conversation yet."));
+  } catch (err) { ldSet("ld-widget-chat", ldEmpty(esc(err.message))); }
 }
 
 function ldTranscriptHtml(c, leadName) {
