@@ -12873,6 +12873,9 @@ def meta_send_payload(creds, payload):
     res = meta_call(creds, "POST", f"{pid}/messages", json=payload)
     if res.get("success"):
         res["message_id"] = ((res["data"].get("messages") or [{}])[0]).get("id", "")
+        log("META-SEND", f"accepted to={payload.get('to')} type={payload.get('type')} wamid={res['message_id']}")
+    else:
+        log("META-SEND", f"REJECTED to={payload.get('to')} pid={pid} error={res.get('error')}")
     return res
 
 
@@ -13098,11 +13101,14 @@ def _handle_meta_payload(owner_id, payload):
                             except Exception as _e:
                                 log("WA-FLOW", f"owner {owner_id}: run failed — {_e}")
                 for s in (v.get("statuses") or []):
+                    log("META-STATUS", f"to={s.get('recipient_id')} status={s.get('status')} wamid={s.get('id')}")
                     if s.get("status") == "failed":
                         errs = s.get("errors") or [{}]
+                        why = (f"code {errs[0].get('code')}: {errs[0].get('title') or errs[0].get('message') or ''} "
+                               f"{(errs[0].get('error_data') or {}).get('details', '')}")
+                        log("META-STATUS", f"FAILED to={s.get('recipient_id')} {why}")
                         log_webhook_event(owner_id, "meta", "inbound", "error",
-                                          note=f"Delivery failed to {s.get('recipient_id', '?')}: "
-                                               f"{errs[0].get('title') or errs[0].get('message') or ''}", payload=s)
+                                          note=f"Delivery failed to {s.get('recipient_id', '?')}: {why}", payload=s)
     except Exception as e:
         log("META-INBOUND", f"owner {owner_id}: {e}")
 
@@ -13744,6 +13750,36 @@ def api_meta_es_send_test():
     if not res.get("success"):
         return jsonify({"error": res.get("error", "Send failed")}), 400
     return jsonify({"sent": True, "message_id": res.get("message_id", "")})
+
+
+@app.route("/api/meta-es/diagnose", methods=["GET"])
+@login_required
+@owner_required
+def api_meta_es_diagnose():
+    """Read-only: asks Meta why this number can / cannot send."""
+    u = users_col.find_one({"_id": ObjectId(current_user_id())}) or {}
+    c = meta_es_creds(u)
+    if not c:
+        return jsonify({"error": "Connect WhatsApp with Embedded Signup first"}), 400
+    pid, waba = c.get("meta_phone_number_id", ""), c.get("meta_waba_id", "")
+
+    def ask(path, fields):
+        r = meta_call(c, "GET", path, params={"fields": fields})
+        return r.get("data") if r.get("success") else {"error": r.get("error")}
+
+    failures = webhook_logs_col.find(
+        {"owner_id": current_user_id(), "source": "meta", "status": "error"}
+    ).sort("created_at", -1).limit(10)
+
+    return jsonify({
+        "active_provider": _raw_wa_provider(u),
+        "coexistence": bool(c.get("coexistence")),
+        "phone": ask(pid, "display_phone_number,status,platform_type,code_verification_status,quality_rating"),
+        "on_business_app": ask(pid, "is_on_biz_app"),
+        "health": ask(pid, "health_status"),
+        "webhook_subscription": ask(f"{waba}/subscribed_apps", "whatsapp_business_api_data"),
+        "recent_failures": [f"{x['created_at']:%d-%m %H:%M} UTC | {x.get('note', '')}" for x in failures],
+    })
 
 
 # ==================================================================
