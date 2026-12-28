@@ -455,6 +455,11 @@ tbody tr:hover { background: var(--bg-hover); }
       Email Inbox
       <span class="nav-badge" id="ibNavBadge"></span>
     </div>
+    <div class="nav-item" data-section="mailusers">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
+      Mail Logins
+    </div>
+
       <div class="nav-item" data-section="agents">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="8" width="16" height="12" rx="3"/><path d="M12 8V4"/><circle cx="12" cy="3" r="1"/><circle cx="9" cy="14" r="1.2"/><circle cx="15" cy="14" r="1.2"/></svg>
       Agents
@@ -735,6 +740,14 @@ tbody tr:hover { background: var(--bg-hover); }
         </div>
       </div>
     </section>   
+
+        <!-- MAIL LOGINS -->
+    <section class="section" id="sec-mailusers">
+      <div class="card">
+        <div class="card-head"><h3>Mailbox logins</h3><button class="btn btn-ghost btn-sm" onclick="muCopyUrl()">Copy login link</button></div>
+        <div class="card-body" style="padding:0;overflow-x:auto;"><table><tbody id="muRows"><tr><td class="empty-state">Loading…</td></tr></tbody></table></div>
+      </div>
+    </section>
 
     <!-- AGENTS -->
     <section class="section" id="sec-agents">
@@ -1022,6 +1035,20 @@ tbody tr:hover { background: var(--bg-hover); }
   </div>
 </div>
 
+<div class="modal-overlay" id="muModal">
+  <div class="modal">
+    <div class="modal-head"><h3 id="muTitle">Mailbox login</h3><button class="modal-close" onclick="closeModal('muModal')">✕</button></div>
+    <div class="modal-body">
+      <div class="field"><label>Username</label><input id="muUser" autocomplete="off"></div>
+      <div class="field"><label>Password (min 8, leave blank to keep the current one)</label><input id="muPass" type="password" autocomplete="new-password"></div>
+    </div>
+    <div class="modal-foot">
+      <button class="btn btn-ghost" onclick="closeModal('muModal')">Cancel</button>
+      <button class="btn btn-primary" onclick="saveMailUser()">Save</button>
+    </div>
+  </div>
+</div>
+
 <div class="toast" id="toast"></div>
 
 <script>
@@ -1086,6 +1113,7 @@ function loadSection(name) {
   if (name === 'inbox') ibInit();
   if (name === 'features') loadFeatureMatrix();
   if (name === 'paylinks') loadPayLinks();
+    if (name === 'mailusers') loadMailUsers();
 }
 
 // ---------------- Overview ----------------
@@ -1754,6 +1782,52 @@ async function lkPayments(id) {
     loadPayLinks();   // refresh totals (in case a missed payment was just synced)
   } catch (e) { toast(e.message, true); }
 }
+
+
+// ---------------- Mailbox logins ----------------
+let muData = [], muLoginUrl = '', muMailbox = '';
+
+async function loadMailUsers() {
+  try {
+    const d = await api('/api/admin/mail-users');
+    muData = d.rows; muLoginUrl = d.login_url;
+    $('muRows').innerHTML = muData.map((r, i) => `<tr>
+      <td><b>${escapeHtml(r.label)}</b><br>${escapeHtml(r.mailbox)}</td>
+      <td>${r.username ? escapeHtml(r.username) : '—'}</td>
+      <td>${!r._id ? '<span class="badge b-gray">Not set</span>' : r.active ? '<span class="badge b-green">Active</span>' : '<span class="badge b-gray">Disabled</span>'}</td>
+      <td>${r.last_login ? new Date(r.last_login).toLocaleString() : 'Never logged in'}</td>
+      <td style="white-space:nowrap;text-align:right;">
+        <button class="btn btn-primary btn-sm" onclick="editMailUser(${i})">${r._id ? 'Edit' : 'Set login'}</button>
+        ${r._id ? `<button class="btn btn-ghost btn-sm" onclick="toggleMailUser(${i})">${r.active ? 'Disable' : 'Enable'}</button>
+        <button class="btn btn-danger btn-sm" onclick="deleteMailUser(${i})">Delete</button>` : ''}
+      </td></tr>`).join('') || '<tr><td class="empty-state">No mailboxes configured</td></tr>';
+  } catch (e) { toast(e.message, true); }
+}
+function editMailUser(i) {
+  muMailbox = muData[i].mailbox;
+  $('muTitle').textContent = muMailbox;
+  $('muUser').value = muData[i].username;
+  $('muPass').value = '';
+  openModal('muModal');
+}
+async function saveMailUser() {
+  try {
+    await api('/api/admin/mail-users', { method:'POST', body: JSON.stringify({ mailbox: muMailbox, username: $('muUser').value.trim(), password: $('muPass').value }) });
+    closeModal('muModal'); toast('Login saved'); loadMailUsers();
+  } catch (e) { toast(e.message, true); }
+}
+async function toggleMailUser(i) {
+  try {
+    await api('/api/admin/mail-users/' + muData[i]._id, { method:'PATCH', body: JSON.stringify({ active: !muData[i].active }) });
+    loadMailUsers();
+  } catch (e) { toast(e.message, true); }
+}
+async function deleteMailUser(i) {
+  if (!confirm('Delete the login for ' + muData[i].mailbox + '?')) return;
+  try { await api('/api/admin/mail-users/' + muData[i]._id, { method:'DELETE' }); loadMailUsers(); }
+  catch (e) { toast(e.message, true); }
+}
+function muCopyUrl() { lkCopyText(muLoginUrl); toast('Login link copied'); }
 
 // ---------------- Email inbox (Resend, multi-mailbox) ----------------
 const IB = { folder: 'inbox', box: 'all', accounts: [], items: [], cursor: '', hasMore: false, current: null,

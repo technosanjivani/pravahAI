@@ -11881,6 +11881,376 @@ def api_admin_inbox_send():
         return jsonify({"error": err}), (400 if code == 502 else code)
     return jsonify({"success": True, "id": (body or {}).get("id", "")})
 
+
+# ==================================================================
+# MAILBOX LOGINS: one username + password per official mailbox.
+# That user opens /mail and can see / send ONLY that mailbox.
+# ==================================================================
+mail_users_col = db["pravah-mail-users"]
+mail_state_col = db["pravah-mail-state"]      # read / unread, separate from the admin's
+try:
+    mail_users_col.create_index("username", unique=True)
+    mail_users_col.create_index("mailbox", unique=True)
+    mail_state_col.create_index([("mailbox", 1), ("email_id", 1)], unique=True)
+except Exception:
+    pass
+
+MAIL_USERNAME_RE = re.compile(r"^[a-z0-9_.@\-]{3,60}$")
+MAIL_API_LIMIT = os.getenv("RATELIMIT_MAILBOX", "900 per hour")
+
+
+def _mail_key():
+    return session.get("mail_uid") or get_remote_address()
+
+
+def _mail_current():
+    uid = session.get("mail_uid") or ""
+    if not ObjectId.is_valid(uid):
+        return None
+    u = mail_users_col.find_one({"_id": ObjectId(uid)})
+    if (not u or not u.get("active", True) or u.get("ver") != session.get("mail_ver")
+            or u.get("mailbox") not in INBOX_EMAILS):
+        return None
+    return u
+
+
+def mail_required(view):
+    """Mailbox-user session only. It never sets user_id, so it opens nothing else in the app."""
+    @wraps(view)
+    def wrapped(*args, **kwargs):
+        u = _mail_current()
+        if not u:
+            session.pop("mail_uid", None)
+            session.pop("mail_ver", None)
+            return jsonify({"error": "Please log in"}), 401
+        return view(*args, mu=u, **kwargs)
+    return wrapped
+
+
+def _mail_call(method, path, **kw):
+    body, err, code = _ib_call(method, path, **kw)
+    if code == 429:                      # several users at once can hit Resend's rate limit
+        time.sleep(1.1)
+        body, err, code = _ib_call(method, path, **kw)
+    return body, err, code
+
+
+def _mail_fetch_owned(folder, email_id, box):
+    """Returns the email only if it belongs to this mailbox."""
+    if folder not in ("inbox", "sent") or not _IB_ID_RE.match(email_id):
+        return None, "Invalid request", 400
+    body, err, code = _mail_call("GET", _ib_base(folder) + email_id)
+    if err:
+        return None, err, code
+    if not _ib_belongs(body, folder, box):
+        return None, "Email not found", 404
+    return body, "", 200
+
+
+# ---------------- admin: manage mailbox logins ----------------
+@app.route("/api/admin/mail-users", methods=["GET"])
+@login_required
+@admin_required
+def api_admin_mail_users():
+    users = {u["mailbox"]: u for u in mail_users_col.find({})}
+    rows = []
+    for a in INBOX_ACCOUNTS:
+        u = users.get(a["email"])
+        rows.append({
+            "mailbox": a["email"], "label": a["label"],
+            "_id": str(u["_id"]) if u else "",
+            "username": u.get("username", "") if u else "",
+            "active": bool(u.get("active", True)) if u else False,
+            "last_login": _iso_z(u.get("last_login")) if u else None,
+        })
+    return jsonify({"rows": rows, "login_url": public_https_url("/mail")})
+
+
+@app.route("/api/admin/mail-users", methods=["POST"])
+@login_required
+@admin_required
+def api_admin_save_mail_user():
+    data = request.get_json(silent=True) or {}
+    mailbox = (data.get("mailbox") or "").strip().lower()
+    username = (data.get("username") or "").strip().lower()
+    password = data.get("password") or ""
+    if mailbox not in INBOX_EMAILS:
+        return jsonify({"error": "Unknown mailbox"}), 400
+    if not MAIL_USERNAME_RE.match(username):
+        return jsonify({"error": "Username: 3-60 characters (letters, numbers, . _ - @)"}), 400
+    existing = mail_users_col.find_one({"mailbox": mailbox})
+    if (password or not existing) and len(password) < 8:
+        return jsonify({"error": "Password must be at least 8 characters"}), 400
+    if mail_users_col.find_one({"username": username, "mailbox": {"$ne": mailbox}}):
+        return jsonify({"error": "That username is already used for another mailbox"}), 400
+
+    update = {"username": username, "updated_at": datetime.utcnow()}
+    if password:
+        update["password"] = generate_password_hash(password)
+    if existing:
+        op = {"$set": update}
+        if password or username != existing.get("username"):
+            op["$inc"] = {"ver": 1}          # logs out anyone using the old details
+        mail_users_col.update_one({"_id": existing["_id"]}, op)
+    else:
+        mail_users_col.insert_one({**update, "mailbox": mailbox, "active": True, "ver": 1,
+                                   "created_at": datetime.utcnow(), "last_login": None})
+    return jsonify({"saved": True})
+
+
+@app.route("/api/admin/mail-users/<mail_user_id>", methods=["PATCH", "DELETE"])
+@login_required
+@admin_required
+def api_admin_edit_mail_user(mail_user_id):
+    if not ObjectId.is_valid(mail_user_id):
+        return jsonify({"error": "Invalid id"}), 400
+    q = {"_id": ObjectId(mail_user_id)}
+    if request.method == "DELETE":
+        found = mail_users_col.delete_one(q).deleted_count
+    else:
+        active = bool((request.get_json(silent=True) or {}).get("active"))
+        found = mail_users_col.update_one(q, {"$set": {"active": active}, "$inc": {"ver": 1}}).matched_count
+    if not found:
+        return jsonify({"error": "Login not found"}), 404
+    return jsonify({"ok": True})
+
+
+# ---------------- mailbox user: page + login ----------------
+@app.route("/mail", methods=["GET"])
+def mail_inbox_page():
+    return render_template("mail_inbox.html")
+
+
+@app.route("/api/mail/login", methods=["POST"])
+@limiter.limit(os.getenv("RATELIMIT_MAIL_LOGIN", "10 per minute; 60 per hour"))
+def api_mail_login():
+    data = request.get_json(silent=True) or {}
+    username = str(data.get("username") or "").strip().lower()
+    password = str(data.get("password") or "")
+    u = mail_users_col.find_one({"username": username})
+    if (not u or not u.get("active", True) or u.get("mailbox") not in INBOX_EMAILS
+            or not check_password_hash(u["password"], password)):
+        return jsonify({"error": "Invalid username or password"}), 401
+    session["mail_uid"] = str(u["_id"])
+    session["mail_ver"] = u.get("ver")
+    mail_users_col.update_one({"_id": u["_id"]}, {"$set": {"last_login": datetime.utcnow()}})
+    return jsonify({"ok": True})
+
+
+@app.route("/api/mail/logout", methods=["POST"])
+def api_mail_logout():
+    session.pop("mail_uid", None)
+    session.pop("mail_ver", None)
+    return jsonify({"ok": True})
+
+
+@app.route("/api/mail/me", methods=["GET"])
+@limiter.limit(MAIL_API_LIMIT, key_func=_mail_key)
+@mail_required
+def api_mail_me(mu):
+    acc = next(a for a in INBOX_ACCOUNTS if a["email"] == mu["mailbox"])
+    return jsonify({"email": acc["email"], "label": acc["label"], "username": mu["username"]})
+
+
+# ---------------- mailbox user: mail ----------------
+@app.route("/api/mail/list", methods=["GET"])
+@limiter.limit(MAIL_API_LIMIT, key_func=_mail_key)
+@mail_required
+def api_mail_list(mu):
+    box = mu["mailbox"]
+    folder = request.args.get("folder", "inbox")
+    if folder not in ("inbox", "sent"):
+        return jsonify({"error": "folder must be inbox or sent"}), 400
+    cursor = (request.args.get("after") or "").strip()
+    if cursor and not _IB_ID_RE.match(cursor):
+        return jsonify({"error": "Invalid cursor"}), 400
+
+    path = "/emails/receiving" if folder == "inbox" else "/emails"
+    items, has_more, limit = [], False, 25
+    for _ in range(4):
+        params = {"limit": 100}
+        if cursor:
+            params["after"] = cursor
+        body, err, code = _mail_call("GET", path, params=params)
+        if err:
+            return jsonify({"error": err}), code
+        raw = body.get("data") or []
+        upstream_more = bool(body.get("has_more"))
+        for idx, e in enumerate(raw):
+            cursor = e.get("id") or cursor
+            if _ib_belongs(e, folder, box):
+                items.append(e)
+                if len(items) >= limit:
+                    has_more = upstream_more or idx < len(raw) - 1
+                    break
+        if len(items) >= limit:
+            break
+        has_more = upstream_more
+        if not upstream_more or not raw:
+            break
+        time.sleep(0.5)
+
+    ids = [e.get("id") for e in items if e.get("id")]
+    read_ids = {d["email_id"] for d in mail_state_col.find(
+        {"mailbox": box, "email_id": {"$in": ids}, "read": True})}
+    return jsonify({
+        "items": [{
+            "id": e.get("id", ""),
+            "from": e.get("from") or "",
+            "to": _ib_addr_list(e.get("to")),
+            "subject": e.get("subject") or "(no subject)",
+            "created_at": _ib_iso(e.get("created_at")),
+            "has_attachments": bool(e.get("attachments")),
+            "read": folder == "sent" or e.get("id") in read_ids,
+        } for e in items],
+        "has_more": has_more,
+        "next_cursor": cursor if has_more else "",
+    })
+
+
+@app.route("/api/mail/unread-count", methods=["GET"])
+@limiter.limit(MAIL_API_LIMIT, key_func=_mail_key)
+@mail_required
+def api_mail_unread_count(mu):
+    box = mu["mailbox"]
+    body, err, code = _mail_call("GET", "/emails/receiving", params={"limit": 100})
+    if err:
+        return jsonify({"error": err}), code
+    ids = [e["id"] for e in (body.get("data") or []) if e.get("id") and _ib_belongs(e, "inbox", box)]
+    read = mail_state_col.count_documents({"mailbox": box, "email_id": {"$in": ids}, "read": True})
+    return jsonify({"count": max(0, len(ids) - read)})
+
+
+@app.route("/api/mail/message/<folder>/<email_id>", methods=["GET"])
+@limiter.limit(MAIL_API_LIMIT, key_func=_mail_key)
+@mail_required
+def api_mail_message(folder, email_id, mu):
+    body, err, code = _mail_fetch_owned(folder, email_id, mu["mailbox"])
+    if err:
+        return jsonify({"error": err}), code
+    atts = body.get("attachments") or []
+    if folder == "sent":
+        ab, _e, _c = _mail_call("GET", f"{_ib_base(folder)}{email_id}/attachments")
+        atts = (ab or {}).get("data") or []
+    else:
+        mail_state_col.update_one({"mailbox": mu["mailbox"], "email_id": email_id},
+                                  {"$set": {"read": True}}, upsert=True)
+    return jsonify({
+        "id": email_id, "folder": folder,
+        "from": body.get("from") or "",
+        "to": _ib_addr_list(body.get("to")), "cc": _ib_addr_list(body.get("cc")),
+        "reply_to": _ib_addr_list(body.get("reply_to")),
+        "subject": body.get("subject") or "(no subject)",
+        "html": body.get("html") or "", "text": body.get("text") or "",
+        "created_at": _ib_iso(body.get("created_at")),
+        "message_id": body.get("message_id") or "",
+        "attachments": [{
+            "id": a.get("id", ""), "filename": a.get("filename") or "attachment",
+            "size": a.get("size") or 0,
+            "inline": (a.get("content_disposition") or "") == "inline",
+        } for a in atts],
+    })
+
+
+@app.route("/api/mail/read", methods=["POST"])
+@limiter.limit(MAIL_API_LIMIT, key_func=_mail_key)
+@mail_required
+def api_mail_mark_read(mu):
+    data = request.get_json(silent=True) or {}
+    eid = str(data.get("id") or "")
+    if not _IB_ID_RE.match(eid):
+        return jsonify({"error": "Invalid id"}), 400
+    mail_state_col.update_one({"mailbox": mu["mailbox"], "email_id": eid},
+                              {"$set": {"read": bool(data.get("read", True))}}, upsert=True)
+    return jsonify({"ok": True})
+
+
+@app.route("/api/mail/attachment/<folder>/<email_id>/<att_id>", methods=["GET"])
+@limiter.limit(MAIL_API_LIMIT, key_func=_mail_key)
+@mail_required
+def api_mail_attachment(folder, email_id, att_id, mu):
+    if not _IB_ID_RE.match(att_id):
+        return jsonify({"error": "Invalid request"}), 400
+    _body, err, code = _mail_fetch_owned(folder, email_id, mu["mailbox"])
+    if err:
+        return jsonify({"error": err}), code
+    body, err, code = _mail_call("GET", f"{_ib_base(folder)}{email_id}/attachments/{att_id}")
+    if err:
+        return jsonify({"error": err}), code
+    url = body.get("download_url") or ""
+    if not url.startswith("https://"):
+        return jsonify({"error": "Attachment is not available"}), 404
+    try:
+        r = requests.get(url, timeout=90)
+        r.raise_for_status()
+    except Exception as e:
+        return jsonify({"error": f"Could not download attachment: {e}"}), 502
+    fname = re.sub(r"[^\w.\- ]", "_", body.get("filename") or "attachment")
+    return Response(
+        r.content, mimetype=body.get("content_type") or "application/octet-stream",
+        headers={"Content-Disposition": f'attachment; filename="{fname}"'},
+    )
+
+
+@app.route("/api/mail/send", methods=["POST"])
+@limiter.limit(os.getenv("RATELIMIT_MAIL_SEND", "60 per hour"), key_func=_mail_key)
+@mail_required
+def api_mail_send(mu):
+    """multipart/form-data: to, cc, bcc, subject, html, text, in_reply_to, files[]
+    'From' is always the logged-in mailbox; the browser cannot change it."""
+    if not RESEND_API_KEY:
+        return jsonify({"error": "Email is not configured on the server"}), 500
+    acc = next(a for a in INBOX_ACCOUNTS if a["email"] == mu["mailbox"])
+
+    to  = _ib_split(request.form.get("to"))
+    cc  = _ib_split(request.form.get("cc"))
+    bcc = _ib_split(request.form.get("bcc"))
+    if not to:
+        return jsonify({"error": "Add at least one recipient"}), 400
+    for a in to + cc + bcc:
+        if not _IB_EMAIL_RE.match(a):
+            return jsonify({"error": f"'{a}' is not a valid email address"}), 400
+
+    subject = (request.form.get("subject") or "").strip()[:300] or "(no subject)"
+    html = request.form.get("html") or ""
+    text = (request.form.get("text") or "").strip() or re.sub(r"<[^>]+>", " ", html).strip()
+
+    attachments, total = [], 0
+    for f in request.files.getlist("files"):
+        data = f.read()
+        if not data:
+            continue
+        total += len(data)
+        if total > INBOX_MAX_ATTACH_BYTES:
+            return jsonify({"error": "Attachments are too large (max 28 MB in total)"}), 400
+        attachments.append({
+            "filename": os.path.basename(f.filename or "file"),
+            "content": base64.b64encode(data).decode(),
+            "content_type": f.mimetype or "application/octet-stream",
+        })
+    if not text and not attachments:
+        return jsonify({"error": "Write a message first"}), 400
+
+    payload = {
+        "from": f"{acc['from_name']} <{acc['email']}>", "to": to, "subject": subject,
+        "html": f'<div style="font-family:Arial,Helvetica,sans-serif;font-size:14px;color:#222;">{html}</div>',
+        "text": text or " ", "reply_to": acc["email"],
+    }
+    if cc:  payload["cc"] = cc
+    if bcc: payload["bcc"] = bcc
+    if attachments:
+        payload["attachments"] = attachments
+    in_reply_to = (request.form.get("in_reply_to") or "").strip()
+    if in_reply_to:
+        if not in_reply_to.startswith("<"):
+            in_reply_to = f"<{in_reply_to}>"
+        payload["headers"] = {"In-Reply-To": in_reply_to, "References": in_reply_to}
+
+    body, err, code = _mail_call("POST", "/emails", json=payload)
+    if err:
+        return jsonify({"error": err}), (400 if code == 502 else code)
+    return jsonify({"success": True, "id": (body or {}).get("id", "")})
+
 # ---------------- Eva agents / campaigns / stats (read-only, cross-account) ----------------
 
 @app.route("/api/admin/eva/agents", methods=["GET"])

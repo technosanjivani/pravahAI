@@ -1,0 +1,362 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>PravaahAI · Mail</title>
+<style>
+:root{--bg:#eef3fb;--card:#fff;--hover:#e9f1fc;--border:rgba(29,78,216,.12);--a1:#2563eb;--a2:#1e3a8a;--h:#0b1e3d;--b:#5c6b8a;--dim:#93a3c2;--red:#dc2626;--grad:linear-gradient(135deg,#38bdf8,#2563eb 55%,#1e3a8a);}
+*{box-sizing:border-box;margin:0;padding:0;}
+body{font-family:Inter,'Segoe UI',system-ui,sans-serif;background:var(--bg);color:var(--h);min-height:100vh;}
+button,input{font-family:inherit;} button{cursor:pointer;}
+.card{background:var(--card);border:1px solid var(--border);border-radius:14px;box-shadow:0 2px 8px rgba(11,30,61,.06);}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:9px 16px;border-radius:9px;font-size:13px;font-weight:700;border:1px solid var(--border);background:var(--bg);color:var(--h);}
+.btn:hover{background:var(--hover);}
+.btn-primary{background:var(--grad);color:#fff;border:none;}
+.btn-primary:hover{background:var(--grad);filter:brightness(1.06);}
+.btn:disabled{opacity:.6;}
+.sub{font-size:12px;color:var(--dim);font-weight:600;}
+
+#loginView{min-height:100vh;display:none;align-items:center;justify-content:center;padding:16px;}
+#loginView form{width:360px;max-width:100%;padding:28px;display:flex;flex-direction:column;gap:12px;}
+#loginView input{padding:11px 12px;border:1px solid var(--border);border-radius:9px;background:var(--bg);outline:none;font-size:14px;}
+#loginErr{color:var(--red);font-size:12.5px;font-weight:600;min-height:16px;}
+
+#appView{display:none;padding:16px;}
+.top{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 18px;margin-bottom:16px;flex-wrap:wrap;}
+.wrap{display:grid;grid-template-columns:200px 1fr;gap:16px;align-items:start;}
+.side{display:flex;flex-direction:column;gap:4px;}
+.folder{display:flex;justify-content:space-between;padding:10px 14px;border-radius:999px;font-size:13px;font-weight:700;color:var(--b);cursor:pointer;}
+.folder:hover{background:var(--hover);}
+.folder.active{background:#dbeafe;color:var(--a1);}
+.badge{background:var(--a1);color:#fff;font-size:11px;padding:1px 8px;border-radius:99px;display:none;}
+.bar{display:flex;gap:10px;align-items:center;padding:12px 14px;border-bottom:1px solid var(--border);flex-wrap:wrap;}
+.bar input{flex:1;min-width:140px;padding:8px 14px;border:1px solid var(--border);border-radius:999px;background:var(--bg);outline:none;}
+.list{max-height:calc(100vh - 230px);overflow-y:auto;}
+.row{display:grid;grid-template-columns:200px 1fr auto;gap:14px;padding:12px 16px;border-bottom:1px solid var(--border);cursor:pointer;background:var(--bg);font-size:13px;color:var(--b);}
+.row:hover{background:var(--hover);}
+.row.unread{background:#fff;color:var(--h);font-weight:800;}
+.row div{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.empty{text-align:center;padding:40px 16px;color:var(--dim);font-size:13px;font-weight:600;}
+.more{padding:12px;text-align:center;}
+.read{padding:20px 22px;}
+.subject{font-size:20px;font-weight:800;margin-bottom:12px;word-break:break-word;}
+iframe{width:100%;border:none;min-height:260px;margin-top:16px;background:#fff;}
+.atts{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px;}
+.atts a{padding:7px 12px;border:1px solid var(--border);border-radius:10px;font-size:12px;font-weight:700;color:var(--h);text-decoration:none;background:var(--bg);}
+
+.cw{position:fixed;right:24px;bottom:0;width:580px;max-width:100vw;max-height:88vh;background:#fff;border:1px solid var(--border);border-radius:14px 14px 0 0;box-shadow:0 12px 40px rgba(11,30,61,.28);display:none;flex-direction:column;z-index:50;}
+.cw.open{display:flex;}
+.cw-head{background:var(--a2);color:#fff;padding:10px 14px;border-radius:14px 14px 0 0;display:flex;justify-content:space-between;font-size:13px;font-weight:700;}
+.cw-head button{background:none;border:none;color:#fff;font-size:15px;padding:0 6px;}
+.cw.min > :not(.cw-head){display:none;}
+.cw-row{display:flex;gap:8px;align-items:center;padding:0 14px;border-bottom:1px solid var(--border);}
+.cw-row label{font-size:12.5px;color:var(--dim);font-weight:700;min-width:34px;}
+.cw-row input{flex:1;min-width:0;border:none;outline:none;padding:10px 0;font-size:13px;}
+.cw-editor{flex:1;min-height:180px;max-height:40vh;overflow-y:auto;padding:14px;font-size:14px;outline:none;line-height:1.5;}
+.cw-files{display:flex;flex-wrap:wrap;gap:6px;padding:0 14px;}
+.cw-files span{background:var(--bg);border-radius:99px;padding:4px 10px;margin:4px 0;font-size:12px;font-weight:700;}
+.cw-files b{cursor:pointer;margin-left:6px;}
+.cw-foot{display:flex;gap:6px;align-items:center;padding:10px 14px;border-top:1px solid var(--border);flex-wrap:wrap;}
+.toast{position:fixed;left:24px;bottom:24px;background:var(--h);color:#fff;padding:11px 16px;border-radius:9px;font-size:13px;font-weight:600;display:none;z-index:99;}
+@media (max-width:800px){.wrap{grid-template-columns:1fr;}.row{grid-template-columns:110px 1fr auto;}.list{max-height:none;}.cw{right:0;width:100vw;}}
+</style>
+</head>
+<body>
+
+<div id="loginView">
+  <form class="card" id="loginForm">
+    <h2>PravaahAI Mail</h2>
+    <p class="sub">Log in to your official mailbox</p>
+    <input id="lg_user" placeholder="Username" autocomplete="username" required>
+    <input id="lg_pass" type="password" placeholder="Password" autocomplete="current-password" required>
+    <div id="loginErr"></div>
+    <button class="btn btn-primary" id="lg_btn">Log in</button>
+  </form>
+</div>
+
+<div id="appView">
+  <div class="card top">
+    <div><div style="font-weight:800;" id="meLabel"></div><div class="sub" id="meEmail"></div></div>
+    <button class="btn" onclick="logout()">Log out</button>
+  </div>
+  <div class="wrap">
+    <aside class="side">
+      <button class="btn btn-primary" onclick="compose()" style="margin-bottom:8px;">✏️ Compose</button>
+      <div class="folder active" id="f_inbox" onclick="setFolder('inbox')"><span>📥 Inbox</span><span class="badge" id="unread"></span></div>
+      <div class="folder" id="f_sent" onclick="setFolder('sent')"><span>📤 Sent</span></div>
+    </aside>
+    <main class="card">
+      <div id="listView">
+        <div class="bar">
+          <input id="search" placeholder="Search loaded emails…" oninput="render()">
+          <button class="btn" onclick="load(true);refreshUnread()">⟳ Refresh</button>
+        </div>
+        <div class="list" id="list"></div>
+        <div class="more" id="more"></div>
+      </div>
+      <div id="readView" style="display:none;">
+        <div class="bar">
+          <button class="btn" onclick="showList()">← Back</button>
+          <button class="btn" onclick="reply(false)">↩ Reply</button>
+          <button class="btn" onclick="reply(true)">↩↩ Reply all</button>
+          <button class="btn" onclick="forwardMail()">➡ Forward</button>
+          <button class="btn" id="unreadBtn" onclick="markUnread()">✉ Mark unread</button>
+        </div>
+        <div class="read">
+          <div class="subject" id="r_subject"></div>
+          <div style="font-weight:800;" id="r_from"></div>
+          <div class="sub" id="r_to"></div>
+          <div class="sub" id="r_date"></div>
+          <iframe id="frame" sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox"></iframe>
+          <div class="atts" id="r_atts"></div>
+        </div>
+      </div>
+    </main>
+  </div>
+</div>
+
+<div class="cw" id="cw">
+  <div class="cw-head">
+    <span id="cw_title">New message</span>
+    <span><button onclick="$('cw').classList.toggle('min')">—</button><button onclick="closeCompose(false)">✕</button></span>
+  </div>
+  <div class="cw-row"><label>From</label><input id="cw_from" readonly></div>
+  <div class="cw-row"><label>To</label><input id="cw_to" placeholder="name@example.com"></div>
+  <div class="cw-row"><label>Cc</label><input id="cw_cc"></div>
+  <div class="cw-row"><label>Bcc</label><input id="cw_bcc"></div>
+  <div class="cw-row"><input id="cw_subject" placeholder="Subject"></div>
+  <div class="cw-editor" id="cw_editor" contenteditable="true"></div>
+  <div class="cw-files" id="cw_files"></div>
+  <div class="cw-foot">
+    <button class="btn btn-primary" id="cw_send" onclick="sendMail()">Send</button>
+    <button class="btn" onmousedown="event.preventDefault()" onclick="document.execCommand('bold')"><b>B</b></button>
+    <button class="btn" onmousedown="event.preventDefault()" onclick="document.execCommand('italic')"><i>I</i></button>
+    <button class="btn" onmousedown="event.preventDefault()" onclick="document.execCommand('underline')"><u>U</u></button>
+    <button class="btn" onclick="$('cw_input').click()">📎 Attach</button>
+    <input type="file" id="cw_input" multiple hidden>
+  </div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+const $ = id => document.getElementById(id);
+const S = { me:null, folder:'inbox', items:[], cursor:'', hasMore:false, current:null, seq:0, unread:0 };
+const C = { files:[], inReplyTo:'' };
+
+const esc = s => String(s || '').replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
+const nameOf = s => { const m = (s || '').match(/^"?([^"<]*?)"?\s*<([^>]+)>$/); return m ? (m[1] || m[2]).trim() : (s || ''); };
+const emailOf = s => { const m = (s || '').match(/<([^>]+)>/); return (m ? m[1] : (s || '')).trim(); };
+const fmtDate = iso => iso ? new Date(iso).toLocaleString([], { day:'numeric', month:'short', year:'numeric', hour:'numeric', minute:'2-digit' }) : '';
+
+function toast(msg) {
+  $('toast').textContent = msg; $('toast').style.display = 'block';
+  setTimeout(() => $('toast').style.display = 'none', 3000);
+}
+
+async function api(url, opts = {}) {
+  if (opts.body && !(opts.body instanceof FormData)) {
+    opts.body = JSON.stringify(opts.body);
+    opts.headers = { 'Content-Type': 'application/json' };
+  }
+  const res = await fetch(url, opts);
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    if (res.status === 401 && url !== '/api/mail/login') showLogin();
+    throw new Error(data.error || (res.status === 429 ? 'Too many requests, please wait a moment' : 'Request failed'));
+  }
+  return data;
+}
+
+/* ---------- login ---------- */
+function showLogin() {
+  S.me = null;
+  $('appView').style.display = 'none';
+  $('cw').classList.remove('open');
+  $('loginView').style.display = 'flex';
+}
+async function boot() {
+  try { S.me = await api('/api/mail/me'); }
+  catch (e) { showLogin(); return; }
+  $('loginView').style.display = 'none';
+  $('appView').style.display = 'block';
+  $('meLabel').textContent = S.me.label;
+  $('meEmail').textContent = S.me.email;
+  setFolder('inbox');
+  refreshUnread();
+}
+$('loginForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  $('loginErr').textContent = ''; $('lg_btn').disabled = true;
+  try {
+    await api('/api/mail/login', { method:'POST', body:{ username:$('lg_user').value.trim(), password:$('lg_pass').value } });
+    $('lg_pass').value = '';
+    await boot();
+  } catch (err) { $('loginErr').textContent = err.message; }
+  $('lg_btn').disabled = false;
+});
+async function logout() {
+  try { await api('/api/mail/logout', { method:'POST' }); } catch (e) {}
+  location.reload();
+}
+
+/* ---------- list ---------- */
+function setUnread(n) {
+  S.unread = Math.max(0, n);
+  $('unread').textContent = S.unread;
+  $('unread').style.display = S.unread ? 'inline-block' : 'none';
+}
+async function refreshUnread() {
+  if (!S.me) return;
+  try { setUnread((await api('/api/mail/unread-count')).count); } catch (e) {}
+}
+function setFolder(f) {
+  S.folder = f;
+  $('f_inbox').classList.toggle('active', f === 'inbox');
+  $('f_sent').classList.toggle('active', f === 'sent');
+  $('search').value = '';
+  showList();
+  load(true);
+}
+function showList() { $('listView').style.display = 'block'; $('readView').style.display = 'none'; render(); }
+
+async function load(reset) {
+  const my = ++S.seq;
+  if (reset) { S.items = []; S.cursor = ''; S.hasMore = false; $('list').innerHTML = '<div class="empty">Loading…</div>'; $('more').innerHTML = ''; }
+  try {
+    const p = new URLSearchParams({ folder:S.folder });
+    if (!reset && S.cursor) p.set('after', S.cursor);
+    const d = await api('/api/mail/list?' + p);
+    if (my !== S.seq) return;
+    S.items = S.items.concat(d.items);
+    S.cursor = d.next_cursor; S.hasMore = d.has_more;
+    render();
+  } catch (e) {
+    if (my !== S.seq) return;
+    if (reset) $('list').innerHTML = `<div class="empty">${esc(e.message)}</div>`; else toast(e.message);
+  }
+}
+function render() {
+  const q = $('search').value.trim().toLowerCase();
+  const rows = S.items.filter(m => !q || [m.subject, m.from, ...m.to].join(' ').toLowerCase().includes(q));
+  $('list').innerHTML = rows.length ? rows.map(m => `
+    <div class="row ${m.read ? '' : 'unread'}" data-id="${esc(m.id)}">
+      <div>${esc(S.folder === 'sent' ? 'To: ' + m.to.map(nameOf).join(', ') : nameOf(m.from))}</div>
+      <div>${esc(m.subject)}</div>
+      <div>${m.has_attachments ? '📎 ' : ''}${esc(fmtDate(m.created_at))}</div>
+    </div>`).join('') : '<div class="empty">No emails here</div>';
+  $('more').innerHTML = S.hasMore ? '<button class="btn" onclick="load(false)">Load older emails</button>' : '';
+}
+$('list').addEventListener('click', e => { const r = e.target.closest('.row'); if (r) openMail(r.dataset.id); });
+
+/* ---------- read ---------- */
+async function openMail(id) {
+  try {
+    const m = await api(`/api/mail/message/${S.folder}/${id}`);
+    S.current = m;
+    const it = S.items.find(x => x.id === id);
+    if (it && !it.read) { it.read = true; setUnread(S.unread - 1); }
+    $('listView').style.display = 'none'; $('readView').style.display = 'block';
+    $('r_subject').textContent = m.subject;
+    $('r_from').textContent = m.from;
+    $('r_to').textContent = 'to ' + m.to.join(', ') + (m.cc.length ? ' · cc ' + m.cc.join(', ') : '');
+    $('r_date').textContent = fmtDate(m.created_at);
+    $('unreadBtn').style.display = m.folder === 'inbox' ? '' : 'none';
+    const frame = $('frame');
+    const body = m.html || '<pre style="white-space:pre-wrap;font-family:inherit">' + esc(m.text || '(empty message)') + '</pre>';
+    frame.style.height = '260px';
+    frame.onload = () => { try { frame.style.height = (frame.contentDocument.documentElement.scrollHeight + 24) + 'px'; } catch (e) {} };
+    frame.srcdoc = '<base target="_blank"><style>body{font-family:Arial,sans-serif;font-size:14px;color:#222;margin:0;word-wrap:break-word}img{max-width:100%;height:auto}</style>' + body;
+    $('r_atts').innerHTML = m.attachments.filter(a => !a.inline).map(a =>
+      `<a href="/api/mail/attachment/${m.folder}/${encodeURIComponent(m.id)}/${encodeURIComponent(a.id)}" target="_blank">📎 ${esc(a.filename)}</a>`).join('');
+  } catch (e) { toast(e.message); }
+}
+async function markUnread() {
+  try {
+    await api('/api/mail/read', { method:'POST', body:{ id:S.current.id, read:false } });
+    const it = S.items.find(x => x.id === S.current.id);
+    if (it) it.read = false;
+    setUnread(S.unread + 1);
+    showList();
+  } catch (e) { toast(e.message); }
+}
+
+/* ---------- reply / forward ---------- */
+function plainText(m) {
+  if (m.text) return m.text;
+  try { return $('frame').contentDocument.body.innerText || ''; } catch (e) { return ''; }
+}
+function quote(m, head) {
+  return `<br><br><div>${head}</div><blockquote style="margin:6px 0 0 4px;padding-left:10px;border-left:2px solid #c7d2e5;">${esc(plainText(m)).replace(/\n/g, '<br>')}</blockquote>`;
+}
+function reply(all) {
+  const m = S.current; if (!m) return;
+  const mine = S.me.email.toLowerCase();
+  const to = m.folder === 'sent' ? m.to.map(emailOf) : [emailOf(m.reply_to[0] || m.from)];
+  const cc = all ? [...m.to, ...m.cc].map(emailOf).filter(e => e && e.toLowerCase() !== mine && !to.includes(e)) : [];
+  compose({
+    to:to.join(', '), cc:cc.join(', '),
+    subject:/^re:/i.test(m.subject) ? m.subject : 'Re: ' + m.subject,
+    html:quote(m, `On ${esc(fmtDate(m.created_at))}, ${esc(m.from)} wrote:`), inReplyTo:m.message_id,
+  });
+}
+function forwardMail() {
+  const m = S.current; if (!m) return;
+  compose({
+    subject:/^fwd?:/i.test(m.subject) ? m.subject : 'Fwd: ' + m.subject,
+    html:quote(m, `---------- Forwarded message ----------<br>From: ${esc(m.from)}<br>Subject: ${esc(m.subject)}`),
+  });
+}
+
+/* ---------- compose ---------- */
+function compose(o = {}) {
+  if ($('cw').classList.contains('open') && draftDirty() && !confirm('Discard the current draft?')) return;
+  C.files = []; C.inReplyTo = o.inReplyTo || '';
+  $('cw_from').value = S.me.email;
+  $('cw_to').value = o.to || '';
+  $('cw_cc').value = o.cc || '';
+  $('cw_bcc').value = '';
+  $('cw_subject').value = o.subject || '';
+  $('cw_editor').innerHTML = o.html || '';
+  $('cw_title').textContent = o.subject || 'New message';
+  renderFiles();
+  $('cw').classList.add('open'); $('cw').classList.remove('min');
+  (o.to ? $('cw_editor') : $('cw_to')).focus();
+}
+function draftDirty() { return $('cw_to').value.trim() || $('cw_editor').innerText.trim() || C.files.length; }
+function closeCompose(force) {
+  if (!force && draftDirty() && !confirm('Discard this draft?')) return;
+  $('cw').classList.remove('open');
+}
+function renderFiles() {
+  $('cw_files').innerHTML = C.files.map((f, i) => `<span>📎 ${esc(f.name)}<b onclick="removeFile(${i})">✕</b></span>`).join('');
+}
+function removeFile(i) { C.files.splice(i, 1); renderFiles(); }
+$('cw_input').addEventListener('change', e => { C.files.push(...e.target.files); e.target.value = ''; renderFiles(); });
+
+async function sendMail() {
+  if (!$('cw_to').value.trim()) return toast('Add at least one recipient');
+  const ed = $('cw_editor');
+  if (!ed.innerText.trim() && !C.files.length) return toast('Write a message first');
+  if (C.files.reduce((n, f) => n + f.size, 0) > 28 * 1024 * 1024) return toast('Attachments are too large (max 28 MB)');
+  const fd = new FormData();
+  ['to', 'cc', 'bcc', 'subject'].forEach(k => fd.append(k, $('cw_' + k).value.trim()));
+  fd.append('html', ed.innerHTML);
+  fd.append('text', ed.innerText);
+  fd.append('in_reply_to', C.inReplyTo);
+  C.files.forEach(f => fd.append('files', f, f.name));
+  $('cw_send').disabled = true; $('cw_send').textContent = 'Sending…';
+  try {
+    await api('/api/mail/send', { method:'POST', body:fd });
+    toast('Message sent');
+    closeCompose(true);
+    if (S.folder === 'sent') setTimeout(() => load(true), 1800);
+  } catch (e) { toast(e.message); }
+  $('cw_send').disabled = false; $('cw_send').textContent = 'Send';
+}
+
+setInterval(() => { if (!document.hidden) refreshUnread(); }, 90000);
+boot();
+</script>
+</body>
+</html>
