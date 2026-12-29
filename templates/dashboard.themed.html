@@ -16607,5 +16607,14 @@ document.addEventListener('keydown', e => {
 });
 {% endraw %}
 </script>
+<button type="button" onclick="samvixPair()" style="position:fixed;left:12px;bottom:80px;z-index:999;padding:10px">Connect phone app</button>
+<script>
+async function samvixPair() {
+  const r = await fetch("/api/rec/pair", {method: "POST"});
+  const d = await r.json();
+  if (!r.ok) return alert(d.error);
+  location.href = "samvixrec://pair?token=" + d.token;
+}
+</script>
 </body>
 </html>

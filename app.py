@@ -7679,6 +7679,12 @@ def api_lead_call_attempt(lead_id):
         "call_attempts": total, "last_call_attempt_at": now,
         "last_call_attempt_by": session.get("username", ""), "updated_at": now}})
     log_lead_activity(lead_id, "call_attempt", f"Call attempt #{n} by {session.get('username', '')}", attempt_no=n)
+    db["pravah-calls"].insert_one({
+        "owner_id": current_user_id(), "actor_id": current_actor_id(), "campaign_id": None,
+        "lead_id": str(lead["_id"]), "lead_name": lead.get("name", ""), "lead_phone": lead["phone"],
+        "agent_id": "", "agent_name": f"Manual · {session.get('username', '')}",
+        "call_mode": "manual", "provider": "sim", "direction": "outbound",
+        "status": "sim_pending", "call_result": "in_progress", "created_at": now})
     return jsonify({"attempt_no": n, "total": total, "phone": re.sub(r"[^\d+]", "", lead["phone"])})
 
 
@@ -19670,6 +19676,8 @@ register_attendance(app, db, login_required, current_user_id, current_actor_id) 
 register_hierarchy(app, db, login_required, owner_required, current_user_id, current_actor_id, clean_member_permissions)
 register_cp(app, db, login_required, current_user_id, MEDIA_ROOT)   # 🤝 Channel Partners (modules/cp.py)
 register_construction(app, db, login_required, current_user_id, current_actor_id, MEDIA_ROOT, save_local_media)   # 🏗 modules/construction.py
+from modules.call_sync import register_call_sync
+register_call_sync(app, db, limiter, login_required, current_user_id, current_actor_id, _lead_for_actor, MEDIA_ROOT)
 
 if RUN_WORKERS:
     start_hierarchy_workers(db, lambda owner_id, title, body: send_push_notification(owner_id, title, body, url="/dashboard", tag="pravaah-sla"))
