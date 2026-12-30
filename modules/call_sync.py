@@ -3,6 +3,7 @@ import os, hashlib, secrets
 from datetime import datetime, timedelta
 from bson import ObjectId
 from flask import request, jsonify, session, send_file
+from markupsafe import escape
 
 EXT = {"mp3", "m4a", "amr", "wav", "aac", "ogg", "opus", "3gp", "mp4"}
 
@@ -24,6 +25,24 @@ def register_call_sync(app, db, limiter, login_required, current_user_id, curren
                 {"_id": ObjectId(d["actor_id"]), "status": "active"}):
             return None
         return d
+
+    @app.route("/rec/connect")
+    @login_required
+    def rec_connect():
+        return f"""<meta name="viewport" content="width=device-width,initial-scale=1">
+<h3>Signed in as {escape(session.get('username', ''))}</h3>
+<button style="padding:16px" onclick="fetch('/api/rec/pair',{{method:'POST'}}).then(r=>r.json())
+.then(d=>location.href='samvixrec://pair?token='+d.token)">Connect this phone</button>"""
+
+    @app.route("/api/rec/me")
+    @limiter.exempt
+    def rec_me():
+        d = device()
+        if not d:
+            return jsonify({"error": "Invalid token"}), 401
+        col = "pravah-users" if d["actor_id"] == d["owner_id"] else "pravah-team"
+        u = db[col].find_one({"_id": ObjectId(d["actor_id"])}) or {}
+        return jsonify({"name": u.get("name") or u.get("username") or u.get("email", "")})
 
     @app.route("/api/rec/pair", methods=["POST"])
     @login_required
