@@ -146,3 +146,5 @@ private_key.pem
 
 dev
 dev.py
+# React frontend dependencies
+frontend/node_modules/
